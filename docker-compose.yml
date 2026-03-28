@@ -21,6 +21,7 @@ services:
     ports:
       - "3001:3000"
     environment:
+      - PORT=3000
       - NODE_ENV=production
       - DATABASE_URL=${DATABASE_URL} # <-- Now it pulls from your root .env file!
     # Note: If you are strictly using Supabase now, you can eventually delete

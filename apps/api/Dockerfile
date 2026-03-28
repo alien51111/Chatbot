@@ -28,13 +28,13 @@ WORKDIR /app
 COPY .gitignore .gitignore
 COPY --from=builder /app/out/json/ .
 COPY --from=builder /app/out/pnpm-lock.yaml ./pnpm-lock.yaml
-RUN pnpm install --frozen-lockfile
+RUN pnpm install --frozen-lockfile --ignore-scripts
 
 # Now copy the pruned source code
 COPY --from=builder /app/out/full/ .
 
 # 👉 ADD THIS NEW LINE: Generate the Prisma client now that the schema is copied
-RUN pnpm --filter @repo/database run db:generate
+RUN pnpm --filter @repo/database exec prisma generate --config ./prisma.config.ts
 
 # Build the app
 RUN pnpm turbo run build --filter=api...
