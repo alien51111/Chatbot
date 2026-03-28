@@ -23,7 +23,7 @@
     "noFallthroughCasesInSwitch": false,
     "tsBuildInfoFile": "./dist/.tsbuildinfo",
     "paths": {
-      "@repo/database": ["../../packages/database/dist/index.js"],
+      "@repo/database": ["../../packages/database/dist/index.d.ts"],
       "@repo/database/*": ["../../packages/database/dist/*"],
     },
     "types": ["node", "jest"]

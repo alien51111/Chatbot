@@ -22,7 +22,7 @@
     "@types/node": "^25.5.0",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
-    "eslint": "^10.1.0",
-    "typescript": "6.0.2"
+    "eslint": "^9.7.0",
+    "typescript": "5.9.3"
   }
 }
