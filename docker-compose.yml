@@ -19,31 +19,12 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     ports:
-      # Changed: Maps your laptop's 3001 to the container's 3000
       - "3001:3000"
     environment:
       - NODE_ENV=production
-      - DATABASE_URL=postgresql://postgres:postgres@db:5432/my_db
-    depends_on:
-      db:
-        condition: service_healthy
-
-  db:
-    image: postgres:15-alpine
-    # ... (keep your existing db config here)
-    ports:
-      - "5432:5432"
-    environment:
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
-      - POSTGRES_DB=my_db
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
+      - DATABASE_URL=${DATABASE_URL} # <-- Now it pulls from your root .env file!
+    # Note: If you are strictly using Supabase now, you can eventually delete
+    # the local `db` service from this file entirely.
 
 volumes:
   postgres_data:

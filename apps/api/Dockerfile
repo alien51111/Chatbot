@@ -6,7 +6,7 @@ ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable pnpm
 # Required for turbo to run properly on alpine
-RUN apk add --no-cache libc6-compat
+RUN apk add --no-cache libc6-compat openssl
 RUN apk update
 
 # --------------------------------------------------------
@@ -25,15 +25,18 @@ RUN turbo prune api --docker
 FROM base AS installer
 WORKDIR /app
 
-# First, install dependencies based on the pruned lockfile and package.jsons.
-# This step is cached heavily by Docker unless your dependencies change.
 COPY .gitignore .gitignore
 COPY --from=builder /app/out/json/ .
 COPY --from=builder /app/out/pnpm-lock.yaml ./pnpm-lock.yaml
 RUN pnpm install --frozen-lockfile
 
-# Now copy the pruned source code and build
+# Now copy the pruned source code
 COPY --from=builder /app/out/full/ .
+
+# 👉 ADD THIS NEW LINE: Generate the Prisma client now that the schema is copied
+RUN pnpm --filter @repo/database run db:generate
+
+# Build the app
 RUN pnpm turbo run build --filter=api...
 
 # --------------------------------------------------------
