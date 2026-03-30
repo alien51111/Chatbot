@@ -1,8 +1,7 @@
 import 'dotenv/config'; // Load environment variables from .env file
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-// 1. Import your custom Prisma client
-import { prisma } from '@repo/database';
+import { prisma } from './prisma';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);

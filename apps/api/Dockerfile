@@ -34,7 +34,7 @@ RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY --from=builder /app/out/full/ .
 
 # 👉 ADD THIS NEW LINE: Generate the Prisma client now that the schema is copied
-RUN pnpm --filter @repo/database exec prisma generate --config ./prisma.config.ts
+RUN pnpm --filter api exec prisma generate --config ./prisma.config.ts
 
 # Build the app
 RUN pnpm turbo run build --filter=api...
