@@ -1,0 +1,268 @@
+/* ── AI Responses Page ── */
+
+.filterChips {
+  display: flex;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.chip, .chipActive {
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid var(--content-border);
+  background: transparent;
+  color: var(--text-secondary);
+  transition: all var(--transition-fast);
+}
+
+.chip:hover { border-color: var(--brand-primary); color: var(--text-primary); }
+.chipActive { background: var(--brand-primary); border-color: var(--brand-primary); color: #1a1a1a; font-weight: bold; }
+
+/* ── Knowledge Base Button ── */
+.knowledgeBtn {
+  padding: var(--space-md);
+  margin-top: auto;
+}
+
+.manageKBBtn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-lg);
+  background: rgba(194, 205, 35, 0.12);
+  border: 1px solid rgba(194, 205, 35, 0.25);
+  color: var(--brand-primary);
+  font-size: var(--font-size-sm);
+  font-weight: bold;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.manageKBBtn:hover {
+  background: rgba(194, 205, 35, 0.2);
+}
+
+/* ── Message Thread ── */
+.messageThread {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+/* ── Quick Actions ── */
+.quickActions {
+  display: flex;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-lg);
+  border-top: 1px solid var(--content-border);
+  flex-wrap: wrap;
+}
+
+.actionBtn {
+  padding: 4px 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid var(--content-border);
+  background: var(--content-bg-card);
+  color: var(--text-secondary);
+  transition: all var(--transition-fast);
+}
+
+.actionBtn:hover {
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+}
+
+.actionBtnDanger:hover {
+  border-color: var(--status-not-qualified);
+  color: var(--status-not-qualified);
+}
+
+/* ── AI Summarize Button ── */
+.aiSummarizeBtn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 4px 10px;
+  border-radius: var(--radius-md);
+  background: var(--brand-primary);
+  color: #1a1a1a;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  transition: all var(--transition-fast);
+}
+
+.aiSummarizeBtn:hover {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
+
+/* ── Knowledge Base List ── */
+.kbHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-sm) var(--space-md);
+}
+
+.kbTitle {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.addKBBtn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: var(--radius-md);
+  background: var(--brand-primary);
+  color: white;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  cursor: pointer;
+  border: none;
+}
+
+.kbEntry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-md);
+  border-bottom: 1px solid var(--content-border);
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.kbEntry:hover { background: rgba(194, 205, 35, 0.04); }
+
+.kbEntryInfo { display: flex; flex-direction: column; gap: 2px; }
+.kbEntryName { font-size: var(--font-size-base); font-weight: 500; color: var(--text-primary); }
+.kbEntryMeta { font-size: var(--font-size-xs); color: var(--text-tertiary); }
+
+.kbStatus {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+}
+
+.kbActive { background: var(--status-qualified-bg); color: var(--status-qualified); }
+.kbInactive { background: rgba(255, 255, 255, 0.04); color: var(--text-tertiary); }
+
+/* ── Knowledge Base Editor ── */
+.kbEditor {
+  padding: var(--space-2xl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+}
+
+.kbEditorTitle {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.kbEditorForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.formGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.formLabel {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.formInput, .formSelect {
+  padding: var(--space-sm) var(--space-md);
+  background: var(--content-bg-card);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: var(--font-size-base);
+  outline: none;
+}
+
+.formInput:focus, .formSelect:focus {
+  border-color: var(--brand-primary);
+}
+
+.uploadArea {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-3xl);
+  border: 2px dashed var(--content-border);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+
+.uploadText { font-size: var(--font-size-sm); color: var(--text-tertiary); }
+
+.uploadBtn {
+  padding: var(--space-sm) var(--space-lg);
+  background: var(--content-bg-elevated);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.previewPane {
+  padding: var(--space-xl);
+  background: var(--content-bg-card);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-md);
+  min-height: 120px;
+}
+
+.previewPlaceholder { font-size: var(--font-size-sm); color: var(--text-tertiary); }
+
+.formActions {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.saveBtn {
+  padding: var(--space-sm) var(--space-2xl);
+  background: var(--brand-primary);
+  color: #1a1a1a;
+  border: none;
+  border-radius: var(--radius-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cancelBtn {
+  padding: var(--space-sm) var(--space-2xl);
+  background: transparent;
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  cursor: pointer;
+}

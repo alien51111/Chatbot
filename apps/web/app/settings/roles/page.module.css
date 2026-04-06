@@ -1,0 +1,137 @@
+.roles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xl);
+}
+
+.pageHeader { display: flex; flex-direction: column; gap: var(--space-xs); }
+.pageTitle { font-size: var(--font-size-2xl); font-weight: 700; color: var(--text-primary); }
+.pageSubtitle { font-size: var(--font-size-base); color: var(--text-secondary); }
+
+/* ── Roles Grid ── */
+.rolesGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-lg);
+}
+
+.roleCard {
+  background: var(--content-bg-card);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-xl);
+  padding: var(--space-xl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.roleHeader {
+  border-left: 3px solid;
+  padding-left: var(--space-md);
+}
+
+.roleName { font-size: var(--font-size-lg); font-weight: 600; color: var(--text-primary); }
+.roleTabs { font-size: var(--font-size-sm); color: var(--text-tertiary); margin-top: var(--space-xs); display: block; }
+
+.permissionList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.permTitle {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.permItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+.permDot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+}
+
+.editRoleBtn {
+  padding: var(--space-sm);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  text-align: center;
+  margin-top: auto;
+}
+
+.editRoleBtn:hover { border-color: var(--brand-primary); color: var(--brand-primary); }
+
+/* ── Permission Matrix ── */
+.matrixSection {
+  background: var(--content-bg-card);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+}
+
+.matrixTitle {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: var(--text-primary);
+  padding: var(--space-lg) var(--space-xl);
+  border-bottom: 1px solid var(--content-border);
+}
+
+.matrixTable {
+  display: flex;
+  flex-direction: column;
+}
+
+.matrixHeader {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-xl);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  border-bottom: 1px solid var(--content-border);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.matrixRow {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-xl);
+  align-items: center;
+  border-bottom: 1px solid var(--content-border);
+}
+
+.matrixRow:last-child { border-bottom: none; }
+
+.matrixFeature { font-size: var(--font-size-md); color: var(--text-secondary); }
+.matrixRole { text-align: center; }
+
+.matrixCell {
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  text-align: center;
+}
+
+.allowed { color: var(--brand-primary-dark); }
+.denied { color: var(--text-muted); }

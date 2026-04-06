@@ -1,0 +1,40 @@
+.pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 9px;
+  font-weight: bold;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  text-transform: capitalize;
+}
+
+.qualified {
+  background: var(--brand-primary);
+  color: #1a1a1a;
+}
+
+.notQualified {
+  background: var(--status-not-qualified-bg);
+  color: var(--status-not-qualified);
+}
+
+.pending {
+  background: var(--status-pending-bg);
+  color: var(--status-pending);
+}
+
+.inProgress {
+  background: var(--status-in-progress-bg);
+  color: var(--status-in-progress);
+}
+
+.resolved {
+  background: var(--status-resolved-bg);
+  color: var(--status-resolved);
+}
+
+.escalated {
+  background: var(--status-escalated-bg);
+  color: var(--status-escalated);
+}
