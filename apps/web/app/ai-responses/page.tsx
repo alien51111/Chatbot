@@ -11,24 +11,39 @@ import ChatLayout, {
   ReplyBox,
 } from "../components/chat/ChatLayout";
 import StatusPill from "../components/shared/StatusPill";
-import { SparklesIcon, PlusIcon } from "../components/icons";
+import {
+  SparklesIcon,
+  PlusIcon,
+  InboxIcon,
+  StarIcon,
+  FileIcon,
+  TrashIcon,
+  FacebookIcon,
+  InstagramIcon,
+  WhatsAppIcon,
+  UsersIcon,
+  SearchIcon,
+  MenuIcon
+} from "../components/icons";
 
 export default function AIResponsesPage() {
   const [mode, setMode] = useState<"chat" | "knowledge">("chat");
+  const [isPanel1Visible, setIsPanel1Visible] = useState(true);
+  const [isSummaryOpen, setIsSummaryOpen] = useState(false);
 
   const filterPanel = (
     <>
-      <FilterGroup>
-        <FilterItem label="Inbox" active count={24} />
-        <FilterItem label="Important" count={3} />
-        <FilterItem label="Drafts" count={0} />
-        <FilterItem label="Trash" />
+      <FilterGroup title="Menu">
+        <FilterItem label="Inbox" active count={24} icon={<InboxIcon size={16} />} />
+        <FilterItem label="Important" count={3} icon={<StarIcon size={16} />} />
+        <FilterItem label="Drafts" count={0} icon={<FileIcon size={16} />} />
+        <FilterItem label="Trash" icon={<TrashIcon size={16} />} />
       </FilterGroup>
       <FilterGroup title="Channels">
-        <FilterItem label="All Channels" active />
-        <FilterItem label="Facebook" count={8} />
-        <FilterItem label="Instagram" count={5} />
-        <FilterItem label="WhatsApp" count={11} />
+        <FilterItem label="All Channels" active icon={<UsersIcon size={16} />} />
+        <FilterItem label="Facebook" count={8} icon={<FacebookIcon size={16} />} />
+        <FilterItem label="Instagram" count={5} icon={<InstagramIcon size={16} />} />
+        <FilterItem label="WhatsApp" count={11} icon={<WhatsAppIcon size={16} />} />
       </FilterGroup>
       <div className={styles.knowledgeBtn}>
         <button
@@ -45,11 +60,10 @@ export default function AIResponsesPage() {
 
   const conversationList = mode === "chat" ? (
     <>
-      <div className={styles.filterChips}>
-        <button className={styles.chipActive}>All</button>
-        <button className={styles.chip}>Unread</button>
-        <button className={styles.chip}>Starred</button>
-        <button className={styles.chip}>Assigned</button>
+      <div className={styles.convListHeader}>
+        <button className={styles.iconBtn} onClick={() => setIsPanel1Visible(prev => !prev)}><MenuIcon size={18} /></button>
+        <span className={styles.convListTitle}>All</span>
+        <button className={styles.iconBtn}><SearchIcon size={18} /></button>
       </div>
       <ConversationCard name="Ahmed Hassan" snippet="مرحباً، أريد الاستفسار عن القروض..." time="2 min" channel="whatsapp" unread={2} active />
       <ConversationCard name="Sara Al-Jabouri" snippet="What are the loan requirements?" time="15 min" channel="facebook" />
@@ -86,12 +100,35 @@ export default function AIResponsesPage() {
 
   const activeChat = mode === "chat" ? (
     <>
-      <ChatHeader name="Ahmed Hassan" phone="+964 770 123 4567" channel="WhatsApp">
-        <button className={styles.aiSummarizeBtn} id="ai-summarize">
-          <SparklesIcon size={14} /> AI Summarize
-        </button>
-        <StatusPill status="qualified" />
-      </ChatHeader>
+      <div className={styles.ticketHeader}>
+        <ChatHeader name="Ahmed Hassan" phone="+964 770 123 4567">
+          <button className={styles.iconBtn}><SearchIcon size={20}/></button>
+        </ChatHeader>
+        
+        <div className={styles.ticketActionsRow}>
+          <div className={styles.ticketMetaGroup}>
+             <StatusPill status="qualified" />
+          </div>
+          <div className={styles.headerButtonsRow}>
+            <button className={styles.aiSummarizeBtn} id="ai-summarize" onClick={() => setIsSummaryOpen(prev => !prev)}>
+              <SparklesIcon size={14} /> AI Summarize
+            </button>
+          </div>
+        </div>
+      </div>
+      
+      {isSummaryOpen && (
+        <div className={styles.aiThreadSummary}>
+          <div className={styles.aiThreadSummaryHeader}>
+            <SparklesIcon size={16} />
+            <span>AI Thread Summary</span>
+          </div>
+          <p className={styles.aiThreadSummaryContent}>
+            Ahmed is inquiring about loans for small businesses. Layla (AI) listed the primary qualification conditions: being 21+ years old, having an active business for at least 2 years, securing a co-signer, and being within the approved geographic zone.
+          </p>
+        </div>
+      )}
+
       <div className={styles.messageThread}>
         <MessageBubble sender="Ahmed" text="مرحباً، أريد الاستفسار عن القروض المتاحة لأصحاب المشاريع الصغيرة" time="10:24 AM" />
         <MessageBubble sender="Layla (AI)" text="مرحباً أحمد! يسعدني مساعدتك. لدينا عدة برامج تمويلية لأصحاب المشاريع الصغيرة. هل تريد معرفة المزيد عن شروط التأهل للقرض؟" time="10:24 AM" isAgent />
@@ -99,8 +136,6 @@ export default function AIResponsesPage() {
         <MessageBubble sender="Layla (AI)" text="للتأهل للقرض، تحتاج إلى: 1) أن يكون عمرك 21 سنة فأكثر 2) أن يكون مشروعك قائماً منذ سنتين على الأقل 3) وجود كفيل 4) أن تكون ضمن المنطقة الجغرافية المعتمدة. هل تريد التقديم الآن؟" time="10:25 AM" isAgent />
       </div>
       <div className={styles.quickActions}>
-        <button className={styles.actionBtn}>Mark Qualified</button>
-        <button className={`${styles.actionBtn} ${styles.actionBtnDanger}`}>Mark Not Qualified</button>
         <button className={styles.actionBtn}>Transfer to Branch</button>
         <button className={styles.actionBtn}>Escalate to Support</button>
       </div>
@@ -150,8 +185,9 @@ export default function AIResponsesPage() {
         panel1={filterPanel}
         panel2={conversationList}
         panel3={activeChat}
-        panel1Title={mode === "chat" ? "Filters" : "Knowledge Base"}
-        panel2Title={mode === "chat" ? "AI Conversations" : "Entries"}
+        panel1Title={mode === "chat" ? "Inbox" : "Knowledge Base"}
+        panel2Title={mode === "chat" ? undefined : "Entries"}
+        hidePanel1={!isPanel1Visible}
       />
     </div>
   );

@@ -1,26 +1,38 @@
 /* ── Customer Support Page ── */
 
-.filterChips {
+.convListHeader {
   display: flex;
-  gap: var(--space-xs);
-  padding: var(--space-sm);
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-md) var(--space-lg);
+  border-bottom: 1px solid var(--content-border);
 }
 
-.chip, .chipActive {
-  padding: 4px 10px;
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-xs);
-  font-weight: 500;
+.convListTitle {
+  font-size: var(--font-size-md);
+  color: var(--text-primary);
+  font-weight: bold;
+  text-transform: capitalize;
+}
+
+.iconBtn {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: var(--text-tertiary);
+  border-radius: var(--radius-md);
   cursor: pointer;
-  border: 1px solid var(--content-border);
-  background: transparent;
-  color: var(--text-secondary);
   transition: all var(--transition-fast);
 }
 
-.chip:hover { border-color: var(--brand-primary); color: var(--text-primary); }
-.chipActive { background: var(--brand-primary); border-color: var(--brand-primary); color: #1a1a1a; font-weight: bold; }
+.iconBtn:hover {
+  background: var(--content-bg);
+  color: var(--text-primary);
+}
 
 /* ── Ticket Header ── */
 .ticketHeader {
@@ -50,12 +62,23 @@
   font-weight: 500;
 }
 
-.headerActions {
+.ticketActionsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-sm) var(--space-lg);
+}
+
+.ticketMetaGroup {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  padding: var(--space-sm) var(--space-lg);
-  border-top: 1px solid var(--content-border);
+}
+
+.headerButtonsRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
 }
 
 .transferBtn {
@@ -114,6 +137,55 @@
   color: var(--text-primary);
 }
 
+/* ── Header Top Right Menu ── */
+.headerMenuWrapper {
+  position: relative;
+  display: flex;
+}
+
+.headerMenu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: var(--space-xs);
+  background: var(--content-bg-card);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  padding: 4px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+}
+
+.headerMenuItem {
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  transition: all var(--transition-fast);
+  text-align: left;
+}
+
+.headerMenuItem:hover {
+  background: rgba(194, 205, 35, 0.08); /* brand primary faint */
+  color: var(--brand-primary);
+}
+
+.headerMenuItemDanger {
+  color: var(--status-not-qualified, rgb(228, 48, 48));
+}
+
+.headerMenuItemDanger:hover {
+  background: rgba(239, 83, 80, 0.08); /* not-qualified / danger faint */
+  color: var(--status-not-qualified, #EF5350);
+}
+
 /* ── Message Thread ── */
 .messageThread {
   flex: 1;
@@ -123,6 +195,7 @@
   flex-direction: column;
   gap: var(--space-sm);
 }
+
 
 /* ── Agent Actions ── */
 .agentActions {

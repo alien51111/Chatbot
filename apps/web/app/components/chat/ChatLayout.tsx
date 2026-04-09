@@ -2,6 +2,7 @@
 
 import React from "react";
 import styles from "./ChatLayout.module.css";
+import { ChevronDownIcon } from "../icons";
 
 interface ChatLayoutProps {
   panel1?: React.ReactNode;
@@ -9,6 +10,7 @@ interface ChatLayoutProps {
   panel3?: React.ReactNode;
   panel1Title?: string;
   panel2Title?: string;
+  hidePanel1?: boolean;
 }
 
 export default function ChatLayout({
@@ -17,18 +19,21 @@ export default function ChatLayout({
   panel3,
   panel1Title = "Options",
   panel2Title = "Conversations",
+  hidePanel1 = false,
 }: ChatLayoutProps) {
   return (
-    <div className={styles.chatLayout}>
+    <div className={`${styles.chatLayout} ${hidePanel1 ? styles.chatLayoutHidePanel1 : ""}`}>
       {/* Panel 1 — Options / Filters (~18%) */}
-      <div className={styles.panel1} id="chat-panel-filters">
-        <div className={styles.panelHeader}>
-          <span className={styles.panelTitle}>{panel1Title}</span>
+      {!hidePanel1 && (
+        <div className={styles.panel1} id="chat-panel-filters">
+          <div className={styles.panelHeader}>
+            <span className={styles.panelTitle}>{panel1Title}</span>
+          </div>
+          <div className={styles.panelContent}>
+            {panel1}
+          </div>
         </div>
-        <div className={styles.panelContent}>
-          {panel1}
-        </div>
-      </div>
+      )}
 
       {/* Panel 2 — Conversation List (~28%) */}
       <div className={styles.panel2} id="chat-panel-list">
@@ -63,11 +68,13 @@ export function FilterItem({
   label,
   active = false,
   count,
+  icon,
   onClick,
 }: {
   label: string;
   active?: boolean;
-  count?: number;
+  count?: React.ReactNode;
+  icon?: React.ReactNode;
   onClick?: () => void;
 }) {
   return (
@@ -75,8 +82,11 @@ export function FilterItem({
       className={`${styles.filterItem} ${active ? styles.filterItemActive : ""}`}
       onClick={onClick}
     >
-      <span>{label}</span>
-      {count !== undefined && <span className={styles.filterCount}>{count}</span>}
+      <div className={styles.filterItemLeft}>
+        {icon && <span className={styles.filterItemIcon}>{icon}</span>}
+        <span>{label}</span>
+      </div>
+      {count !== undefined && <span className={`${styles.filterCount} ${active ? styles.filterCountActive : ""}`}>{count}</span>}
     </button>
   );
 }
@@ -91,51 +101,116 @@ export function ConversationCard({
   ticketId,
   statusPill,
   issueType,
+  avatarInitials,
+  avatarUrl,
 }: {
   name: string;
   snippet: string;
   time: string;
-  unread?: number;
+  unread?: React.ReactNode;
   channel: "facebook" | "instagram" | "whatsapp" | "website";
   active?: boolean;
   ticketId?: string;
   statusPill?: React.ReactNode;
   issueType?: string;
+  avatarInitials?: string;
+  avatarUrl?: string;
 }) {
-  const channelColors: Record<string, string> = {
-    facebook: "var(--channel-facebook)",
-    instagram: "var(--channel-instagram)",
-    whatsapp: "var(--channel-whatsapp)",
-    website: "var(--channel-website)",
+  const channelLabels: Record<string, { abbr: string; className: string | undefined }> = {
+    facebook: { abbr: "FB", className: styles.channelBadgeFb },
+    instagram: { abbr: "IG", className: styles.channelBadgeIg },
+    whatsapp: { abbr: "WA", className: styles.channelBadgeWa },
+    website: { abbr: "WEB", className: styles.channelBadgeWeb },
   };
 
+  const badge = channelLabels[channel];
+
+  const [contextMenu, setContextMenu] = React.useState<{ x: number; y: number } | null>(null);
+
+  const handleContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setContextMenu({ x: e.clientX, y: e.clientY });
+  };
+
+  const closeMenu = () => {
+    setContextMenu(null);
+  };
+
+  React.useEffect(() => {
+    if (contextMenu) {
+      document.addEventListener("click", closeMenu);
+      return () => document.removeEventListener("click", closeMenu);
+    }
+  }, [contextMenu]);
+
   return (
-    <div className={`${styles.convCard} ${active ? styles.convCardActive : ""}`}>
-      <div className={styles.convCardLeft}>
-        <div
-          className={styles.channelDot}
-          style={{ background: channelColors[channel] }}
-          title={channel}
-        />
+    <>
+      <div 
+        className={`${styles.convCard} ${active ? styles.convCardActive : ""}`}
+        onContextMenu={handleContextMenu}
+      >
+        <div className={styles.convCardAvatarWrapper}>
+        <div className={styles.convCardAvatar}>
+          {avatarUrl ? <img src={avatarUrl} alt={name}/> : avatarInitials || name.charAt(0)}
+        </div>
       </div>
       <div className={styles.convCardBody}>
         <div className={styles.convCardTop}>
           <span className={styles.convName}>{name}</span>
           <span className={styles.convTime}>{time}</span>
         </div>
-        {ticketId && <span className={styles.convTicket}>{ticketId}</span>}
         <p className={styles.convSnippet}>{snippet}</p>
-        {(statusPill || issueType) && (
-          <div className={styles.convMeta}>
-            {statusPill}
-            {issueType && <span className={styles.convIssueTag}>{issueType}</span>}
-          </div>
+        <div className={styles.convBottomWrap}>
+          {ticketId && <span className={styles.convTicket}>{ticketId}</span>}
+          {(statusPill || issueType) && (
+            <div className={styles.convMeta}>
+              {statusPill}
+              {issueType && <span className={styles.convIssueTag}>{issueType}</span>}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className={styles.convCardRight}>
+        {unread !== undefined && unread !== 0 && (
+          <span className={`${styles.unreadBadge} ${active ? styles.unreadBadgeActive : ""}`}>{unread}</span>
+        )}
+        {badge && (
+          <span className={`${styles.channelBadge} ${badge.className}`}>{badge.abbr}</span>
         )}
       </div>
-      {unread !== undefined && unread > 0 && (
-        <span className={styles.unreadBadge}>{unread}</span>
+      </div>
+      {contextMenu && (
+        <div 
+          className={styles.ctxMenuContainer}
+          style={{ top: contextMenu.y, left: contextMenu.x }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className={styles.ctxMenuItemWrap}>
+            <div className={styles.ctxMenuItem}>Change status <ChevronDownIcon size={14} className={styles.chevronRight} /></div>
+            <div className={styles.ctxSubMenu}>
+               <div className={styles.ctxSubMenuItem} onClick={closeMenu}>In Progress</div>
+               <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Resolved</div>
+               <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Escalated</div>
+            </div>
+          </div>
+          <div className={styles.ctxMenuItemWrap}>
+            <div className={styles.ctxMenuItem}>Change issue type <ChevronDownIcon size={14} className={styles.chevronRight} /></div>
+            <div className={styles.ctxSubMenu}>
+               <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Complaint</div>
+               <div className={styles.ctxSubMenuItem} onClick={closeMenu}>General Inquiry</div>
+               <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Loan Follow-up</div>
+               <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Other</div>
+            </div>
+          </div>
+          <div className={styles.ctxMenuItemWrap}>
+            <div className={styles.ctxMenuItem} onClick={closeMenu}>Mark Important</div>
+          </div>
+          <div className={styles.ctxMenuItemWrap}>
+            <div className={`${styles.ctxMenuItem} ${styles.ctxMenuItemDanger}`} onClick={closeMenu}>Delete</div>
+          </div>
+        </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -144,20 +219,31 @@ export function ChatHeader({
   phone,
   channel,
   children,
+  avatarUrl,
+  ticketId,
 }: {
   name: string;
   phone?: string;
   channel?: string;
   children?: React.ReactNode;
+  avatarUrl?: string;
+  ticketId?: string;
 }) {
   return (
     <div className={styles.chatHeader}>
-      <div className={styles.chatHeaderInfo}>
-        <span className={styles.chatHeaderName}>{name}</span>
-        {phone && <span className={styles.chatHeaderPhone}>{phone}</span>}
-        {channel && <span className={styles.chatHeaderChannel}>{channel}</span>}
+      <div className={styles.chatHeaderLeft}>
+        <div className={styles.chatHeaderAvatar}>
+          {avatarUrl ? <img src={avatarUrl} alt={name}/> : name.charAt(0)}
+        </div>
+        <div className={styles.chatHeaderInfo}>
+          <span className={styles.chatHeaderName}>{name}</span>
+          {phone && <span className={styles.chatHeaderPhone}>{phone}</span>}
+        </div>
       </div>
-      <div className={styles.chatHeaderActions}>{children}</div>
+      <div className={styles.chatHeaderActions}>
+        {ticketId && <span className={styles.chatHeaderTicketId}>Ticket ID= {ticketId}</span>}
+        {children}
+      </div>
     </div>
   );
 }
@@ -167,34 +253,138 @@ export function MessageBubble({
   text,
   time,
   isAgent = false,
+  agentName = "Noor",
+  avatarUrl,
+  onAiClick,
 }: {
   sender: string;
   text: string;
   time: string;
   isAgent?: boolean;
+  agentName?: string;
+  avatarUrl?: string;
+  onAiClick?: (text: string) => void;
 }) {
+  const [aiSummary, setAiSummary] = React.useState<string | null>(null);
+  const [aiLoading, setAiLoading] = React.useState(false);
+
+  const handleAiClick = () => {
+    if (aiSummary) {
+      setAiSummary(null);
+      return;
+    }
+    setAiLoading(true);
+    // Simulate AI extracting key info from this message
+    setTimeout(() => {
+      const summaries: Record<string, string> = {
+        "And one last thing before I forget, what files I need to attach?": "📋 Key Info: Customer asking about required document attachments.",
+        "You just need to attach your ID and some papers that are listed in the requierments list": "📋 Key Info: Agent advised to attach ID and documents from requirements list.",
+        "okay I'll check them later": "📋 Key Info: Customer will review documents later.",
+        "Done preparing your form you can receive it now.": "📋 Key Info: Agent completed form preparation — ready for customer pickup.",
+        "Thank you!": "📋 Key Info: Customer expressed gratitude. No action needed.",
+      };
+      setAiSummary(summaries[text] || `📋 Key Info: ${text.slice(0, 60)}...`);
+      setAiLoading(false);
+    }, 600);
+  };
+
   return (
-    <div className={`${styles.msgBubble} ${isAgent ? styles.msgAgent : styles.msgCustomer}`}>
-      <span className={styles.msgSender}>{sender}</span>
-      <p className={styles.msgText}>{text}</p>
-      <span className={styles.msgTime}>{time}</span>
+    <div className={`${styles.msgOuter} ${isAgent ? styles.msgOuterAgent : styles.msgOuterCustomer}`}>
+      {!isAgent && (
+        <div className={styles.msgHeader}>
+          <div className={styles.msgAvatar}>
+             {avatarUrl ? <img src={avatarUrl} alt={sender}/> : sender.charAt(0)}
+          </div>
+          <span className={styles.msgSender}>{sender}</span>
+        </div>
+      )}
+      {isAgent && (
+         <div className={styles.msgHeaderAgent}>
+           <span className={styles.msgSender}>Agent {agentName}</span>
+         </div>
+      )}
+      <div className={styles.msgBubbleRow}>
+        {isAgent && (
+          <button
+            className={styles.msgAiBtn}
+            onClick={handleAiClick}
+            title="AI: Extract key info"
+          >
+            <SparklesIcon size={13} />
+          </button>
+        )}
+        <div className={`${styles.msgBubble} ${isAgent ? styles.msgAgent : styles.msgCustomer}`}>
+          <p className={styles.msgText}>{text}</p>
+          <span className={styles.msgTime}>{time}</span>
+        </div>
+        {!isAgent && (
+          <button
+            className={styles.msgAiBtn}
+            onClick={handleAiClick}
+            title="AI: Extract key info"
+          >
+            <SparklesIcon size={13} />
+          </button>
+        )}
+      </div>
+      {aiLoading && (
+        <div className={`${styles.msgAiSummary} ${isAgent ? styles.msgAiSummaryAgent : ""}`}>
+          <span className={styles.aiLoadingDots}>Analyzing…</span>
+        </div>
+      )}
+      {aiSummary && (
+        <div className={`${styles.msgAiSummary} ${isAgent ? styles.msgAiSummaryAgent : ""}`}>
+          {aiSummary}
+        </div>
+      )}
     </div>
   );
 }
 
+import {
+  EmojiIcon,
+  MenuIcon,
+  BookmarkIcon,
+  CameraIcon,
+  AttachmentIcon,
+  SendIcon,
+  SparklesIcon,
+  QualificationsIcon,
+} from "../icons";
+
 export function ReplyBox() {
+  const [qualMenuOpen, setQualMenuOpen] = React.useState(false);
+
   return (
-    <div className={styles.replyBox}>
-      <input
-        type="text"
-        placeholder="Type a message..."
-        className={styles.replyInput}
-        id="chat-reply-input"
-      />
-      <div className={styles.replyActions}>
-        <button className={styles.replyIconBtn} title="Emoji">😊</button>
-        <button className={styles.replyIconBtn} title="Attach">📎</button>
-        <button className={styles.replySendBtn} id="chat-send-btn">Send</button>
+    <div className={styles.replyBoxContainer}>
+      <div className={styles.replyInputLine}>
+        <span className={styles.replyEmojiInside}><EmojiIcon size={20} /></span>
+        <input
+          type="text"
+          placeholder="Send your message..."
+          className={styles.replyInput}
+          id="chat-reply-input"
+        />
+        <button className={styles.replySendBtn} id="chat-send-btn">
+          <SendIcon size={20} />
+        </button>
+      </div>
+      <div className={styles.replyToolsLine}>
+        <button className={styles.replyIconBtn} title="Menu"><MenuIcon size={18} /></button>
+        <button className={styles.replyIconBtn} title="Bookmark"><BookmarkIcon size={18} /></button>
+        <button className={styles.replyIconBtn} title="Camera"><CameraIcon size={18} /></button>
+        <button className={styles.replyIconBtn} title="Attach"><AttachmentIcon size={18} /></button>
+        <div className={styles.replyQualWrapper}>
+          <button className={styles.replyIconBtn} title="Qualification" onClick={() => setQualMenuOpen(!qualMenuOpen)}>
+            <QualificationsIcon size={18} />
+          </button>
+          {qualMenuOpen && (
+            <div className={styles.qualMenu}>
+              <button className={styles.qualActionBtn}>Mark Qualified</button>
+              <button className={`${styles.qualActionBtn} ${styles.qualActionBtnDanger}`}>Mark Not Qualified</button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

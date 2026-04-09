@@ -1,26 +1,64 @@
 /* ── AI Responses Page ── */
 
-.filterChips {
+.convListHeader {
   display: flex;
-  gap: var(--space-xs);
-  padding: var(--space-sm);
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-md) var(--space-lg);
+  border-bottom: 1px solid var(--content-border);
 }
 
-.chip, .chipActive {
-  padding: 4px 10px;
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-xs);
-  font-weight: 500;
+.convListTitle {
+  font-size: var(--font-size-md);
+  color: var(--text-primary);
+  font-weight: bold;
+  text-transform: capitalize;
+}
+
+.iconBtn {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: var(--text-tertiary);
+  border-radius: var(--radius-md);
   cursor: pointer;
-  border: 1px solid var(--content-border);
-  background: transparent;
-  color: var(--text-secondary);
   transition: all var(--transition-fast);
 }
 
-.chip:hover { border-color: var(--brand-primary); color: var(--text-primary); }
-.chipActive { background: var(--brand-primary); border-color: var(--brand-primary); color: #1a1a1a; font-weight: bold; }
+.iconBtn:hover {
+  background: var(--content-bg);
+  color: var(--text-primary);
+}
+
+/* ── Ticket Header ── */
+.ticketHeader {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--content-border);
+}
+
+.ticketActionsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-sm) var(--space-lg);
+}
+
+.ticketMetaGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.headerButtonsRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
 
 /* ── Knowledge Base Button ── */
 .knowledgeBtn {
@@ -56,6 +94,33 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
+}
+
+/* ── Thread AI Summary ── */
+.aiThreadSummary {
+  margin: var(--space-lg) var(--space-lg) 0;
+  padding: var(--space-md);
+  background: rgba(194, 205, 35, 0.08);
+  border: 1px solid rgba(194, 205, 35, 0.3);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.aiThreadSummaryHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--brand-primary);
+  font-weight: bold;
+  font-size: var(--font-size-sm);
+}
+
+.aiThreadSummaryContent {
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
 }
 
 /* ── Quick Actions ── */
