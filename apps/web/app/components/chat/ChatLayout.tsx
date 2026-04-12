@@ -11,6 +11,7 @@ interface ChatLayoutProps {
   panel1Title?: string;
   panel2Title?: string;
   hidePanel1?: boolean;
+  layoutVariant?: "default" | "knowledge";
 }
 
 export default function ChatLayout({
@@ -20,9 +21,10 @@ export default function ChatLayout({
   panel1Title = "Options",
   panel2Title = "Conversations",
   hidePanel1 = false,
+  layoutVariant = "default",
 }: ChatLayoutProps) {
   return (
-    <div className={`${styles.chatLayout} ${hidePanel1 ? styles.chatLayoutHidePanel1 : ""}`}>
+    <div className={`${styles.chatLayout} ${hidePanel1 ? styles.chatLayoutHidePanel1 : ""} ${layoutVariant === "knowledge" ? styles.layoutKnowledge : ""}`}>
       {/* Panel 1 — Options / Filters (~18%) */}
       {!hidePanel1 && (
         <div className={styles.panel1} id="chat-panel-filters">
@@ -103,6 +105,8 @@ export function ConversationCard({
   issueType,
   avatarInitials,
   avatarUrl,
+  isAiReview = false,
+  hideSnippet = false,
 }: {
   name: string;
   snippet: string;
@@ -115,6 +119,8 @@ export function ConversationCard({
   issueType?: string;
   avatarInitials?: string;
   avatarUrl?: string;
+  isAiReview?: boolean;
+  hideSnippet?: boolean;
 }) {
   const channelLabels: Record<string, { abbr: string; className: string | undefined }> = {
     facebook: { abbr: "FB", className: styles.channelBadgeFb },
@@ -159,7 +165,7 @@ export function ConversationCard({
           <span className={styles.convName}>{name}</span>
           <span className={styles.convTime}>{time}</span>
         </div>
-        <p className={styles.convSnippet}>{snippet}</p>
+        {!hideSnippet && <p className={styles.convSnippet}>{snippet}</p>}
         <div className={styles.convBottomWrap}>
           {ticketId && <span className={styles.convTicket}>{ticketId}</span>}
           {(statusPill || issueType) && (
@@ -185,25 +191,32 @@ export function ConversationCard({
           style={{ top: contextMenu.y, left: contextMenu.x }}
           onClick={(e) => e.stopPropagation()}
         >
+          {!isAiReview && (
+            <>
+              <div className={styles.ctxMenuItemWrap}>
+                <div className={styles.ctxMenuItem}>Change status <ChevronDownIcon size={14} className={styles.chevronRight} /></div>
+                <div className={styles.ctxSubMenu}>
+                   <div className={styles.ctxSubMenuItem} onClick={closeMenu}>In Progress</div>
+                   <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Resolved</div>
+                   <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Escalated</div>
+                </div>
+              </div>
+              <div className={styles.ctxMenuItemWrap}>
+                <div className={styles.ctxMenuItem}>Change issue type <ChevronDownIcon size={14} className={styles.chevronRight} /></div>
+                <div className={styles.ctxSubMenu}>
+                   <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Complaint</div>
+                   <div className={styles.ctxSubMenuItem} onClick={closeMenu}>General Inquiry</div>
+                   <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Loan Follow-up</div>
+                   <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Other</div>
+                </div>
+              </div>
+              <div className={styles.ctxMenuItemWrap}>
+                <div className={styles.ctxMenuItem} onClick={closeMenu}>Mark Important</div>
+              </div>
+            </>
+          )}
           <div className={styles.ctxMenuItemWrap}>
-            <div className={styles.ctxMenuItem}>Change status <ChevronDownIcon size={14} className={styles.chevronRight} /></div>
-            <div className={styles.ctxSubMenu}>
-               <div className={styles.ctxSubMenuItem} onClick={closeMenu}>In Progress</div>
-               <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Resolved</div>
-               <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Escalated</div>
-            </div>
-          </div>
-          <div className={styles.ctxMenuItemWrap}>
-            <div className={styles.ctxMenuItem}>Change issue type <ChevronDownIcon size={14} className={styles.chevronRight} /></div>
-            <div className={styles.ctxSubMenu}>
-               <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Complaint</div>
-               <div className={styles.ctxSubMenuItem} onClick={closeMenu}>General Inquiry</div>
-               <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Loan Follow-up</div>
-               <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Other</div>
-            </div>
-          </div>
-          <div className={styles.ctxMenuItemWrap}>
-            <div className={styles.ctxMenuItem} onClick={closeMenu}>Mark Important</div>
+            <div className={styles.ctxMenuItem} onClick={closeMenu}>Escalate</div>
           </div>
           <div className={styles.ctxMenuItemWrap}>
             <div className={`${styles.ctxMenuItem} ${styles.ctxMenuItemDanger}`} onClick={closeMenu}>Delete</div>

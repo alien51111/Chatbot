@@ -18,9 +18,9 @@ import {
 
 const menuItems = [
   { label: "Dashboard", href: "/dashboard", icon: DashboardIcon },
-  { label: "Qualifications", href: "/qualifications", icon: QualificationsIcon },
-  { label: "AI-Powered Responses", href: "/ai-responses", icon: AIResponsesIcon },
   { label: "Customer Support", href: "/customer-support", icon: CustomerSupportIcon },
+  { label: "AI-Powered Responses", href: "/ai-responses", icon: AIResponsesIcon },
+  { label: "Qualifications", href: "/qualifications", icon: QualificationsIcon },
   { label: "Automated Flows", href: "/automated-flows", icon: AutomatedFlowsIcon },
 ];
 
