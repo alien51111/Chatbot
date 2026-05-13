@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import styles from "./page.module.css";
 import ChatLayout, {
   FilterGroup,
@@ -9,11 +9,10 @@ import ChatLayout, {
   ChatHeader,
   MessageBubble,
   ReplyBox,
+  type ChatMobilePanel,
+  type SupportConversationMenuAction,
 } from "../components/chat/ChatLayout";
-import StatusPill from "../components/shared/StatusPill";
 import {
-  SparklesIcon,
-  TransferIcon,
   MoreIcon,
   UsersIcon,
   InboxIcon,
@@ -28,93 +27,506 @@ import {
   DoubleCheckIcon,
   CheckCircleIcon,
   SearchIcon,
-  MenuIcon
+  MenuIcon,
 } from "../components/icons";
+import { SUPPORT_THREAD_BY_ID, type SupportThread, type ThreadMessage } from "../../lib/chatThreadContent";
+import type { PlatformConversation, PlatformChannel } from "../../lib/platformConversations";
+import { SUPPORT_CONVERSATIONS } from "../../lib/platformConversations";
+import {
+  filterSupportInbox,
+  effectiveSupportStatus,
+  getSupportInboxFilterCounts,
+  inboxChannelToPlatformChannel,
+  platformChannelToCardChannel,
+  type InboxChannelFilter,
+  type SupportIssueFilter,
+  type SupportMenuFilter,
+  type SupportStatusFilter,
+} from "../../lib/inboxFilters";
 
-/* ── Ticket ID Generator ── */
-function generateTicketId(seed: number): string {
-  const base = seed * 2654435761; // Knuth multiplicative hash
-  const id = Math.abs(base % 900000) + 100000; // 6-digit number
-  return `VT-${id}`;
+function useIsNarrowMobile() {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 768px)");
+    const apply = () => setNarrow(mq.matches);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, []);
+  return narrow;
 }
 
-/* Pre-generate stable ticket IDs for each conversation */
-const conversationTicketIds = [
-  generateTicketId(1),
-  generateTicketId(2),
-  generateTicketId(3),
-  generateTicketId(4),
-  generateTicketId(5),
-  generateTicketId(6),
-];
-
-/* ── Channel Icons for Panel 1 ── */
-function FacebookIcon({ size = 16 }: { size?: number }) {
+function FacebookIconLocal({ size = 16 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
-      <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+      <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
     </svg>
   );
 }
 
-function InstagramIcon({ size = 16 }: { size?: number }) {
+function InstagramIconLocal({ size = 16 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
-      <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/>
+      <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z" />
     </svg>
   );
 }
 
-function WhatsAppIcon({ size = 16 }: { size?: number }) {
+function WhatsAppIconLocal({ size = 16 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
-      <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
+      <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" />
     </svg>
   );
+}
+
+const ISSUE_LABEL = {
+  complaint: "Complaint",
+  general: "General",
+  loan: "Loan",
+  other: "Other",
+} as const;
+
+function listHeading(
+  menu: SupportMenuFilter,
+  channel: InboxChannelFilter,
+  status: SupportStatusFilter,
+  issue: SupportIssueFilter
+): string {
+  const menuWord: Record<SupportMenuFilter, string> = {
+    inbox: "Inbox",
+    important: "Important",
+    drafts: "Drafts",
+    trash: "Trash",
+    myAssigned: "My assigned",
+    teamQueue: "Team queue",
+  };
+  const parts = [menuWord[menu]];
+  if (channel !== "all") {
+    const label = inboxChannelToPlatformChannel(channel);
+    if (label) parts.push(label);
+  }
+  if (status !== "all") {
+    parts.push(
+      status === "in_progress"
+        ? "In progress"
+        : status.charAt(0).toUpperCase() + status.slice(1).replaceAll("_", " ")
+    );
+  }
+  if (issue !== "all") parts.push(issue.charAt(0).toUpperCase() + issue.slice(1));
+  return parts.join(" · ");
+}
+
+function cloneSupportThreads(src: typeof SUPPORT_THREAD_BY_ID): Record<string, SupportThread> {
+  return Object.fromEntries(
+    Object.entries(src).map(([k, v]) => [k, { ...v, messages: v.messages.map((m) => ({ ...m })) }])
+  );
+}
+
+function platformToInboxChannel(ch: PlatformChannel): InboxChannelFilter {
+  if (ch === "Facebook") return "facebook";
+  if (ch === "Instagram") return "instagram";
+  return "whatsapp";
+}
+
+function formatThreadTime() {
+  return new Date().toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
 
 export default function CustomerSupportPage() {
-  const [isPanel1Visible, setIsPanel1Visible] = React.useState(true);
+  const isMobile = useIsNarrowMobile();
+  const [isPanel1Visible, setIsPanel1Visible] = useState(true);
+  const [mobilePanel, setMobilePanel] = useState<ChatMobilePanel>("list");
+
+  const [menuFilter, setMenuFilter] = useState<SupportMenuFilter>("inbox");
+  const [channelFilter, setChannelFilter] = useState<InboxChannelFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<SupportStatusFilter>("all");
+  const [issueFilter, setIssueFilter] = useState<SupportIssueFilter>("all");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const [conversations, setConversations] = useState<PlatformConversation[]>(() => SUPPORT_CONVERSATIONS.map((c) => ({ ...c })));
+  const [threadsById, setThreadsById] = useState<Record<string, SupportThread>>(() => cloneSupportThreads(SUPPORT_THREAD_BY_ID));
+
+  const fc = useMemo(() => getSupportInboxFilterCounts(conversations), [conversations]);
+  const filteredByRules = useMemo(
+    () => filterSupportInbox(conversations, menuFilter, channelFilter, statusFilter, issueFilter),
+    [conversations, menuFilter, channelFilter, statusFilter, issueFilter]
+  );
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return filteredByRules;
+    return filteredByRules.filter((c) => c.name.toLowerCase().includes(q) || c.snippet.toLowerCase().includes(q));
+  }, [filteredByRules, searchQuery]);
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  useEffect(() => {
+    if (filtered.length === 0) {
+      setSelectedId(null);
+      return;
+    }
+    if (!selectedId || !filtered.some((c) => c.id === selectedId)) {
+      setSelectedId(filtered[0]!.id);
+    }
+  }, [filtered, selectedId]);
+
+  const afterFilterNav = (goList: boolean) => {
+    if (isMobile) setMobilePanel(goList ? "list" : "filters");
+  };
+
+  const openThread = (id: string) => {
+    setSelectedId(id);
+    if (isMobile) setMobilePanel("chat");
+  };
+
+  const goChatIfMobile = useCallback(() => {
+    if (isMobile) setMobilePanel("chat");
+  }, [isMobile]);
+
+  const handleSupportContext = useCallback(
+    (convId: string, action: SupportConversationMenuAction) => {
+      switch (action.type) {
+        case "setConversationStatus": {
+          const st = action.status;
+          setConversations((prev) =>
+            prev.map((c) => {
+              if (c.id !== convId) return c;
+              if (st === "escalated") return { ...c, escalated: true, supportStatus: c.supportStatus ?? "in_progress" };
+              return { ...c, escalated: false, supportStatus: st };
+            })
+          );
+          setMenuFilter("inbox");
+          setStatusFilter(st === "escalated" ? "escalated" : st);
+          setSelectedId(convId);
+          goChatIfMobile();
+          break;
+        }
+        case "setConversationIssue": {
+          const iss = action.issue;
+          setConversations((prev) => prev.map((c) => (c.id === convId ? { ...c, issueType: iss } : c)));
+          setMenuFilter("inbox");
+          setIssueFilter(iss);
+          setSelectedId(convId);
+          goChatIfMobile();
+          break;
+        }
+        case "markImportant": {
+          setConversations((prev) => prev.map((c) => (c.id === convId ? { ...c, important: true } : c)));
+          setMenuFilter("important");
+          setSelectedId(convId);
+          goChatIfMobile();
+          break;
+        }
+        case "escalate": {
+          setConversations((prev) => prev.map((c) => (c.id === convId ? { ...c, escalated: true } : c)));
+          setMenuFilter("inbox");
+          setStatusFilter("escalated");
+          setSelectedId(convId);
+          goChatIfMobile();
+          break;
+        }
+        case "moveToTrash": {
+          setConversations((prev) => prev.map((c) => (c.id === convId ? { ...c, inTrash: true } : c)));
+          setMenuFilter("trash");
+          setChannelFilter("all");
+          setStatusFilter("all");
+          setIssueFilter("all");
+          setSelectedId(convId);
+          goChatIfMobile();
+          break;
+        }
+        case "applyRowFilters": {
+          const row = conversations.find((c) => c.id === convId);
+          if (!row) break;
+          setMenuFilter("inbox");
+          setChannelFilter(platformToInboxChannel(row.channel));
+          setStatusFilter(effectiveSupportStatus(row));
+          setIssueFilter(row.issueType ?? "all");
+          setSelectedId(convId);
+          goChatIfMobile();
+          break;
+        }
+        default:
+          break;
+      }
+    },
+    [conversations, goChatIfMobile]
+  );
+
+  const markImportantSelected = useCallback(() => {
+    if (!selectedId) return;
+    handleSupportContext(selectedId, { type: "markImportant" });
+  }, [handleSupportContext, selectedId]);
+
+  const trashSelected = useCallback(() => {
+    if (!selectedId) return;
+    handleSupportContext(selectedId, { type: "moveToTrash" });
+  }, [handleSupportContext, selectedId]);
+
+  const sendReply = useCallback(
+    (threadId: string, payload: { text: string; attachments: { kind: "image" | "file"; url: string; name: string }[] }) => {
+      const now = formatThreadTime();
+      setThreadsById((prev) => {
+        const th = prev[threadId];
+        if (!th) return prev;
+        const newMessages: ThreadMessage[] = [...th.messages];
+        if (payload.text.trim()) {
+          newMessages.push({ sender: "You", text: payload.text.trim(), time: now, isAgent: true });
+        }
+        for (const att of payload.attachments) {
+          newMessages.push({
+            sender: "You",
+            text: "",
+            time: now,
+            isAgent: true,
+            attachmentUrl: att.url,
+            attachmentKind: att.kind,
+            attachmentName: att.name,
+          });
+        }
+        return { ...prev, [threadId]: { ...th, messages: newMessages } };
+      });
+      const preview = payload.text.trim() || payload.attachments[0]?.name || "Attachment";
+      setConversations((prev) =>
+        prev.map((c) => (c.id === threadId ? { ...c, snippet: preview.slice(0, 80), timeLabel: "Just now", unread: 0 } : c))
+      );
+    },
+    []
+  );
+
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!headerMenuOpen) return;
+    const onDoc = () => setHeaderMenuOpen(false);
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [headerMenuOpen]);
+
+  const thread = selectedId ? threadsById[selectedId] : undefined;
+  const activeRow = filtered.find((c) => c.id === selectedId) ?? conversations.find((c) => c.id === selectedId);
 
   const filterPanel = (
     <>
       <FilterGroup title="Menu">
-        <FilterItem label="Inbox" active count={18} icon={<InboxIcon size={16} />} />
-        <FilterItem label="Important" count={2} icon={<StarIcon size={16} />} />
-        <FilterItem label="Drafts" count={1} icon={<FileIcon size={16} />} />
-        <FilterItem label="Trash" icon={<TrashIcon size={16} />} />
-        <FilterItem label="My Assigned" count={7} icon={<UsersIcon size={16} />} />
-        <FilterItem label="Team Queue" count={11} icon={<UsersIcon size={16} />} />
+        <FilterItem
+          label="Inbox"
+          active={menuFilter === "inbox"}
+          count={fc.menu.inbox}
+          icon={<InboxIcon size={16} />}
+          onClick={() => {
+            setMenuFilter("inbox");
+            afterFilterNav(true);
+          }}
+        />
+        <FilterItem
+          label="Important"
+          active={menuFilter === "important"}
+          count={fc.menu.important}
+          icon={<StarIcon size={16} />}
+          onClick={() => {
+            setMenuFilter("important");
+            afterFilterNav(true);
+          }}
+        />
+        <FilterItem
+          label="Drafts"
+          active={menuFilter === "drafts"}
+          count={fc.menu.drafts}
+          icon={<FileIcon size={16} />}
+          onClick={() => {
+            setMenuFilter("drafts");
+            afterFilterNav(true);
+          }}
+        />
+        <FilterItem
+          label="Trash"
+          active={menuFilter === "trash"}
+          count={fc.menu.trash}
+          icon={<TrashIcon size={16} />}
+          onClick={() => {
+            setMenuFilter("trash");
+            afterFilterNav(true);
+          }}
+        />
+        <FilterItem
+          label="My Assigned"
+          active={menuFilter === "myAssigned"}
+          count={fc.menu.myAssigned}
+          icon={<UsersIcon size={16} />}
+          onClick={() => {
+            setMenuFilter("myAssigned");
+            afterFilterNav(true);
+          }}
+        />
+        <FilterItem
+          label="Team Queue"
+          active={menuFilter === "teamQueue"}
+          count={fc.menu.teamQueue}
+          icon={<UsersIcon size={16} />}
+          onClick={() => {
+            setMenuFilter("teamQueue");
+            afterFilterNav(true);
+          }}
+        />
       </FilterGroup>
       <FilterGroup title="All Channels">
         <FilterItem
+          label="All"
+          active={channelFilter === "all"}
+          count={fc.status.all}
+          icon={<UsersIcon size={16} />}
+          onClick={() => {
+            setChannelFilter("all");
+            afterFilterNav(true);
+          }}
+        />
+        <FilterItem
           label="Facebook"
-          count={6}
-          icon={<span style={{ color: '#1877F2' }}><FacebookIcon size={16} /></span>}
+          active={channelFilter === "facebook"}
+          count={fc.channels.facebook}
+          icon={
+            <span style={{ color: "#1877F2" }}>
+              <FacebookIconLocal size={16} />
+            </span>
+          }
+          onClick={() => {
+            setChannelFilter("facebook");
+            afterFilterNav(true);
+          }}
         />
         <FilterItem
           label="Instagram"
-          count={4}
-          icon={<span style={{ color: '#E4405F' }}><InstagramIcon size={16} /></span>}
+          active={channelFilter === "instagram"}
+          count={fc.channels.instagram}
+          icon={
+            <span style={{ color: "#E4405F" }}>
+              <InstagramIconLocal size={16} />
+            </span>
+          }
+          onClick={() => {
+            setChannelFilter("instagram");
+            afterFilterNav(true);
+          }}
         />
         <FilterItem
           label="WhatsApp"
-          count={8}
-          icon={<span style={{ color: '#25D366' }}><WhatsAppIcon size={16} /></span>}
+          active={channelFilter === "whatsapp"}
+          count={fc.channels.whatsapp}
+          icon={
+            <span style={{ color: "#25D366" }}>
+              <WhatsAppIconLocal size={16} />
+            </span>
+          }
+          onClick={() => {
+            setChannelFilter("whatsapp");
+            afterFilterNav(true);
+          }}
         />
       </FilterGroup>
       <FilterGroup title="Status">
-        <FilterItem label="All" active icon={<UsersIcon size={16} />} />
-        <FilterItem label="Unread" count={5} icon={<InboxIcon size={16} />} />
-        <FilterItem label="In Progress" count={8} icon={<TrendingUpIcon size={16} />} />
-        <FilterItem label="Resolved" count={12} icon={<CheckCircleIcon size={16} />} />
-        <FilterItem label="Escalated" count={3} icon={<TrendingUpIcon size={16} />} />
+        <FilterItem
+          label="All"
+          active={statusFilter === "all"}
+          count={fc.status.all}
+          icon={<UsersIcon size={16} />}
+          onClick={() => {
+            setStatusFilter("all");
+            afterFilterNav(true);
+          }}
+        />
+        <FilterItem
+          label="Unread"
+          active={statusFilter === "unread"}
+          count={fc.status.unread}
+          icon={<InboxIcon size={16} />}
+          onClick={() => {
+            setStatusFilter("unread");
+            afterFilterNav(true);
+          }}
+        />
+        <FilterItem
+          label="In Progress"
+          active={statusFilter === "in_progress"}
+          count={fc.status.inProgress}
+          icon={<TrendingUpIcon size={16} />}
+          onClick={() => {
+            setStatusFilter("in_progress");
+            afterFilterNav(true);
+          }}
+        />
+        <FilterItem
+          label="Resolved"
+          active={statusFilter === "resolved"}
+          count={fc.status.resolved}
+          icon={<CheckCircleIcon size={16} />}
+          onClick={() => {
+            setStatusFilter("resolved");
+            afterFilterNav(true);
+          }}
+        />
+        <FilterItem
+          label="Escalated"
+          active={statusFilter === "escalated"}
+          count={fc.status.escalated}
+          icon={<TrendingUpIcon size={16} />}
+          onClick={() => {
+            setStatusFilter("escalated");
+            afterFilterNav(true);
+          }}
+        />
       </FilterGroup>
       <FilterGroup title="Issue Type">
-        <FilterItem label="Complaint" count={4} icon={<WarningIcon size={16} />} />
-        <FilterItem label="General Inquiry" count={9} icon={<QuestionIcon size={16} />} />
-        <FilterItem label="Loan Follow-up" count={5} icon={<DocumentIcon size={16} />} />
-        <FilterItem label="Other" count={2} icon={<ArchiveIcon size={16} />} />
+        <FilterItem
+          label="All"
+          active={issueFilter === "all"}
+          count={fc.issue.all}
+          icon={<UsersIcon size={16} />}
+          onClick={() => {
+            setIssueFilter("all");
+            afterFilterNav(true);
+          }}
+        />
+        <FilterItem
+          label="Complaint"
+          active={issueFilter === "complaint"}
+          count={fc.issue.complaint}
+          icon={<WarningIcon size={16} />}
+          onClick={() => {
+            setIssueFilter("complaint");
+            afterFilterNav(true);
+          }}
+        />
+        <FilterItem
+          label="General Inquiry"
+          active={issueFilter === "general"}
+          count={fc.issue.general}
+          icon={<QuestionIcon size={16} />}
+          onClick={() => {
+            setIssueFilter("general");
+            afterFilterNav(true);
+          }}
+        />
+        <FilterItem
+          label="Loan Follow-up"
+          active={issueFilter === "loan"}
+          count={fc.issue.loan}
+          icon={<DocumentIcon size={16} />}
+          onClick={() => {
+            setIssueFilter("loan");
+            afterFilterNav(true);
+          }}
+        />
+        <FilterItem
+          label="Other"
+          active={issueFilter === "other"}
+          count={fc.issue.other}
+          icon={<ArchiveIcon size={16} />}
+          onClick={() => {
+            setIssueFilter("other");
+            afterFilterNav(true);
+          }}
+        />
       </FilterGroup>
     </>
   );
@@ -122,101 +534,158 @@ export default function CustomerSupportPage() {
   const conversationList = (
     <>
       <div className={styles.convListHeader}>
-        <button className={styles.iconBtn} onClick={() => setIsPanel1Visible(prev => !prev)}><MenuIcon size={18} /></button>
-        <span className={styles.convListTitle}>All</span>
-        <button className={styles.iconBtn}><SearchIcon size={18} /></button>
-      </div>
-      <ConversationCard
-        name="Mohammad Salem"
-        snippet="Sure! let me check the other in..."
-        time="3m ago"
-        channel="whatsapp"
-        unread={1}
-        avatarUrl="https://i.pravatar.cc/150?u=ma"
-      />
-      <ConversationCard
-        name="Layla Ahmed"
-        snippet="Thank you!"
-        time="6m ago"
-        channel="facebook"
-        active
-        avatarUrl="https://i.pravatar.cc/150?u=la"
-        unread={<DoubleCheckIcon size={14} color="var(--brand-primary)"/>}
-      />
-      <ConversationCard
-        name="Sara Hassan"
-        snippet="Let the sky fall"
-        time="6m ago"
-        channel="instagram"
-        avatarUrl="https://i.pravatar.cc/150?u=sh"
-      />
-      <ConversationCard
-        name="Ahmed Kareem"
-        snippet="When it crumbles"
-        time="44m ago"
-        channel="facebook"
-        unread={1}
-        avatarUrl="https://i.pravatar.cc/150?u=ak"
-      />
-      <ConversationCard
-        name="Noor Ali"
-        snippet="We will stand tall"
-        time="56m ago"
-        channel="whatsapp"
-        unread={8}
-        avatarUrl="https://i.pravatar.cc/150?u=na"
-      />
-      <ConversationCard
-        name="Zainab Mustafa"
-        snippet="Can you help me with this?"
-        time="1h ago"
-        channel="instagram"
-        unread={3}
-        avatarUrl="https://i.pravatar.cc/150?u=zm"
-      />
-    </>
-  );
-
-  const [headerMenuOpen, setHeaderMenuOpen] = React.useState(false);
-
-  const activeChat = (
-    <>
-      <div className={styles.ticketHeader}>
-        <ChatHeader
-          name="Layla Ahmed"
-          phone="07788899988"
-          avatarUrl="https://i.pravatar.cc/150?u=la"
-          ticketId={conversationTicketIds[1]}
+        <button
+          type="button"
+          className={styles.iconBtn}
+          onClick={() => {
+            if (isMobile) {
+              setMobilePanel("filters");
+            } else {
+              setIsPanel1Visible((v) => !v);
+            }
+          }}
+          aria-label={isMobile ? "Open filters" : "Toggle inbox sidebar"}
         >
-          <button className={styles.iconBtn}><SearchIcon size={20}/></button>
-          <div className={styles.headerMenuWrapper}>
-            <button className={styles.iconBtn} onClick={() => setHeaderMenuOpen(!headerMenuOpen)}>
-              <MoreIcon size={20}/>
-            </button>
-            {headerMenuOpen && (
-              <div className={styles.headerMenu}>
-                <button className={styles.headerMenuItem} onClick={() => setHeaderMenuOpen(false)}>Mark Important</button>
-                <button className={`${styles.headerMenuItem} ${styles.headerMenuItemDanger}`} onClick={() => setHeaderMenuOpen(false)}>Delete</button>
-              </div>
-            )}
-          </div>
-        </ChatHeader>
+          <MenuIcon size={18} />
+        </button>
+        <span className={styles.convListTitle}>{listHeading(menuFilter, channelFilter, statusFilter, issueFilter)}</span>
+        <button
+          type="button"
+          className={`${styles.iconBtn} ${searchOpen ? styles.iconBtnActive : ""}`}
+          aria-label={searchOpen ? "Close search" : "Search conversations"}
+          aria-expanded={searchOpen}
+          onClick={() => setSearchOpen((v) => !v)}
+        >
+          <SearchIcon size={18} />
+        </button>
       </div>
-
-      <div className={styles.messageThread}>
-        <MessageBubble sender="Layla Ahmed" text="And one last thing before I forget, what files I need to attach?" time="6:00pm" avatarUrl="https://i.pravatar.cc/150?u=la" />
-        <MessageBubble sender="You" text="You just need to attach your ID and some papers that are listed in the requierments list" time="6:00pm" isAgent />
-        <MessageBubble sender="Layla Ahmed" text="okay I'll check them later" time="6:00pm" avatarUrl="https://i.pravatar.cc/150?u=la" />
-        <MessageBubble sender="You" text="Done preparing your form you can receive it now." time="6:00pm" isAgent />
-        
-        <div style={{ textAlign: "center", color: 'var(--text-tertiary)', fontSize: 10, margin: 'var(--space-md) 0' }}>Today</div>
-        
-        <MessageBubble sender="Layla Ahmed" text="Thank you!" time="6:00pm" avatarUrl="https://i.pravatar.cc/150?u=la" />
-      </div>
-
-      <ReplyBox />
+      {searchOpen ? (
+        <div className={styles.convListSearchRow}>
+          <input
+            type="search"
+            className={styles.convListSearchInput}
+            placeholder="Search by name or message…"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label="Filter conversation list"
+          />
+        </div>
+      ) : null}
+      {filtered.length === 0 ? (
+        <p style={{ padding: "var(--space-lg)", color: "var(--text-tertiary)", fontSize: "var(--font-size-sm)" }}>
+          No conversations match these filters.
+        </p>
+      ) : (
+        filtered.map((c) => {
+          const t = threadsById[c.id];
+          const unreadNode =
+            c.readReceipt === "delivered" ? (
+              <DoubleCheckIcon size={14} color="var(--brand-primary)" />
+            ) : c.unread && c.unread > 0 ? (
+              c.unread
+            ) : undefined;
+          return (
+            <ConversationCard
+              key={c.id}
+              name={c.name}
+              snippet={c.snippet}
+              time={c.timeLabel}
+              channel={platformChannelToCardChannel(c.channel)}
+              active={c.id === selectedId}
+              avatarUrl={t?.avatarUrl}
+              unread={unreadNode}
+              issueType={c.issueType ? ISSUE_LABEL[c.issueType] : undefined}
+              onClick={() => openThread(c.id)}
+              contextMeta={{
+                channel: platformToInboxChannel(c.channel),
+                status: effectiveSupportStatus(c),
+                issue: c.issueType ?? "all",
+              }}
+              onSupportContextAction={(action) => handleSupportContext(c.id, action)}
+            />
+          );
+        })
+      )}
     </>
   );
+
+  const activeChat =
+    thread && activeRow ? (
+      <>
+        <div className={styles.ticketHeader}>
+          <ChatHeader
+            name={activeRow.name}
+            phone={thread.phone}
+            avatarUrl={thread.avatarUrl}
+            ticketId={thread.ticketId}
+            onBack={isMobile ? () => setMobilePanel("list") : undefined}
+          >
+            <button type="button" className={styles.iconBtn} aria-label="Search in sidebar" onClick={() => setSearchOpen(true)}>
+              <SearchIcon size={20} />
+            </button>
+            <div className={styles.headerMenuWrapper} onMouseDown={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                className={styles.iconBtn}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setHeaderMenuOpen((v) => !v);
+                }}
+                aria-expanded={headerMenuOpen}
+              >
+                <MoreIcon size={20} />
+              </button>
+              {headerMenuOpen ? (
+                <div className={styles.headerMenu} role="menu">
+                  <button
+                    type="button"
+                    className={styles.headerMenuItem}
+                    role="menuitem"
+                    onClick={() => {
+                      markImportantSelected();
+                      setHeaderMenuOpen(false);
+                    }}
+                  >
+                    Mark Important
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.headerMenuItem} ${styles.headerMenuItemDanger}`}
+                    role="menuitem"
+                    onClick={() => {
+                      trashSelected();
+                      setHeaderMenuOpen(false);
+                    }}
+                  >
+                    Move to trash
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          </ChatHeader>
+        </div>
+
+        <div className={styles.messageThread}>
+          {thread.messages.map((m, i) => (
+            <MessageBubble
+              key={i}
+              sender={m.sender}
+              text={m.text}
+              time={m.time}
+              isAgent={m.isAgent}
+              avatarUrl={m.avatarUrl}
+              attachmentUrl={m.attachmentUrl}
+              attachmentKind={m.attachmentKind}
+              attachmentName={m.attachmentName}
+            />
+          ))}
+        </div>
+
+        <ReplyBox onSend={(payload) => selectedId && sendReply(selectedId, payload)} disabled={!selectedId} />
+      </>
+    ) : (
+      <div style={{ padding: "var(--space-2xl)", color: "var(--text-tertiary)", textAlign: "center" }}>Select a conversation</div>
+    );
 
   return (
     <div id="customer-support-page">
@@ -225,7 +694,9 @@ export default function CustomerSupportPage() {
         panel2={conversationList}
         panel3={activeChat}
         panel1Title="Inbox"
-        hidePanel1={!isPanel1Visible}
+        mobilePanel={mobilePanel}
+        onMobilePanelChange={setMobilePanel}
+        hidePanel1={!isPanel1Visible && !isMobile}
       />
     </div>
   );

@@ -1,40 +1,22 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "./page.module.css";
 import { DownloadIcon, SearchIcon } from "../components/icons";
-
-type Status = "Qualified" | "Not Qualified" | "Pending";
-type Channel = "WhatsApp" | "Facebook" | "Instagram" | "Website" | "App";
-type Period = "day" | "week" | "month";
-
-type CriterionRow = {
-  rule: string;
-  pass: boolean;
-  value: string;
-};
-
-type Applicant = {
-  id: number;
-  name: string;
-  phone: string;
-  email: string;
-  location: string;
-  branch: string;
-  channel: Channel;
-  status: Status;
-  timeAgo: string;
-  conversationRef: string;
-  loanType: string;
-  amountIQD: string;
-  criteriaRows: CriterionRow[];
-  criteria: {
-    employmentStatus: { pass: boolean; value: string };
-    monthlyIncome: { pass: boolean; value: string };
-    age: { pass: boolean; value: string };
-    residency: { pass: boolean; value: string };
-  };
-};
+import {
+  QUALIFICATION_APPLICANTS as APPLICANTS,
+  type Status,
+  type Channel,
+  type Period,
+  type CriterionRow,
+  type Applicant,
+} from "../../lib/qualificationApplicants";
+import {
+  getQualificationVolumeSeries,
+  getQualificationLeadsByChannel,
+  getQualificationPreviousVolume,
+  qualTrendLabel,
+} from "../../lib/platformActivity";
 
 const BRAND_GREEN = "#c2cd23";
 const NOT_QUALIFIED_RED = "#e05252";
@@ -45,278 +27,36 @@ const CHANNEL_BAR = {
   Instagram: "#a855f7",
 } as const;
 
-const PERIOD_SERIES: Record<
-  Period,
-  { labels: string[]; qualified: number[]; notQualified: number[]; pending: number[] }
-> = {
-  day: {
-    labels: ["6am", "10am", "2pm", "6pm"],
-    qualified: [28, 34, 41, 38],
-    notQualified: [14, 16, 18, 17],
-    pending: [5, 6, 5, 7],
-  },
-  week: {
-    labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-    qualified: [138, 152, 164, 178, 188, 195, 202],
-    notQualified: [105, 108, 112, 116, 118, 119, 121],
-    pending: [22, 23, 24, 24, 25, 25, 25],
-  },
-  month: {
-    labels: ["Week 1", "Week 2", "Week 3", "Week 4"],
-    qualified: [410, 455, 498, 530],
-    notQualified: [268, 301, 322, 350],
-    pending: [102, 95, 84, 89],
-  },
-};
-
-/** Static channel distribution aligned with overview totals (demo data). */
-const LEADS_BY_CHANNEL = [
-  { channel: "WhatsApp" as const, count: 162, pct: 47 },
-  { channel: "Facebook" as const, count: 114, pct: 33 },
-  { channel: "Instagram" as const, count: 72, pct: 21 },
-];
-
-function criteriaRowsFrom(base: Applicant["criteria"]): CriterionRow[] {
-  return [
-    { rule: "Age 25–55", pass: base.age.pass, value: base.age.value },
-    { rule: "Monthly income ≥ 500k IQD", pass: base.monthlyIncome.pass, value: base.monthlyIncome.value },
-    { rule: "Stable employment", pass: base.employmentStatus.pass, value: base.employmentStatus.value },
-    { rule: "Residency ≥ 1 year", pass: base.residency.pass, value: base.residency.value },
-  ];
-}
-
-function makeApplicant(partial: Omit<Applicant, "criteriaRows">): Applicant {
-  return {
-    ...partial,
-    criteriaRows: criteriaRowsFrom(partial.criteria),
-  };
-}
-
-const APPLICANTS: Applicant[] = [
-  makeApplicant({
-    id: 1,
-    name: "Ahmed Hassan",
-    phone: "+964 770 123 4411",
-    email: "ahmed.hassan@email.com",
-    location: "Baghdad",
-    branch: "Baghdad Central",
-    channel: "WhatsApp",
-    status: "Qualified",
-    timeAgo: "44m ago",
-    conversationRef: "VT-771522",
-    loanType: "Personal loan",
-    amountIQD: "5,000,000 IQD",
-    criteria: {
-      employmentStatus: { pass: true, value: "Salaried (private sector)" },
-      monthlyIncome: { pass: true, value: "750,000 IQD / mo" },
-      age: { pass: true, value: "34" },
-      residency: { pass: true, value: "Baghdad, 8 yrs" },
-    },
-  }),
-  makeApplicant({
-    id: 2,
-    name: "Fatima Noor",
-    phone: "+964 771 555 4418",
-    email: "fatima.noor@email.com",
-    location: "Erbil",
-    branch: "Erbil Main",
-    channel: "Facebook",
-    status: "Qualified",
-    timeAgo: "1h ago",
-    conversationRef: "VT-771601",
-    loanType: "Small business",
-    amountIQD: "12,000,000 IQD",
-    criteria: {
-      employmentStatus: { pass: true, value: "Self-employed" },
-      monthlyIncome: { pass: true, value: "920,000 IQD / mo" },
-      age: { pass: true, value: "29" },
-      residency: { pass: true, value: "Erbil, 5 yrs" },
-    },
-  }),
-  makeApplicant({
-    id: 3,
-    name: "Nadia Ahmed",
-    phone: "+964 772 660 7712",
-    email: "nadia.ahmed@email.com",
-    location: "Basra",
-    branch: "Basra South",
-    channel: "WhatsApp",
-    status: "Qualified",
-    timeAgo: "2h ago",
-    conversationRef: "VT-771598",
-    loanType: "Vehicle",
-    amountIQD: "18,500,000 IQD",
-    criteria: {
-      employmentStatus: { pass: true, value: "Public sector" },
-      monthlyIncome: { pass: true, value: "1,100,000 IQD / mo" },
-      age: { pass: true, value: "38" },
-      residency: { pass: true, value: "Basra, 10 yrs" },
-    },
-  }),
-  makeApplicant({
-    id: 4,
-    name: "Zainab Youssef",
-    phone: "+964 773 902 1190",
-    email: "zainab.youssef@email.com",
-    location: "Baghdad",
-    branch: "Baghdad Central",
-    channel: "Instagram",
-    status: "Qualified",
-    timeAgo: "5h ago",
-    conversationRef: "VT-771540",
-    loanType: "Personal loan",
-    amountIQD: "3,500,000 IQD",
-    criteria: {
-      employmentStatus: { pass: true, value: "Freelancer" },
-      monthlyIncome: { pass: true, value: "610,000 IQD / mo" },
-      age: { pass: true, value: "31" },
-      residency: { pass: true, value: "Baghdad, 6 yrs" },
-    },
-  }),
-  makeApplicant({
-    id: 5,
-    name: "Omar Ibrahim",
-    phone: "+964 774 201 0032",
-    email: "omar.ibrahim@email.com",
-    location: "Sulaymaniyah",
-    branch: "Sulaymaniyah",
-    channel: "Instagram",
-    status: "Not Qualified",
-    timeAgo: "6h ago",
-    conversationRef: "VT-771489",
-    loanType: "Personal loan",
-    amountIQD: "8,000,000 IQD",
-    criteria: {
-      employmentStatus: { pass: false, value: "Unemployed" },
-      monthlyIncome: { pass: false, value: "220,000 IQD / mo" },
-      age: { pass: true, value: "30" },
-      residency: { pass: true, value: "Sulaymaniyah, 4 yrs" },
-    },
-  }),
-  makeApplicant({
-    id: 6,
-    name: "Ali Karim",
-    phone: "+964 750 911 1190",
-    email: "ali.karim@email.com",
-    location: "Mosul",
-    branch: "Mosul",
-    channel: "Facebook",
-    status: "Not Qualified",
-    timeAgo: "8h ago",
-    conversationRef: "VT-771455",
-    loanType: "Home improvement",
-    amountIQD: "25,000,000 IQD",
-    criteria: {
-      employmentStatus: { pass: true, value: "Daily wage" },
-      monthlyIncome: { pass: false, value: "380,000 IQD / mo" },
-      age: { pass: true, value: "42" },
-      residency: { pass: true, value: "Mosul, 7 yrs" },
-    },
-  }),
-  makeApplicant({
-    id: 7,
-    name: "Mohammed Saleh",
-    phone: "+964 751 000 1187",
-    email: "m.saleh@email.com",
-    location: "Kirkuk",
-    branch: "Kirkuk",
-    channel: "WhatsApp",
-    status: "Not Qualified",
-    timeAgo: "1d ago",
-    conversationRef: "VT-771412",
-    loanType: "Personal loan",
-    amountIQD: "6,500,000 IQD",
-    criteria: {
-      employmentStatus: { pass: true, value: "Private sector" },
-      monthlyIncome: { pass: false, value: "410,000 IQD / mo" },
-      age: { pass: true, value: "25" },
-      residency: { pass: false, value: "Kirkuk, 9 mo" },
-    },
-  }),
-  makeApplicant({
-    id: 8,
-    name: "Layla Mahdi",
-    phone: "+964 752 888 3319",
-    email: "layla.mahdi@email.com",
-    location: "Najaf",
-    branch: "Najaf",
-    channel: "Website",
-    status: "Pending",
-    timeAgo: "1d ago",
-    conversationRef: "VT-771388",
-    loanType: "Education",
-    amountIQD: "4,200,000 IQD",
-    criteria: {
-      employmentStatus: { pass: true, value: "Private sector" },
-      monthlyIncome: { pass: false, value: "450,000 IQD / mo" },
-      age: { pass: true, value: "23" },
-      residency: { pass: true, value: "Najaf, 2 yrs" },
-    },
-  }),
-  makeApplicant({
-    id: 9,
-    name: "Hassan Ali",
-    phone: "+964 753 441 9990",
-    email: "hassan.ali@email.com",
-    location: "Erbil",
-    branch: "Erbil",
-    channel: "Facebook",
-    status: "Qualified",
-    timeAgo: "2d ago",
-    conversationRef: "VT-771301",
-    loanType: "Personal loan",
-    amountIQD: "7,250,000 IQD",
-    criteria: {
-      employmentStatus: { pass: true, value: "Public sector" },
-      monthlyIncome: { pass: true, value: "1,050,000 IQD / mo" },
-      age: { pass: true, value: "36" },
-      residency: { pass: true, value: "Erbil, 11 yrs" },
-    },
-  }),
-  makeApplicant({
-    id: 10,
-    name: "Sara Khaliq",
-    phone: "+964 754 775 1201",
-    email: "sara.khaliq@email.com",
-    location: "Baghdad",
-    branch: "Baghdad",
-    channel: "WhatsApp",
-    status: "Qualified",
-    timeAgo: "3d ago",
-    conversationRef: "VT-771244",
-    loanType: "Small business",
-    amountIQD: "15,000,000 IQD",
-    criteria: {
-      employmentStatus: { pass: true, value: "Self-employed" },
-      monthlyIncome: { pass: true, value: "680,000 IQD / mo" },
-      age: { pass: true, value: "28" },
-      residency: { pass: true, value: "Baghdad, 4 yrs" },
-    },
-  }),
-  makeApplicant({
-    id: 11,
-    name: "Muna Saeed",
-    phone: "+964 755 120 3311",
-    email: "muna.saeed@email.com",
-    location: "Basra",
-    branch: "Basra",
-    channel: "Instagram",
-    status: "Not Qualified",
-    timeAgo: "4d ago",
-    conversationRef: "VT-771198",
-    loanType: "Personal loan",
-    amountIQD: "4,800,000 IQD",
-    criteria: {
-      employmentStatus: { pass: true, value: "Part-time" },
-      monthlyIncome: { pass: false, value: "360,000 IQD / mo" },
-      age: { pass: true, value: "27" },
-      residency: { pass: true, value: "Basra, 3 yrs" },
-    },
-  }),
-];
-
 const STATUS_OPTIONS: Array<Status | "All"> = ["All", "Qualified", "Not Qualified", "Pending"];
 const CHANNEL_OPTIONS: Array<Channel | "All"> = ["All", "WhatsApp", "Facebook", "Instagram", "Website", "App"];
+
+const QUAL_PERIOD_LABEL: Record<Period, string> = {
+  day: "This Day",
+  week: "This Week",
+  month: "This Month",
+};
+
+const QUAL_PERIOD_ORDER: Period[] = ["day", "week", "month"];
+
+function FilterChevron({ open }: { open: boolean }) {
+  return (
+    <span className={styles.filterChevron} aria-hidden>
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        style={{ transform: open ? "rotate(180deg)" : undefined, transition: "transform 0.15s ease" }}
+      >
+        <path d="m6 9 6 6 6-6" />
+      </svg>
+    </span>
+  );
+}
 
 function getInitials(name: string) {
   return name
@@ -400,6 +140,8 @@ function scorePercent(rows: CriterionRow[]) {
 
 export default function QualificationsPage() {
   const [activeTime, setActiveTime] = useState<Period>("week");
+  const [periodFilterOpen, setPeriodFilterOpen] = useState(false);
+  const periodFilterRef = useRef<HTMLDivElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<Status | "All">("All");
   const [channelFilter, setChannelFilter] = useState<Channel | "All">("All");
@@ -409,29 +151,76 @@ export default function QualificationsPage() {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const [donutHover, setDonutHover] = useState<number | null>(null);
 
-  const activeData = PERIOD_SERIES[activeTime];
+  const leadsByChannel = useMemo(() => getQualificationLeadsByChannel(), []);
+
+  const activeData = useMemo(() => getQualificationVolumeSeries(activeTime), [activeTime]);
   const chartLabels = activeData.labels;
+  const periodPhrase = QUAL_PERIOD_LABEL[activeTime];
+
+  const onPeriodFilterDocClick = useCallback((e: MouseEvent) => {
+    if (!periodFilterRef.current?.contains(e.target as Node)) {
+      setPeriodFilterOpen(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!periodFilterOpen) return;
+    document.addEventListener("mousedown", onPeriodFilterDocClick);
+    return () => document.removeEventListener("mousedown", onPeriodFilterDocClick);
+  }, [periodFilterOpen, onPeriodFilterDocClick]);
 
   const latestTotals = useMemo(() => {
-    const last = activeData.qualified.length - 1;
-    const qualified = activeData.qualified[last] ?? 0;
-    const notQualified = activeData.notQualified[last] ?? 0;
-    const pending = activeData.pending[last] ?? 0;
-    const totalAssessed = qualified + notQualified + pending;
+    const qualified = activeData.qualified.reduce((a, b) => a + b, 0);
+    const notQualified = activeData.notQualified.reduce((a, b) => a + b, 0);
+    const pending = activeData.pending.reduce((a, b) => a + b, 0);
     return {
-      totalAssessed,
+      totalAssessed: qualified + notQualified + pending,
       qualified,
       notQualified,
       pending,
     };
   }, [activeData]);
 
-  const statTiles = [
-    { label: "Total Assessed", value: latestTotals.totalAssessed, delta: "+12% vs last period", trend: "up" as const, tone: "dark" as const },
-    { label: "Qualified", value: latestTotals.qualified, delta: "+9% vs last period", trend: "up" as const, tone: "accent" as const },
-    { label: "Not Qualified", value: latestTotals.notQualified, delta: "-4% vs last period", trend: "down" as const, tone: "neutral" as const },
-    { label: "Pending", value: latestTotals.pending, delta: "+2% vs last period", trend: "up" as const, tone: "neutralLight" as const },
-  ];
+  const statTiles = useMemo(() => {
+    const prev = getQualificationPreviousVolume(activeTime);
+    const tA = qualTrendLabel(
+      latestTotals.totalAssessed,
+      prev.q + prev.nq + prev.p
+    );
+    const tQ = qualTrendLabel(latestTotals.qualified, prev.q);
+    const tN = qualTrendLabel(latestTotals.notQualified, prev.nq);
+    const tP = qualTrendLabel(latestTotals.pending, prev.p);
+    return [
+      {
+        label: "Total Assessed",
+        value: latestTotals.totalAssessed,
+        delta: tA.delta,
+        trend: tA.trend,
+        tone: "dark" as const,
+      },
+      {
+        label: "Qualified",
+        value: latestTotals.qualified,
+        delta: tQ.delta,
+        trend: tQ.trend,
+        tone: "accent" as const,
+      },
+      {
+        label: "Not Qualified",
+        value: latestTotals.notQualified,
+        delta: tN.delta,
+        trend: tN.trend,
+        tone: "neutral" as const,
+      },
+      {
+        label: "Pending",
+        value: latestTotals.pending,
+        delta: tP.delta,
+        trend: tP.trend,
+        tone: "neutralLight" as const,
+      },
+    ];
+  }, [latestTotals, activeTime]);
 
   const chartWidth = 560;
   const chartHeight = 260;
@@ -570,10 +359,57 @@ export default function QualificationsPage() {
     <div className={styles.page}>
       <header className={styles.pageHeader}>
         <h1 className={styles.pageTitle}>Loan qualification assessment overview</h1>
-        <button type="button" className={styles.headerExport} onClick={exportCsv}>
-          <DownloadIcon size={16} color="#1a1a1a" />
-          Export
-        </button>
+        <div className={styles.headerActions}>
+          <div className={styles.filterWrap} ref={periodFilterRef}>
+            <button
+              type="button"
+              className={styles.filterBtn}
+              aria-expanded={periodFilterOpen}
+              aria-haspopup="listbox"
+              id="qualifications-time-filter"
+              onClick={() => setPeriodFilterOpen((v) => !v)}
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+              </svg>
+              {periodPhrase}
+              <FilterChevron open={periodFilterOpen} />
+            </button>
+            {periodFilterOpen ? (
+              <div className={styles.filterMenu} role="listbox" aria-labelledby="qualifications-time-filter">
+                {QUAL_PERIOD_ORDER.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="option"
+                    aria-selected={activeTime === key}
+                    className={`${styles.filterOption} ${activeTime === key ? styles.filterOptionActive : ""}`}
+                    onClick={() => {
+                      setActiveTime(key);
+                      setPeriodFilterOpen(false);
+                    }}
+                  >
+                    {QUAL_PERIOD_LABEL[key]}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <button type="button" className={styles.headerExport} onClick={exportCsv}>
+            <DownloadIcon size={16} color="#1a1a1a" />
+            Export
+          </button>
+        </div>
       </header>
 
       <section className={styles.mainSplit}>
@@ -708,25 +544,6 @@ export default function QualificationsPage() {
                 <span key={label}>{label}</span>
               ))}
             </div>
-
-            <div className={styles.timeToggle} role="tablist" aria-label="Time period selector">
-              {(
-                [
-                  { id: "day" as const, label: "This Day" },
-                  { id: "week" as const, label: "This Week" },
-                  { id: "month" as const, label: "This Month" },
-                ] as const
-              ).map((period) => (
-                <button
-                  key={period.id}
-                  type="button"
-                  className={`${styles.toggleOption} ${activeTime === period.id ? styles.toggleActive : ""}`}
-                  onClick={() => setActiveTime(period.id)}
-                >
-                  {period.label}
-                </button>
-              ))}
-            </div>
           </article>
 
           <div className={styles.bottomWidgets}>
@@ -793,7 +610,7 @@ export default function QualificationsPage() {
                 <p className={styles.cardSubtitle}>Where conversations started</p>
               </header>
               <ul className={styles.channelList}>
-                {LEADS_BY_CHANNEL.map((row) => (
+                {leadsByChannel.map((row) => (
                   <li key={row.channel} className={styles.channelRow}>
                     <div className={styles.channelRowTop}>
                       <span className={styles.channelName}>{row.channel}</span>

@@ -2,17 +2,22 @@
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import styles from "./FlowCanvas.module.css";
+import FlowNodeEditPanel from "./FlowNodeEditPanel";
 import { PencilIcon } from "../components/icons";
-import type { FlowCanvasEdge, FlowCanvasNode } from "./flowTypes";
+import type { FlowCanvasEdge, FlowCanvasNode, FlowNodeKind } from "./flowTypes";
 import {
   canConnect,
+  DEFAULT_MC_LABELS,
+  EdgeBranchStyle,
+  edgeBranchStyle,
   getOutputHandles,
   hasInput,
-  kindCategory,
   kindLabel,
+  normalizeFlowNode,
   outputHandleLabel,
   uid,
 } from "./flowTypes";
+import { FlowNodeGlyph } from "./flowNodeGlyphs";
 
 interface FlowCanvasProps {
   nodes: FlowCanvasNode[];
@@ -27,29 +32,51 @@ interface LayoutSize {
   h: number;
 }
 
-function categoryVars(cat: ReturnType<typeof kindCategory>): React.CSSProperties {
-  switch (cat) {
+const MARKER_FILL: Record<EdgeBranchStyle, string> = {
+  yes: "#22c55e",
+  no: "#ef4444",
+  choice: "#a855f7",
+  neutral: "#9ca3af",
+};
+
+function nodeKindWrapClass(kind: FlowNodeKind): string {
+  switch (kind) {
     case "trigger":
-      return {
-        ["--node-accent" as string]: "var(--brand-primary)",
-        ["--node-accent-text" as string]: "#1a1a1a",
-      };
+      return styles.kTrigger!;
     case "condition":
-      return {
-        ["--node-accent" as string]: "var(--status-in-progress)",
-        ["--node-accent-text" as string]: "#fff",
-      };
+      return styles.kCondition!;
     case "action":
-      return {
-        ["--node-accent" as string]: "var(--status-escalated)",
-        ["--node-accent-text" as string]: "#fff",
-      };
-    case "end":
-      return {
-        ["--node-accent" as string]: "var(--brand-secondary)",
-        ["--node-accent-text" as string]: "#fff",
-      };
+      return styles.kAction!;
+    case "questionYesNo":
+      return styles.kQuestionYesNo!;
+    case "questionFreeText":
+      return styles.kQuestionFreeText!;
+    case "questionMultipleChoice":
+      return styles.kQuestionMc!;
+    case "transferCs":
+      return styles.kTransferCs!;
+    case "endQualified":
+      return styles.kEndQualified!;
+    case "endNotQualified":
+      return styles.kEndNotQualified!;
   }
+}
+
+function handleOutVariant(node: FlowCanvasNode, h: string, outs: string[]): string {
+  if (outs.length === 2 && (node.kind === "questionYesNo" || node.kind === "condition")) {
+    return h === "yes" ? styles.handleYes! : styles.handleNo!;
+  }
+  if (outs.length === 4) return styles.handleMc!;
+  return styles.handleNeutral!;
+}
+
+function choiceLabelClass(node: FlowCanvasNode, h: string, outs: string[]): string {
+  if (outs.length === 2 && (node.kind === "questionYesNo" || node.kind === "condition")) {
+    if (h === "yes") return `${styles.choiceLbl} ${styles.choiceLblAffirm!}`;
+    if (h === "no") return `${styles.choiceLbl} ${styles.choiceLblNeg!}`;
+  }
+  if (outs.length === 4) return `${styles.choiceLbl} ${styles.choiceLblMc!}`;
+  return styles.choiceLbl!;
 }
 
 function bezierPath(x1: number, y1: number, x2: number, y2: number): string {
@@ -104,7 +131,7 @@ function computeWorldSize(
   for (const n of nodes) {
     const { w, h } = layoutFor(n.id);
     const outs = getOutputHandles(n.kind);
-    const bottomExtra = outs.length >= 4 ? 48 : outs.length >= 2 ? 28 : 20;
+    const bottomExtra = outs.length >= 4 ? 56 : outs.length >= 2 ? 44 : 24;
     maxX = Math.max(maxX, n.x + w + PAD_RIGHT);
     maxY = Math.max(maxY, n.y + h + bottomExtra + PAD_BOTTOM);
   }
@@ -117,27 +144,15 @@ function computeWorldSize(
 
 function FlowNodeShell({
   node,
-  editing,
-  draftTitle,
-  draftDesc,
-  onDraftTitle,
-  onDraftDesc,
+  selectedForEdit,
   onEditClick,
-  onCommit,
-  onCancel,
   onDragStart,
   onBeginConnect,
   recordLayout,
 }: {
   node: FlowCanvasNode;
-  editing: boolean;
-  draftTitle: string;
-  draftDesc: string;
-  onDraftTitle: (v: string) => void;
-  onDraftDesc: (v: string) => void;
+  selectedForEdit: boolean;
   onEditClick: () => void;
-  onCommit: () => void;
-  onCancel: () => void;
   onDragStart: (e: React.MouseEvent) => void;
   onBeginConnect: (e: React.MouseEvent, handle: string) => void;
   recordLayout: (id: string, size: LayoutSize) => void;
@@ -153,20 +168,23 @@ function FlowNodeShell({
     ro.observe(el);
     recordLayout(node.id, { w: el.offsetWidth, h: el.offsetHeight });
     return () => ro.disconnect();
-  }, [node.id, editing, recordLayout]);
+  }, [node.id, recordLayout]);
 
-  const cat = kindCategory(node.kind);
   const outs = getOutputHandles(node.kind);
+  const showChoiceRow =
+    outs.length === 4 || (outs.length === 2 && (node.kind === "questionYesNo" || node.kind === "condition"));
 
   return (
     <div
-      className={`${styles.nodeWrap} ${outs.length === 4 ? styles.nodeWrapChoices : ""}`}
-      style={{ left: node.x, top: node.y, ...categoryVars(cat) }}
+      className={`${styles.nodeWrap} ${nodeKindWrapClass(node.kind)} ${showChoiceRow ? styles.nodeWrapChoices : ""} ${selectedForEdit ? styles.nodeWrapSelected : ""}`}
+      style={{ left: node.x, top: node.y }}
       onMouseDown={onDragStart}
     >
       <div ref={rootRef} className={styles.nodeCard}>
         <div className={styles.nodeHead}>
-          <span className={styles.nodeKindIcon} aria-hidden />
+          <span className={styles.nodeKindBadge} aria-hidden>
+            <FlowNodeGlyph kind={node.kind} />
+          </span>
           <span className={styles.nodeKindLabel}>{kindLabel(node.kind)}</span>
           <button
             type="button"
@@ -181,51 +199,8 @@ function FlowNodeShell({
           </button>
         </div>
         <div className={styles.nodeBody}>
-          {editing ? (
-            <>
-              <input
-                className={styles.nodeTitleInput}
-                value={draftTitle}
-                onChange={(e) => onDraftTitle(e.target.value)}
-                onMouseDown={(e) => e.stopPropagation()}
-                autoFocus
-              />
-              <textarea
-                className={styles.nodeDescInput}
-                value={draftDesc}
-                onChange={(e) => onDraftDesc(e.target.value)}
-                onMouseDown={(e) => e.stopPropagation()}
-                rows={3}
-              />
-              <div className={styles.nodeEditActions}>
-                <button
-                  type="button"
-                  className={styles.nodeSaveBtn}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onCommit();
-                  }}
-                >
-                  Done
-                </button>
-                <button
-                  type="button"
-                  className={styles.nodeCancelBtn}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onCancel();
-                  }}
-                >
-                  Cancel
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className={styles.nodeTitle}>{node.title}</div>
-              <div className={styles.nodeDesc}>{node.description}</div>
-            </>
-          )}
+          <div className={styles.nodeTitle}>{node.title}</div>
+          <div className={styles.nodeDesc}>{node.description}</div>
         </div>
       </div>
 
@@ -239,29 +214,42 @@ function FlowNodeShell({
         />
       )}
 
-      {outs.map((h, i) => (
-        <button
-          key={h}
-          type="button"
-          className={`${styles.handle} ${styles.handleOut}`}
-          style={
-            outs.length === 4
-              ? { left: `${((i + 1) / (outs.length + 1)) * 100}%`, transform: "translateX(-50%)" }
-              : outs.length === 2
-                ? { left: `${h === "yes" ? 28 : 72}%`, transform: "translateX(-50%)" }
-                : { left: "50%", transform: "translateX(-50%)" }
-          }
-          aria-label={
-            outputHandleLabel(node.kind, h) ? `Connect from ${outputHandleLabel(node.kind, h)}` : "Connect from output"
-          }
-          onMouseDown={(e) => onBeginConnect(e, h)}
-        />
-      ))}
-      {outs.length === 4 && (
+      {outs.map((h, i) => {
+        const hl = outputHandleLabel(node, h);
+        const branchGlyph =
+          outs.length === 2 && (node.kind === "questionYesNo" || node.kind === "condition") ? (
+            <span className={styles.handleBranchMark} aria-hidden>
+              {h === "yes" ? "✓" : "✕"}
+            </span>
+          ) : outs.length === 4 ? (
+            <span className={styles.handleMcMark} aria-hidden>
+              {i + 1}
+            </span>
+          ) : null;
+        return (
+          <button
+            key={h}
+            type="button"
+            className={`${styles.handle} ${styles.handleOut} ${handleOutVariant(node, h, outs)}`}
+            style={
+              outs.length === 4
+                ? { left: `${((i + 1) / (outs.length + 1)) * 100}%`, transform: "translateX(-50%)" }
+                : outs.length === 2
+                  ? { left: `${h === "yes" ? 28 : 72}%`, transform: "translateX(-50%)" }
+                  : { left: "50%", transform: "translateX(-50%)" }
+            }
+            aria-label={hl ? `Connect from ${hl}` : "Connect from output"}
+            onMouseDown={(e) => onBeginConnect(e, h)}
+          >
+            {branchGlyph}
+          </button>
+        );
+      })}
+      {showChoiceRow && (
         <div className={styles.choiceLabels}>
           {outs.map((h) => (
-            <span key={h} className={styles.choiceLbl}>
-              {outputHandleLabel(node.kind, h)}
+            <span key={h} className={choiceLabelClass(node, h, outs)}>
+              {outputHandleLabel(node, h) || "—"}
             </span>
           ))}
         </div>
@@ -288,11 +276,22 @@ export default function FlowCanvas({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
   const [draftDesc, setDraftDesc] = useState("");
+  const [draftClientPrompt, setDraftClientPrompt] = useState("");
+  const [draftChoiceLabels, setDraftChoiceLabels] = useState<[string, string, string, string]>(["", "", "", ""]);
   const [zoom, setZoom] = useState(1);
 
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
   const zoomRef = useRef(zoom);
+
+  const editingNode = useMemo(
+    () => (editingId ? (nodes.find((n) => n.id === editingId) ?? null) : null),
+    [editingId, nodes],
+  );
+
+  useEffect(() => {
+    if (editingId && !nodes.some((n) => n.id === editingId)) setEditingId(null);
+  }, [editingId, nodes]);
 
   useEffect(() => {
     nodesRef.current = nodes;
@@ -317,6 +316,24 @@ export default function FlowCanvas({
   }, []);
 
   const worldSize = useMemo(() => computeWorldSize(nodes, layoutFor), [nodes, layoutFor]);
+
+  const editPanelPos = useMemo(() => {
+    if (!editingNode) return null;
+    const w = layoutFor(editingNode.id).w;
+    const PANEL = 340;
+    const GAP = 14;
+    const PAD = 12;
+    let left = editingNode.x + w + GAP;
+    if (left + PANEL > worldSize.width - PAD) {
+      left = editingNode.x - PANEL - GAP;
+    }
+    left = Math.max(PAD, Math.min(left, worldSize.width - PANEL - PAD));
+    let top = editingNode.y;
+    const maxTop = worldSize.height - PAD - 120;
+    if (top > maxTop) top = Math.max(PAD, maxTop);
+    top = Math.max(PAD, top);
+    return { left, top };
+  }, [editingNode, layoutFor, worldSize.height, worldSize.width]);
 
   /** Map viewport / client coords to unscaled flow coordinates (used for drag + connections). */
   const clientToInner = useCallback((clientX: number, clientY: number) => {
@@ -393,7 +410,7 @@ export default function FlowCanvas({
     for (const n of nodes) {
       const { w, h } = layoutFor(n.id);
       const outs = getOutputHandles(n.kind);
-      const bottomExtra = outs.length >= 4 ? 48 : outs.length >= 2 ? 28 : 20;
+      const bottomExtra = outs.length >= 4 ? 56 : outs.length >= 2 ? 44 : 24;
       minX = Math.min(minX, n.x);
       minY = Math.min(minY, n.y);
       maxX = Math.max(maxX, n.x + w);
@@ -520,19 +537,39 @@ export default function FlowCanvas({
     setEditingId(node.id);
     setDraftTitle(node.title);
     setDraftDesc(node.description);
+    setDraftClientPrompt(node.clientPrompt ?? "");
+    const mc = node.kind === "questionMultipleChoice" ? normalizeFlowNode(node) : null;
+    const cl = mc?.choiceLabels;
+    setDraftChoiceLabels(
+      Array.isArray(cl) && cl.length === 4
+        ? [...cl] as [string, string, string, string]
+        : [...DEFAULT_MC_LABELS],
+    );
   };
 
   const commitEdit = () => {
     if (!editingId) return;
     onNodesChange(
-      nodes.map((n) =>
-        n.id === editingId ? { ...n, title: draftTitle.trim() || n.title, description: draftDesc } : n,
-      ),
+      nodes.map((n) => {
+        if (n.id !== editingId) return n;
+        let next: FlowCanvasNode = { ...n, title: draftTitle.trim() || n.title, description: draftDesc };
+        if (n.kind === "questionYesNo" || n.kind === "questionFreeText" || n.kind === "questionMultipleChoice") {
+          const cp = draftClientPrompt.trim();
+          next = { ...next, clientPrompt: cp || undefined };
+        }
+        if (n.kind === "questionMultipleChoice") {
+          const labels = draftChoiceLabels.map(
+            (s, i) => s.trim() || DEFAULT_MC_LABELS[i as 0 | 1 | 2 | 3],
+          );
+          next = { ...next, choiceLabels: labels };
+        }
+        return next;
+      }),
     );
     setEditingId(null);
   };
 
-  const cancelEdit = () => setEditingId(null);
+  const cancelEdit = useCallback(() => setEditingId(null), []);
 
   return (
     <div className={styles.scrollWrap} ref={scrollRef}>
@@ -550,7 +587,9 @@ export default function FlowCanvas({
           Fit
         </button>
       </div>
-      <p className={styles.zoomHint}>Ctrl/⌘ + scroll to zoom · drag canvas scrollbars or wheel to pan</p>
+      <p className={styles.zoomHint}>
+        Scroll or trackpad to pan · Ctrl/⌘ + scroll to zoom · − / + / Fit buttons
+      </p>
 
       <div
         className={styles.zoomSizer}
@@ -571,9 +610,19 @@ export default function FlowCanvas({
         >
         <svg className={styles.edgeSvg} width={worldSize.width} height={worldSize.height} aria-hidden>
           <defs>
-            <marker id={arrowId} markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
-              <path d="M0,0 L8,4 L0,8 z" fill="#b8b8b8" />
-            </marker>
+            {(Object.keys(MARKER_FILL) as EdgeBranchStyle[]).map((branch) => (
+              <marker
+                key={branch}
+                id={`${arrowId}-${branch}`}
+                markerWidth="8"
+                markerHeight="8"
+                refX="7"
+                refY="4"
+                orient="auto"
+              >
+                <path d="M0,0 L8,4 L0,8 z" fill={MARKER_FILL[branch]} />
+              </marker>
+            ))}
           </defs>
           {edges.map((edge) => {
             const from = nodes.find((n) => n.id === edge.fromId);
@@ -581,13 +630,14 @@ export default function FlowCanvas({
             if (!from || !to) return null;
             const p1 = outputXY(from, layoutFor(from.id), edge.fromHandle);
             const p2 = inputXY(to, layoutFor(to.id));
+            const branch = edgeBranchStyle(from.kind, edge.fromHandle);
             return (
               <path
                 key={edge.id}
                 d={bezierPath(p1.x, p1.y, p2.x, p2.y)}
-                className={styles.edgePath}
+                className={`${styles.edgePath} ${styles[`edgeBranch_${branch}` as keyof typeof styles] as string}`}
                 fill="none"
-                markerEnd={`url(#${arrowId})`}
+                markerEnd={`url(#${arrowId}-${branch})`}
               />
             );
           })}
@@ -610,19 +660,44 @@ export default function FlowCanvas({
           <FlowNodeShell
             key={node.id}
             node={node}
-            editing={editingId === node.id}
-            draftTitle={draftTitle}
-            draftDesc={draftDesc}
-            onDraftTitle={setDraftTitle}
-            onDraftDesc={setDraftDesc}
+            selectedForEdit={editingId === node.id}
             onEditClick={() => openEdit(node)}
-            onCommit={commitEdit}
-            onCancel={cancelEdit}
             onDragStart={(e) => startDrag(e, node.id)}
             onBeginConnect={(e, h) => beginConnect(e, node.id, h)}
             recordLayout={setLayoutFor}
           />
         ))}
+        {editingNode && editPanelPos ? (
+          <div
+            className={styles.nodeEditAnchor}
+            style={{
+              left: editPanelPos.left,
+              top: editPanelPos.top,
+              transform: `scale(${1 / zoom})`,
+              transformOrigin: "0 0",
+            }}
+          >
+            <FlowNodeEditPanel
+              node={editingNode}
+              draftTitle={draftTitle}
+              draftDesc={draftDesc}
+              draftClientPrompt={draftClientPrompt}
+              draftChoiceLabels={draftChoiceLabels}
+              onDraftTitle={setDraftTitle}
+              onDraftDesc={setDraftDesc}
+              onDraftClientPrompt={setDraftClientPrompt}
+              onDraftChoice={(idx, v) =>
+                setDraftChoiceLabels((prev) => {
+                  const copy: [string, string, string, string] = [...prev];
+                  copy[idx] = v;
+                  return copy;
+                })
+              }
+              onSave={commitEdit}
+              onCancel={cancelEdit}
+            />
+          </div>
+        ) : null}
         </div>
       </div>
     </div>

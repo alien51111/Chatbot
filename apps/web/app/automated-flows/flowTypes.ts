@@ -16,6 +16,10 @@ export interface FlowCanvasNode {
   y: number;
   title: string;
   description: string;
+  /** Shown to the end user in chat / test (question nodes). Falls back to `description` if empty. */
+  clientPrompt?: string;
+  /** Labels for multiple-choice outputs `c0`–`c3` (four slots). */
+  choiceLabels?: string[];
 }
 
 export interface FlowCanvasEdge {
@@ -72,6 +76,41 @@ export function kindLabel(kind: FlowNodeKind): string {
   }
 }
 
+/** Short subtitle for the node edit panel (inspired by flow-builder references). */
+export function kindEditSubtitle(kind: FlowNodeKind): string {
+  switch (kind) {
+    case "trigger":
+      return "Start the flow when an event or message matches.";
+    case "condition":
+      return "Branch on a rule or tag — True vs False paths.";
+    case "action":
+      return "Send a message or perform an automated step.";
+    case "questionYesNo":
+      return "Ask a yes or no question; route by the user’s answer.";
+    case "questionFreeText":
+      return "Collect free-form text before the next step.";
+    case "questionMultipleChoice":
+      return "Offer answer options; each option can link to its own path.";
+    case "transferCs":
+      return "Hand the conversation off to your support queue.";
+    case "endQualified":
+      return "Mark the conversation as qualified and close this path.";
+    case "endNotQualified":
+      return "End this path as not qualified or disqualified.";
+  }
+}
+
+export type EdgeBranchStyle = "yes" | "no" | "choice" | "neutral";
+
+export function edgeBranchStyle(fromKind: FlowNodeKind, fromHandle: string): EdgeBranchStyle {
+  if (fromKind === "questionYesNo" || fromKind === "condition") {
+    if (fromHandle === "yes") return "yes";
+    if (fromHandle === "no") return "no";
+  }
+  if (fromKind === "questionMultipleChoice" && fromHandle.startsWith("c")) return "choice";
+  return "neutral";
+}
+
 export function hasInput(kind: FlowNodeKind): boolean {
   return kind !== "trigger";
 }
@@ -96,19 +135,54 @@ export function getOutputHandles(kind: FlowNodeKind): string[] {
   }
 }
 
-export function outputHandleLabel(kind: FlowNodeKind, handle: string): string {
-  if (kind === "condition" || kind === "questionYesNo") {
+export const DEFAULT_MC_LABELS: [string, string, string, string] = ["Option A", "Option B", "Option C", "Option D"];
+
+/** Text the customer sees for question-style nodes. */
+export function getClientPrompt(n: FlowCanvasNode): string {
+  const p = n.clientPrompt?.trim();
+  if (p) return p;
+  const d = n.description?.trim();
+  if (d) return d;
+  return n.title?.trim() || "";
+}
+
+export function normalizeFlowNode(n: FlowCanvasNode): FlowCanvasNode {
+  if (n.kind !== "questionMultipleChoice") return n;
+  const cur = n.choiceLabels;
+  if (Array.isArray(cur) && cur.length === 4) return n;
+  return { ...n, choiceLabels: [...DEFAULT_MC_LABELS] };
+}
+
+export function outputHandleLabel(node: FlowCanvasNode, handle: string): string {
+  const kind = node.kind;
+  if (kind === "questionYesNo") {
     if (handle === "yes") return "Yes";
     if (handle === "no") return "No";
   }
+  if (kind === "condition") {
+    if (handle === "yes") return "True";
+    if (handle === "no") return "False";
+  }
   if (kind === "questionMultipleChoice" && handle.startsWith("c")) {
     const i = Number(handle.slice(1));
+    const labels = node.choiceLabels;
+    const label =
+      Array.isArray(labels) && Number.isFinite(i) && i >= 0 && i < labels.length
+        ? labels[i]?.trim()
+        : "";
+    if (label) return label;
     return `Choice ${String.fromCharCode(65 + i)}`;
   }
   return "";
 }
 
-export function defaultNodeCopy(kind: FlowNodeKind): Pick<FlowCanvasNode, "title" | "description"> {
+/** Fields used when spawning a new node from the palette (plus `id`, `kind`, `x`, `y`). */
+export type FlowNodeSeed = Pick<FlowCanvasNode, "title" | "description"> & {
+  clientPrompt?: string;
+  choiceLabels?: string[];
+};
+
+export function defaultNodeCopy(kind: FlowNodeKind): FlowNodeSeed {
   switch (kind) {
     case "trigger":
       return { title: "User sends message", description: "Starts when keywords match or channel opens." };
@@ -117,11 +191,24 @@ export function defaultNodeCopy(kind: FlowNodeKind): Pick<FlowCanvasNode, "title
     case "action":
       return { title: "Send message", description: "Send a templated reply to the user." };
     case "questionYesNo":
-      return { title: "Ask yes / no", description: "Wait for a yes or no style answer." };
+      return {
+        title: "Ask yes / no",
+        description: "Internal note for builders (optional).",
+        clientPrompt: "Would you like to continue?",
+      };
     case "questionFreeText":
-      return { title: "Ask open question", description: "Collect free-form text from the user." };
+      return {
+        title: "Ask open question",
+        description: "Internal note for builders (optional).",
+        clientPrompt: "Please tell us a bit more.",
+      };
     case "questionMultipleChoice":
-      return { title: "Present options", description: "Offer choices; route per selection." };
+      return {
+        title: "Present options",
+        description: "Internal note for builders (optional).",
+        clientPrompt: "Pick one of the following:",
+        choiceLabels: [...DEFAULT_MC_LABELS],
+      };
     case "transferCs":
       return { title: "Transfer to agent", description: "Hand off to customer service queue." };
     case "endQualified":

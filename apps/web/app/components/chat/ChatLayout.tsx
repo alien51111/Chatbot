@@ -2,7 +2,76 @@
 
 import React from "react";
 import styles from "./ChatLayout.module.css";
-import { ChevronDownIcon } from "../icons";
+import {
+  ChevronDownIcon,
+  EmojiIcon,
+  BookmarkIcon,
+  AttachmentIcon,
+  SendIcon,
+  SparklesIcon,
+  QualificationsIcon,
+  PlusIcon,
+} from "../icons";
+import type { SupportIssueType } from "../../../lib/platformConversations";
+import type { InboxChannelFilter, SupportIssueFilter, SupportStatusFilter } from "../../../lib/inboxFilters";
+
+export type ChatMobilePanel = "filters" | "list" | "chat";
+
+/** Context menu actions for support inbox rows (customer-support page). */
+export type SupportConversationMenuAction =
+  | { type: "setConversationStatus"; status: "unread" | "in_progress" | "resolved" | "escalated" }
+  | { type: "setConversationIssue"; issue: SupportIssueType }
+  | { type: "markImportant" }
+  | { type: "escalate" }
+  | { type: "moveToTrash" }
+  | { type: "applyRowFilters" };
+
+const REPLY_EMOJIS = ["😀", "😊", "🙏", "👍", "👋", "❤️", "😂", "🎉", "✅", "📎", "☎️", "✨", "🔥", "💬", "🙌"];
+
+const SAVED_REPLIES_STORAGE_KEY = "kt-vitas-saved-replies";
+
+type SavedReply = { id: string; title: string; body: string };
+
+const DEFAULT_SAVED_REPLIES: SavedReply[] = [
+  {
+    id: "seed-1",
+    title: "Greeting",
+    body: "Hello! Thanks for reaching out — how can I help you today?",
+  },
+  {
+    id: "seed-2",
+    title: "Documents checklist",
+    body: "Please attach a copy of your national ID and any documents listed in the requirements. We’ll review them as soon as they’re uploaded.",
+  },
+  {
+    id: "seed-3",
+    title: "Follow-up timing",
+    body: "You should hear back from us within one business day. I’ll flag this if we need to speed it up.",
+  },
+];
+
+function loadSavedReplies(): SavedReply[] {
+  if (typeof window === "undefined") return DEFAULT_SAVED_REPLIES;
+  try {
+    const raw = localStorage.getItem(SAVED_REPLIES_STORAGE_KEY);
+    if (raw === null) return DEFAULT_SAVED_REPLIES;
+    const parsed = JSON.parse(raw) as SavedReply[];
+    if (!Array.isArray(parsed)) return DEFAULT_SAVED_REPLIES;
+    return parsed.map((r, i) => ({
+      id: typeof r.id === "string" ? r.id : `loaded-${i}`,
+      title: typeof r.title === "string" ? r.title : "Reply",
+      body: typeof r.body === "string" ? r.body : "",
+    })).filter((r) => r.body.length > 0);
+  } catch {
+    return DEFAULT_SAVED_REPLIES;
+  }
+}
+
+export type ReplyAttachmentPayload = {
+  kind: "image" | "file";
+  url: string;
+  name: string;
+};
 
 interface ChatLayoutProps {
   panel1?: React.ReactNode;
@@ -12,6 +81,9 @@ interface ChatLayoutProps {
   panel2Title?: string;
   hidePanel1?: boolean;
   layoutVariant?: "default" | "knowledge";
+  /** When set (e.g. from parent), mobile tab bar syncs to this. */
+  mobilePanel?: ChatMobilePanel;
+  onMobilePanelChange?: (panel: ChatMobilePanel) => void;
 }
 
 export default function ChatLayout({
@@ -22,12 +94,94 @@ export default function ChatLayout({
   panel2Title = "Conversations",
   hidePanel1 = false,
   layoutVariant = "default",
+  mobilePanel: mobilePanelControlled,
+  onMobilePanelChange,
 }: ChatLayoutProps) {
+  const [mobileMatches, setMobileMatches] = React.useState(false);
+  const [mobilePanelUncontrolled, setMobilePanelUncontrolled] = React.useState<ChatMobilePanel>("list");
+
+  React.useEffect(() => {
+    const mq = window.matchMedia("(max-width: 768px)");
+    const apply = () => setMobileMatches(mq.matches);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, []);
+
+  const mobilePanel = mobilePanelControlled ?? mobilePanelUncontrolled;
+  const setMobilePanel = (p: ChatMobilePanel) => {
+    onMobilePanelChange?.(p);
+    if (mobilePanelControlled === undefined) setMobilePanelUncontrolled(p);
+  };
+
+  const showFiltersPanel = layoutVariant !== "knowledge" && Boolean(panel1);
+  const knowledgeMobile = layoutVariant === "knowledge" && mobileMatches;
+
   return (
-    <div className={`${styles.chatLayout} ${hidePanel1 ? styles.chatLayoutHidePanel1 : ""} ${layoutVariant === "knowledge" ? styles.layoutKnowledge : ""}`}>
+    <div
+      className={`${styles.chatLayout} ${hidePanel1 ? styles.chatLayoutHidePanel1 : ""} ${layoutVariant === "knowledge" ? styles.layoutKnowledge : ""} ${mobileMatches ? styles.chatLayoutMobile : ""}`}
+    >
+      {mobileMatches && showFiltersPanel ? (
+        <div className={styles.mobileTabBar} role="tablist" aria-label="Inbox panels">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobilePanel === "filters"}
+            className={`${styles.mobileTab} ${mobilePanel === "filters" ? styles.mobileTabActive : ""}`}
+            onClick={() => setMobilePanel("filters")}
+          >
+            Filters
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobilePanel === "list"}
+            className={`${styles.mobileTab} ${mobilePanel === "list" ? styles.mobileTabActive : ""}`}
+            onClick={() => setMobilePanel("list")}
+          >
+            Chats
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobilePanel === "chat"}
+            className={`${styles.mobileTab} ${mobilePanel === "chat" ? styles.mobileTabActive : ""}`}
+            onClick={() => setMobilePanel("chat")}
+          >
+            Thread
+          </button>
+        </div>
+      ) : null}
+
+      {knowledgeMobile ? (
+        <div className={styles.mobileTabBar} role="tablist" aria-label="Knowledge panels">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobilePanel === "list"}
+            className={`${styles.mobileTab} ${mobilePanel === "list" ? styles.mobileTabActive : ""}`}
+            onClick={() => setMobilePanel("list")}
+          >
+            Library
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobilePanel === "chat"}
+            className={`${styles.mobileTab} ${mobilePanel === "chat" ? styles.mobileTabActive : ""}`}
+            onClick={() => setMobilePanel("chat")}
+          >
+            Editor
+          </button>
+        </div>
+      ) : null}
+
       {/* Panel 1 — Options / Filters (~18%) */}
-      {!hidePanel1 && (
-        <div className={styles.panel1} id="chat-panel-filters">
+      {showFiltersPanel ? (
+        <div
+          className={`${styles.panel1} ${styles.chatPanel} ${hidePanel1 && !mobileMatches ? styles.panelHiddenDesktop : ""} ${mobileMatches && mobilePanel !== "filters" ? styles.chatPanelHiddenMobile : ""}`}
+          id="chat-panel-filters"
+        >
           <div className={styles.panelHeader}>
             <span className={styles.panelTitle}>{panel1Title}</span>
           </div>
@@ -35,10 +189,17 @@ export default function ChatLayout({
             {panel1}
           </div>
         </div>
-      )}
+      ) : null}
 
       {/* Panel 2 — Conversation List (~28%) */}
-      <div className={styles.panel2} id="chat-panel-list">
+      <div
+        className={`${styles.panel2} ${styles.chatPanel} ${
+          mobileMatches && !knowledgeMobile && showFiltersPanel && mobilePanel !== "list"
+            ? styles.chatPanelHiddenMobile
+            : ""
+        } ${mobileMatches && knowledgeMobile && mobilePanel !== "list" ? styles.chatPanelHiddenMobile : ""}`}
+        id="chat-panel-list"
+      >
         <div className={styles.panelHeader}>
           <span className={styles.panelTitle}>{panel2Title}</span>
         </div>
@@ -48,7 +209,14 @@ export default function ChatLayout({
       </div>
 
       {/* Panel 3 — Active Chat (~54%) */}
-      <div className={styles.panel3} id="chat-panel-active">
+      <div
+        className={`${styles.panel3} ${styles.chatPanel} ${
+          mobileMatches && !knowledgeMobile && showFiltersPanel && mobilePanel !== "chat"
+            ? styles.chatPanelHiddenMobile
+            : ""
+        } ${mobileMatches && knowledgeMobile && mobilePanel !== "chat" ? styles.chatPanelHiddenMobile : ""}`}
+        id="chat-panel-active"
+      >
         {panel3}
       </div>
     </div>
@@ -81,6 +249,7 @@ export function FilterItem({
 }) {
   return (
     <button
+      type="button"
       className={`${styles.filterItem} ${active ? styles.filterItemActive : ""}`}
       onClick={onClick}
     >
@@ -107,6 +276,9 @@ export function ConversationCard({
   avatarUrl,
   isAiReview = false,
   hideSnippet = false,
+  onClick,
+  contextMeta,
+  onSupportContextAction,
 }: {
   name: string;
   snippet: string;
@@ -121,6 +293,13 @@ export function ConversationCard({
   avatarUrl?: string;
   isAiReview?: boolean;
   hideSnippet?: boolean;
+  onClick?: () => void;
+  contextMeta?: {
+    channel: InboxChannelFilter;
+    status: SupportStatusFilter;
+    issue: SupportIssueFilter;
+  };
+  onSupportContextAction?: (action: SupportConversationMenuAction) => void;
 }) {
   const channelLabels: Record<string, { abbr: string; className: string | undefined }> = {
     facebook: { abbr: "FB", className: styles.channelBadgeFb },
@@ -132,97 +311,186 @@ export function ConversationCard({
   const badge = channelLabels[channel];
 
   const [contextMenu, setContextMenu] = React.useState<{ x: number; y: number } | null>(null);
+  const [ctxMenuPos, setCtxMenuPos] = React.useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const ctxMenuRef = React.useRef<HTMLDivElement>(null);
+  const [ctxOpenSection, setCtxOpenSection] = React.useState<"status" | "issue" | null>(null);
 
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
+    e.stopPropagation();
+    setCtxOpenSection(null);
     setContextMenu({ x: e.clientX, y: e.clientY });
   };
 
   const closeMenu = () => {
     setContextMenu(null);
+    setCtxOpenSection(null);
   };
+
+  React.useLayoutEffect(() => {
+    if (!contextMenu || !ctxMenuRef.current) return;
+    const pad = 8;
+    const el = ctxMenuRef.current;
+    const rect = el.getBoundingClientRect();
+    let left = contextMenu.x;
+    let top = contextMenu.y;
+    if (left + rect.width > window.innerWidth - pad) left = window.innerWidth - rect.width - pad;
+    if (top + rect.height > window.innerHeight - pad) top = window.innerHeight - rect.height - pad;
+    left = Math.max(pad, left);
+    top = Math.max(pad, top);
+    setCtxMenuPos({ left, top });
+  }, [contextMenu]);
 
   React.useEffect(() => {
     if (contextMenu) {
-      document.addEventListener("click", closeMenu);
-      return () => document.removeEventListener("click", closeMenu);
+      const onDoc = (ev: MouseEvent) => {
+        if (ctxMenuRef.current?.contains(ev.target as Node)) return;
+        closeMenu();
+      };
+      document.addEventListener("click", onDoc);
+      return () => document.removeEventListener("click", onDoc);
     }
   }, [contextMenu]);
 
+  const runSupportAction = (action: SupportConversationMenuAction) => {
+    onSupportContextAction?.(action);
+    closeMenu();
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (!onClick) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      onClick();
+    }
+  };
+
+  const supportMenu = Boolean(onSupportContextAction && contextMeta && !isAiReview);
+
   return (
     <>
-      <div 
-        className={`${styles.convCard} ${active ? styles.convCardActive : ""}`}
+      <div
+        className={`${styles.convCard} ${active ? styles.convCardActive : ""} ${onClick ? styles.convCardInteractive : ""}`}
         onContextMenu={handleContextMenu}
+        onClick={onClick}
+        role={onClick ? "button" : undefined}
+        tabIndex={onClick ? 0 : undefined}
+        onKeyDown={onClick ? handleKeyDown : undefined}
       >
         <div className={styles.convCardAvatarWrapper}>
-        <div className={styles.convCardAvatar}>
-          {avatarUrl ? <img src={avatarUrl} alt={name}/> : avatarInitials || name.charAt(0)}
+          <div className={styles.convCardAvatar}>
+            {avatarUrl ? <img src={avatarUrl} alt={name} /> : avatarInitials || name.charAt(0)}
+          </div>
         </div>
-      </div>
-      <div className={styles.convCardBody}>
-        <div className={styles.convCardTop}>
-          <span className={styles.convName}>{name}</span>
-          <span className={styles.convTime}>{time}</span>
+        <div className={styles.convCardBody}>
+          <div className={styles.convCardTop}>
+            <span className={styles.convName}>{name}</span>
+            <span className={styles.convTime}>{time}</span>
+          </div>
+          {!hideSnippet && <p className={styles.convSnippet}>{snippet}</p>}
+          <div className={styles.convBottomWrap}>
+            {ticketId && <span className={styles.convTicket}>{ticketId}</span>}
+            {(statusPill || issueType) && (
+              <div className={styles.convMeta}>
+                {statusPill}
+                {issueType && <span className={styles.convIssueTag}>{issueType}</span>}
+              </div>
+            )}
+          </div>
         </div>
-        {!hideSnippet && <p className={styles.convSnippet}>{snippet}</p>}
-        <div className={styles.convBottomWrap}>
-          {ticketId && <span className={styles.convTicket}>{ticketId}</span>}
-          {(statusPill || issueType) && (
-            <div className={styles.convMeta}>
-              {statusPill}
-              {issueType && <span className={styles.convIssueTag}>{issueType}</span>}
-            </div>
+        <div className={styles.convCardRight}>
+          {unread !== undefined && unread !== 0 && (
+            <span className={`${styles.unreadBadge} ${active ? styles.unreadBadgeActive : ""}`}>{unread}</span>
           )}
+          {badge && <span className={`${styles.channelBadge} ${badge.className}`}>{badge.abbr}</span>}
         </div>
       </div>
-      <div className={styles.convCardRight}>
-        {unread !== undefined && unread !== 0 && (
-          <span className={`${styles.unreadBadge} ${active ? styles.unreadBadgeActive : ""}`}>{unread}</span>
-        )}
-        {badge && (
-          <span className={`${styles.channelBadge} ${badge.className}`}>{badge.abbr}</span>
-        )}
-      </div>
-      </div>
-      {contextMenu && (
-        <div 
+      {contextMenu ? (
+        <div
+          ref={ctxMenuRef}
           className={styles.ctxMenuContainer}
-          style={{ top: contextMenu.y, left: contextMenu.x }}
+          style={{ top: ctxMenuPos.top, left: ctxMenuPos.left }}
+          role="menu"
           onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.key === "Escape" && closeMenu()}
         >
-          {!isAiReview && (
+          {supportMenu ? (
             <>
-              <div className={styles.ctxMenuItemWrap}>
-                <div className={styles.ctxMenuItem}>Change status <ChevronDownIcon size={14} className={styles.chevronRight} /></div>
-                <div className={styles.ctxSubMenu}>
-                   <div className={styles.ctxSubMenuItem} onClick={closeMenu}>In Progress</div>
-                   <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Resolved</div>
-                   <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Escalated</div>
+              <button
+                type="button"
+                className={styles.ctxAccordionHeader}
+                onClick={() => setCtxOpenSection((s) => (s === "status" ? null : "status"))}
+              >
+                Ticket status
+                <ChevronDownIcon size={14} className={ctxOpenSection === "status" ? styles.ctxChevronOpen : styles.ctxChevronShut} />
+              </button>
+              {ctxOpenSection === "status" ? (
+                <div className={styles.ctxAccordionBody}>
+                  {(
+                    [
+                      ["Unread", { type: "setConversationStatus" as const, status: "unread" as const }],
+                      ["In progress", { type: "setConversationStatus" as const, status: "in_progress" as const }],
+                      ["Resolved", { type: "setConversationStatus" as const, status: "resolved" as const }],
+                      ["Escalated", { type: "setConversationStatus" as const, status: "escalated" as const }],
+                    ] as const
+                  ).map(([label, action]) => (
+                    <button key={label} type="button" className={styles.ctxMenuRow} onClick={() => runSupportAction(action)}>
+                      {label}
+                    </button>
+                  ))}
                 </div>
-              </div>
-              <div className={styles.ctxMenuItemWrap}>
-                <div className={styles.ctxMenuItem}>Change issue type <ChevronDownIcon size={14} className={styles.chevronRight} /></div>
-                <div className={styles.ctxSubMenu}>
-                   <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Complaint</div>
-                   <div className={styles.ctxSubMenuItem} onClick={closeMenu}>General Inquiry</div>
-                   <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Loan Follow-up</div>
-                   <div className={styles.ctxSubMenuItem} onClick={closeMenu}>Other</div>
+              ) : null}
+
+              <button
+                type="button"
+                className={styles.ctxAccordionHeader}
+                onClick={() => setCtxOpenSection((s) => (s === "issue" ? null : "issue"))}
+              >
+                Issue type
+                <ChevronDownIcon size={14} className={ctxOpenSection === "issue" ? styles.ctxChevronOpen : styles.ctxChevronShut} />
+              </button>
+              {ctxOpenSection === "issue" ? (
+                <div className={styles.ctxAccordionBody}>
+                  {(
+                    [
+                      ["Complaint", { type: "setConversationIssue" as const, issue: "complaint" as const }],
+                      ["General inquiry", { type: "setConversationIssue" as const, issue: "general" as const }],
+                      ["Loan follow-up", { type: "setConversationIssue" as const, issue: "loan" as const }],
+                      ["Other", { type: "setConversationIssue" as const, issue: "other" as const }],
+                    ] as const
+                  ).map(([label, action]) => (
+                    <button key={label} type="button" className={styles.ctxMenuRow} onClick={() => runSupportAction(action)}>
+                      {label}
+                    </button>
+                  ))}
                 </div>
-              </div>
-              <div className={styles.ctxMenuItemWrap}>
-                <div className={styles.ctxMenuItem} onClick={closeMenu}>Mark Important</div>
-              </div>
+              ) : null}
+
+              <button type="button" className={styles.ctxMenuRowPrimary} onClick={() => runSupportAction({ type: "applyRowFilters" })}>
+                Match filters to this chat
+              </button>
+              <button type="button" className={styles.ctxMenuRow} onClick={() => runSupportAction({ type: "markImportant" })}>
+                Mark important
+              </button>
             </>
-          )}
-          <div className={styles.ctxMenuItemWrap}>
-            <div className={styles.ctxMenuItem} onClick={closeMenu}>Escalate</div>
-          </div>
-          <div className={styles.ctxMenuItemWrap}>
-            <div className={`${styles.ctxMenuItem} ${styles.ctxMenuItemDanger}`} onClick={closeMenu}>Delete</div>
-          </div>
+          ) : null}
+
+          <button
+            type="button"
+            className={styles.ctxMenuRow}
+            onClick={() => (onSupportContextAction ? runSupportAction({ type: "escalate" }) : closeMenu())}
+          >
+            Escalate
+          </button>
+          <button
+            type="button"
+            className={`${styles.ctxMenuRow} ${styles.ctxMenuRowDanger}`}
+            onClick={() => (onSupportContextAction ? runSupportAction({ type: "moveToTrash" }) : closeMenu())}
+          >
+            Move to trash
+          </button>
         </div>
-      )}
+      ) : null}
     </>
   );
 }
@@ -234,6 +502,7 @@ export function ChatHeader({
   children,
   avatarUrl,
   ticketId,
+  onBack,
 }: {
   name: string;
   phone?: string;
@@ -241,12 +510,20 @@ export function ChatHeader({
   children?: React.ReactNode;
   avatarUrl?: string;
   ticketId?: string;
+  onBack?: () => void;
 }) {
   return (
     <div className={styles.chatHeader}>
       <div className={styles.chatHeaderLeft}>
+        {onBack ? (
+          <button type="button" className={styles.chatHeaderBack} onClick={onBack} aria-label="Back to conversations">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
+              <path d="M15 6L9 12L15 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        ) : null}
         <div className={styles.chatHeaderAvatar}>
-          {avatarUrl ? <img src={avatarUrl} alt={name}/> : name.charAt(0)}
+          {avatarUrl ? <img src={avatarUrl} alt={name} /> : name.charAt(0)}
         </div>
         <div className={styles.chatHeaderInfo}>
           <span className={styles.chatHeaderName}>{name}</span>
@@ -268,7 +545,9 @@ export function MessageBubble({
   isAgent = false,
   agentName = "Noor",
   avatarUrl,
-  onAiClick,
+  attachmentUrl,
+  attachmentKind,
+  attachmentName,
 }: {
   sender: string;
   text: string;
@@ -276,10 +555,13 @@ export function MessageBubble({
   isAgent?: boolean;
   agentName?: string;
   avatarUrl?: string;
-  onAiClick?: (text: string) => void;
+  attachmentUrl?: string;
+  attachmentKind?: "image" | "file";
+  attachmentName?: string;
 }) {
   const [aiSummary, setAiSummary] = React.useState<string | null>(null);
   const [aiLoading, setAiLoading] = React.useState(false);
+  const aiSource = text.trim() || attachmentName || "";
 
   const handleAiClick = () => {
     if (aiSummary) {
@@ -287,7 +569,6 @@ export function MessageBubble({
       return;
     }
     setAiLoading(true);
-    // Simulate AI extracting key info from this message
     setTimeout(() => {
       const summaries: Record<string, string> = {
         "And one last thing before I forget, what files I need to attach?": "📋 Key Info: Customer asking about required document attachments.",
@@ -296,7 +577,7 @@ export function MessageBubble({
         "Done preparing your form you can receive it now.": "📋 Key Info: Agent completed form preparation — ready for customer pickup.",
         "Thank you!": "📋 Key Info: Customer expressed gratitude. No action needed.",
       };
-      setAiSummary(summaries[text] || `📋 Key Info: ${text.slice(0, 60)}...`);
+      setAiSummary(summaries[text] || `📋 Key Info: ${(aiSource || "Attachment").slice(0, 60)}${aiSource.length > 60 ? "…" : ""}`);
       setAiLoading(false);
     }, 600);
   };
@@ -306,36 +587,38 @@ export function MessageBubble({
       {!isAgent && (
         <div className={styles.msgHeader}>
           <div className={styles.msgAvatar}>
-             {avatarUrl ? <img src={avatarUrl} alt={sender}/> : sender.charAt(0)}
+            {avatarUrl ? <img src={avatarUrl} alt={sender} /> : sender.charAt(0)}
           </div>
           <span className={styles.msgSender}>{sender}</span>
         </div>
       )}
       {isAgent && (
-         <div className={styles.msgHeaderAgent}>
-           <span className={styles.msgSender}>Agent {agentName}</span>
-         </div>
+        <div className={styles.msgHeaderAgent}>
+          <span className={styles.msgSender}>Agent {agentName}</span>
+        </div>
       )}
       <div className={styles.msgBubbleRow}>
         {isAgent && (
-          <button
-            className={styles.msgAiBtn}
-            onClick={handleAiClick}
-            title="AI: Extract key info"
-          >
+          <button type="button" className={styles.msgAiBtn} onClick={handleAiClick} title="AI: Extract key info">
             <SparklesIcon size={13} />
           </button>
         )}
         <div className={`${styles.msgBubble} ${isAgent ? styles.msgAgent : styles.msgCustomer}`}>
-          <p className={styles.msgText}>{text}</p>
+          {attachmentUrl && attachmentKind === "image" ? (
+            <div className={styles.msgAttachmentImgWrap}>
+              <img src={attachmentUrl} alt={attachmentName || "Attachment"} className={styles.msgAttachmentImg} />
+            </div>
+          ) : null}
+          {attachmentUrl && attachmentKind === "file" ? (
+            <a href={attachmentUrl} download={attachmentName} className={styles.msgAttachmentFile} target="_blank" rel="noreferrer">
+              📄 {attachmentName || "File"}
+            </a>
+          ) : null}
+          {text ? <p className={styles.msgText}>{text}</p> : null}
           <span className={styles.msgTime}>{time}</span>
         </div>
         {!isAgent && (
-          <button
-            className={styles.msgAiBtn}
-            onClick={handleAiClick}
-            title="AI: Extract key info"
-          >
+          <button type="button" className={styles.msgAiBtn} onClick={handleAiClick} title="AI: Extract key info">
             <SparklesIcon size={13} />
           </button>
         )}
@@ -354,49 +637,355 @@ export function MessageBubble({
   );
 }
 
-import {
-  EmojiIcon,
-  MenuIcon,
-  BookmarkIcon,
-  CameraIcon,
-  AttachmentIcon,
-  SendIcon,
-  SparklesIcon,
-  QualificationsIcon,
-} from "../icons";
-
-export function ReplyBox() {
+export function ReplyBox({
+  onSend,
+  disabled = false,
+  placeholder = "Send your message…",
+}: {
+  onSend?: (payload: { text: string; attachments: ReplyAttachmentPayload[] }) => void;
+  disabled?: boolean;
+  placeholder?: string;
+}) {
+  const [text, setText] = React.useState("");
+  const [emojiOpen, setEmojiOpen] = React.useState(false);
   const [qualMenuOpen, setQualMenuOpen] = React.useState(false);
+  const [savedOpen, setSavedOpen] = React.useState(false);
+  const [savedAddOpen, setSavedAddOpen] = React.useState(false);
+  const [savedReplies, setSavedReplies] = React.useState<SavedReply[]>(DEFAULT_SAVED_REPLIES);
+  const [newSavedTitle, setNewSavedTitle] = React.useState("");
+  const [newSavedBody, setNewSavedBody] = React.useState("");
+  const [savedHydrated, setSavedHydrated] = React.useState(false);
+  const [attachments, setAttachments] = React.useState<(ReplyAttachmentPayload & { id: string })[]>([]);
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+  const emojiWrapRef = React.useRef<HTMLDivElement>(null);
+  const savedWrapRef = React.useRef<HTMLDivElement>(null);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const attachmentsRef = React.useRef(attachments);
+  attachmentsRef.current = attachments;
+
+  React.useEffect(() => {
+    setSavedReplies(loadSavedReplies());
+    setSavedHydrated(true);
+  }, []);
+
+  React.useEffect(() => {
+    if (!savedHydrated || typeof window === "undefined") return;
+    try {
+      localStorage.setItem(SAVED_REPLIES_STORAGE_KEY, JSON.stringify(savedReplies));
+    } catch {
+      /* ignore quota */
+    }
+  }, [savedReplies, savedHydrated]);
+
+  React.useEffect(() => {
+    return () => {
+      attachmentsRef.current.forEach((a) => {
+        if (a.url.startsWith("blob:")) URL.revokeObjectURL(a.url);
+      });
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (!emojiOpen) return;
+    const close = (e: MouseEvent) => {
+      if (emojiWrapRef.current?.contains(e.target as Node)) return;
+      setEmojiOpen(false);
+    };
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
+  }, [emojiOpen]);
+
+  React.useEffect(() => {
+    if (!savedOpen) return;
+    const close = (e: MouseEvent) => {
+      if (savedWrapRef.current?.contains(e.target as Node)) return;
+      setSavedOpen(false);
+      setSavedAddOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [savedOpen]);
+
+  const addFiles = (files: FileList | null, preferImages: boolean) => {
+    if (!files?.length) return;
+    const newOnes: (ReplyAttachmentPayload & { id: string })[] = [];
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i]!;
+      const isImage = preferImages || file.type.startsWith("image/");
+      const url = URL.createObjectURL(file);
+      newOnes.push({
+        id: `${Date.now()}-${i}-${file.name}`,
+        kind: isImage ? "image" : "file",
+        url,
+        name: file.name,
+      });
+    }
+    setAttachments((prev) => [...prev, ...newOnes]);
+  };
+
+  const removeAttachment = (id: string) => {
+    setAttachments((prev) => {
+      const att = prev.find((p) => p.id === id);
+      if (att?.url.startsWith("blob:")) URL.revokeObjectURL(att.url);
+      return prev.filter((p) => p.id !== id);
+    });
+  };
+
+  const insertAtCursor = (insertion: string) => {
+    const el = textareaRef.current;
+    if (el) {
+      const start = el.selectionStart ?? text.length;
+      const end = el.selectionEnd ?? text.length;
+      const next = text.slice(0, start) + insertion + text.slice(end);
+      setText(next);
+      requestAnimationFrame(() => {
+        el.focus();
+        const pos = start + insertion.length;
+        el.setSelectionRange(pos, pos);
+      });
+    } else {
+      setText((t) => t + insertion);
+    }
+  };
+
+  const insertEmoji = (emoji: string) => {
+    insertAtCursor(emoji);
+    setEmojiOpen(false);
+  };
+
+  const insertSavedReply = (body: string) => {
+    insertAtCursor(body);
+    /* keep panel open so the same reply can be inserted again */
+  };
+
+  const removeSavedReply = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSavedReplies((prev) => prev.filter((r) => r.id !== id));
+  };
+
+  const openAddSavedForm = () => {
+    setSavedAddOpen(true);
+    const t = text.trim();
+    setNewSavedBody(t);
+    setNewSavedTitle(t ? t.slice(0, 56) + (t.length > 56 ? "…" : "") : "");
+  };
+
+  const saveNewReply = () => {
+    const body = newSavedBody.trim();
+    if (!body) return;
+    const title =
+      newSavedTitle.trim() ||
+      body.slice(0, 48) + (body.length > 48 ? "…" : "");
+    setSavedReplies((prev) => [...prev, { id: `sr-${Date.now()}`, title, body }]);
+    setNewSavedTitle("");
+    setNewSavedBody("");
+    setSavedAddOpen(false);
+  };
+
+  const cancelAddSaved = () => {
+    setSavedAddOpen(false);
+    setNewSavedTitle("");
+    setNewSavedBody("");
+  };
+
+  const send = () => {
+    const t = text.trim();
+    if ((!t && attachments.length === 0) || disabled) return;
+    onSend?.({ text: t, attachments: attachments.map(({ kind, url, name }) => ({ kind, url, name })) });
+    setText("");
+    attachments.forEach((a) => {
+      if (a.url.startsWith("blob:")) URL.revokeObjectURL(a.url);
+    });
+    setAttachments([]);
+    setQualMenuOpen(false);
+    setEmojiOpen(false);
+    setSavedOpen(false);
+    setSavedAddOpen(false);
+  };
 
   return (
     <div className={styles.replyBoxContainer}>
+      {attachments.length > 0 ? (
+        <div className={styles.replyAttachmentsRow}>
+          {attachments.map((a) => (
+            <div key={a.id} className={styles.replyAttachmentChip}>
+              {a.kind === "image" ? <img src={a.url} alt="" className={styles.replyAttachmentThumb} /> : <span className={styles.replyAttachmentFileLabel}>{a.name}</span>}
+              <button type="button" className={styles.replyAttachmentRemove} onClick={() => removeAttachment(a.id)} aria-label="Remove attachment">
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
       <div className={styles.replyInputLine}>
-        <span className={styles.replyEmojiInside}><EmojiIcon size={20} /></span>
-        <input
-          type="text"
-          placeholder="Send your message..."
-          className={styles.replyInput}
+        <div className={styles.replyEmojiWrap} ref={emojiWrapRef}>
+          <button
+            type="button"
+            className={styles.replyEmojiBtn}
+            onClick={(e) => {
+              e.stopPropagation();
+              setEmojiOpen((o) => !o);
+              setSavedOpen(false);
+              setSavedAddOpen(false);
+            }}
+            aria-label="Emoji"
+            aria-expanded={emojiOpen}
+          >
+            <EmojiIcon size={20} />
+          </button>
+          {emojiOpen ? (
+            <div className={styles.replyEmojiPopover} role="listbox">
+              {REPLY_EMOJIS.map((em) => (
+                <button key={em} type="button" className={styles.replyEmojiPick} onClick={() => insertEmoji(em)}>
+                  {em}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        <textarea
+          ref={textareaRef}
+          rows={1}
+          placeholder={placeholder}
+          className={styles.replyTextarea}
           id="chat-reply-input"
+          value={text}
+          disabled={disabled}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              send();
+            }
+          }}
         />
-        <button className={styles.replySendBtn} id="chat-send-btn">
+        <button type="button" className={styles.replySendBtn} id="chat-send-btn" onClick={send} disabled={disabled} aria-label="Send">
           <SendIcon size={20} />
         </button>
       </div>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*,.pdf,.doc,.docx,.txt"
+        className={styles.replyFileHidden}
+        multiple
+        onChange={(e) => {
+          addFiles(e.target.files, false);
+          e.target.value = "";
+        }}
+      />
       <div className={styles.replyToolsLine}>
-        <button className={styles.replyIconBtn} title="Menu"><MenuIcon size={18} /></button>
-        <button className={styles.replyIconBtn} title="Bookmark"><BookmarkIcon size={18} /></button>
-        <button className={styles.replyIconBtn} title="Camera"><CameraIcon size={18} /></button>
-        <button className={styles.replyIconBtn} title="Attach"><AttachmentIcon size={18} /></button>
+        <div className={styles.replySavedWrap} ref={savedWrapRef}>
+          <button
+            type="button"
+            className={styles.replyIconBtn}
+            title="Saved replies"
+            aria-label="Saved replies"
+            aria-expanded={savedOpen}
+            onClick={(e) => {
+              e.stopPropagation();
+              setQualMenuOpen(false);
+              setSavedOpen((o) => !o);
+              setEmojiOpen(false);
+              if (savedOpen) setSavedAddOpen(false);
+            }}
+          >
+            <BookmarkIcon size={18} />
+          </button>
+          {savedOpen ? (
+            <div className={styles.replySavedPopover} role="dialog" aria-label="Saved replies">
+              <div className={styles.replySavedHeader}>
+                <span className={styles.replySavedHeading}>Saved replies</span>
+                <button
+                  type="button"
+                  className={styles.replySavedPlusBtn}
+                  title="Add reply"
+                  aria-label="Add saved reply"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (savedAddOpen) {
+                      cancelAddSaved();
+                    } else {
+                      openAddSavedForm();
+                    }
+                  }}
+                >
+                  <PlusIcon size={18} />
+                </button>
+              </div>
+              {savedAddOpen ? (
+                <div className={styles.replySavedAddForm} onMouseDown={(e) => e.stopPropagation()}>
+                  <input
+                    type="text"
+                    className={styles.replyScopedInput}
+                    placeholder="Short title (optional)"
+                    value={newSavedTitle}
+                    onChange={(e) => setNewSavedTitle(e.target.value)}
+                  />
+                  <textarea
+                    className={styles.replyScopedTextarea}
+                    placeholder="Reply text"
+                    rows={3}
+                    value={newSavedBody}
+                    onChange={(e) => setNewSavedBody(e.target.value)}
+                  />
+                  <div className={styles.replySavedFormActions}>
+                    <button type="button" className={styles.replySavedSaveBtn} onClick={saveNewReply}>
+                      Save
+                    </button>
+                    <button type="button" className={styles.replySavedCancelBtn} onClick={cancelAddSaved}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+              <div className={styles.replySavedList}>
+                {savedReplies.length === 0 ? (
+                  <p className={styles.replySavedEmpty}>No saved replies yet. Tap + to add one.</p>
+                ) : (
+                  savedReplies.map((r) => (
+                    <div key={r.id} className={styles.replySavedRow}>
+                      <button
+                        type="button"
+                        className={styles.replySavedRowMain}
+                        onClick={() => insertSavedReply(r.body)}
+                        title="Insert into message"
+                      >
+                        <span className={styles.replySavedRowTitle}>{r.title}</span>
+                        <span className={styles.replySavedRowPreview}>{r.body}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.replySavedRowDelete}
+                        aria-label={`Delete ${r.title}`}
+                        onClick={(e) => removeSavedReply(r.id, e)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          ) : null}
+        </div>
+        <button type="button" className={styles.replyIconBtn} title="Attach file" onClick={() => fileInputRef.current?.click()}>
+          <AttachmentIcon size={18} />
+        </button>
         <div className={styles.replyQualWrapper}>
-          <button className={styles.replyIconBtn} title="Qualification" onClick={() => setQualMenuOpen(!qualMenuOpen)}>
+          <button type="button" className={styles.replyIconBtn} title="Qualification" onClick={() => { setSavedOpen(false); setSavedAddOpen(false); setQualMenuOpen(!qualMenuOpen); }}>
             <QualificationsIcon size={18} />
           </button>
-          {qualMenuOpen && (
+          {qualMenuOpen ? (
             <div className={styles.qualMenu}>
-              <button className={styles.qualActionBtn}>Mark Qualified</button>
-              <button className={`${styles.qualActionBtn} ${styles.qualActionBtnDanger}`}>Mark Not Qualified</button>
+              <button type="button" className={styles.qualActionBtn}>
+                Mark Qualified
+              </button>
+              <button type="button" className={`${styles.qualActionBtn} ${styles.qualActionBtnDanger}`}>
+                Mark Not Qualified
+              </button>
             </div>
-          )}
+          ) : null}
         </div>
       </div>
     </div>

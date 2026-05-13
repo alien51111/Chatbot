@@ -49,6 +49,89 @@
   background: var(--brand-primary-light);
 }
 
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  flex-shrink: 0;
+}
+
+.filterWrap {
+  position: relative;
+}
+
+.filterBtn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  background: #e8e8e8;
+  color: #2a2a2a;
+  border: 1px solid #cfcfcf;
+  padding: 10px 16px;
+  border-radius: var(--radius-full);
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+  font-family: inherit;
+}
+
+.filterBtn:hover {
+  background: #ffffff;
+  border-color: #b8b8b8;
+}
+
+.filterBtn:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+.filterChevron {
+  display: flex;
+  opacity: 0.75;
+}
+
+.filterMenu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 200px;
+  background: #ffffff;
+  border: 1px solid #d4d4d4;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+  padding: var(--space-xs);
+  z-index: 30;
+}
+
+.filterOption {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: #2a2a2a;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background var(--transition-fast);
+  font-family: inherit;
+}
+
+.filterOption:hover {
+  background: #f0f0f0;
+}
+
+.filterOptionActive {
+  background: #e8e8e8;
+  font-weight: 700;
+}
+
 .mainSplit {
   position: relative;
   --applicants-rail: clamp(26rem, 32vw, 36rem);
@@ -334,33 +417,6 @@
 .xAxis span {
   font-size: var(--font-size-xs);
   color: var(--text-tertiary);
-}
-
-.timeToggle {
-  margin-top: 0.875rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  background: #1a1a1a;
-  border-radius: var(--radius-full);
-  padding: 0.25rem;
-}
-
-.toggleOption {
-  border: 0;
-  background: transparent;
-  color: #bdbdbd;
-  font-size: var(--font-size-sm);
-  border-radius: var(--radius-full);
-  padding: 0.4rem 0.85rem;
-  cursor: pointer;
-  font-family: inherit;
-}
-
-.toggleActive {
-  background: #fff;
-  color: #1a1a1a;
-  font-weight: 700;
 }
 
 .donutWrap {
@@ -1184,11 +1240,6 @@
 
 [data-theme="dark"] .channelTrack {
   background: rgba(255, 255, 255, 0.08);
-}
-
-[data-theme="dark"] .toggleActive {
-  background: var(--content-bg-elevated);
-  color: var(--text-primary);
 }
 
 [data-theme="dark"] .panelSection {

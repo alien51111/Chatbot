@@ -12,6 +12,7 @@ import {
   AIResponsesIcon,
   CustomerSupportIcon,
   AutomatedFlowsIcon,
+  ReportsIcon,
   SettingsIcon,
   LogoutIcon,
 } from "../icons";
@@ -22,6 +23,7 @@ const menuItems = [
   { label: "AI-Powered Responses", href: "/ai-responses", icon: AIResponsesIcon },
   { label: "Qualifications", href: "/qualifications", icon: QualificationsIcon },
   { label: "Automated Flows", href: "/automated-flows", icon: AutomatedFlowsIcon },
+  { label: "Reports", href: "/reports", icon: ReportsIcon },
 ];
 
 const settingsSubAppPaths = [

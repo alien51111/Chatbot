@@ -1,8 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import styles from "./page.module.css";
 import StatusPill from "../components/shared/StatusPill";
+import {
+  getDashboardMetrics,
+  PERIOD_LABEL,
+  PERIOD_ORDER,
+  type DashboardPeriod,
+} from "../../lib/platformActivity";
 
 /* Arrow link icon used in card corners */
 function ArrowUpRight() {
@@ -14,14 +21,103 @@ function ArrowUpRight() {
   );
 }
 
-const recentActivity = [
-  { name: "Mohammad Salem", snippet: "Sure! let me check the other inquiry...", time: "44m ago", status: "qualified" as const },
-  { name: "Layla Salem", snippet: "Thank you!", time: "56M ago", status: "pending" as const },
-  { name: "Mohammad Salem", snippet: "What documents do I need?", time: "56M ago", status: "escalated" as const },
-];
+function FilterChevron({ open }: { open: boolean }) {
+  return (
+    <span className={styles.filterChevron} aria-hidden>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ transform: open ? "rotate(180deg)" : undefined, transition: "transform 0.15s ease" }}>
+        <path d="m6 9 6 6 6-6" />
+      </svg>
+    </span>
+  );
+}
+
+function formatInt(n: number) {
+  return n.toLocaleString("en-US");
+}
+
+const DONUT_R = 48;
+const DONUT_C = 2 * Math.PI * DONUT_R;
 
 export default function DashboardPage() {
-  const [tooltip, setTooltip] = useState<{ x: number, y: number, content: React.ReactNode } | null>(null);
+  const [tooltip, setTooltip] = useState<{ x: number; y: number; content: React.ReactNode } | null>(null);
+  const [period, setPeriod] = useState<DashboardPeriod>("today");
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterRef = useRef<HTMLDivElement>(null);
+
+  const m = getDashboardMetrics(period);
+  const periodPhrase = PERIOD_LABEL[period];
+
+  const { channelBars, barYTicks } = useMemo(() => {
+    const maxVal = Math.max(...m.channels.map((c) => c.val), 1);
+    const step = Math.max(1, Math.ceil(maxVal / 4));
+    const top = step * 4;
+    const ticks = [top, Math.round((top * 3) / 4), Math.round(top / 2), Math.round(top / 4), 0];
+    const bars = m.channels.map((c) => ({
+      ...c,
+      h: Math.round((c.val / top) * 100),
+    }));
+    return { channelBars: bars, barYTicks: ticks };
+  }, [m.channels]);
+
+  const donutSegments = useMemo(() => {
+    const { qualified, notQualified, pending } = m;
+    const t = qualified + notQualified + pending;
+    if (t <= 0) {
+      return { qLen: 0, nqLen: 0, pLen: 0, pct: 0 };
+    }
+    const qLen = (qualified / t) * DONUT_C;
+    const nqLen = (notQualified / t) * DONUT_C;
+    const pLen = (pending / t) * DONUT_C;
+    const pct = Math.round((qualified / t) * 100);
+    return { qLen, nqLen, pLen, pct };
+  }, [m.qualified, m.notQualified, m.pending]);
+
+  const volumeChart = useMemo(() => {
+    const samples = m.areaDaySamples;
+    const n = samples.length;
+    if (n === 0) {
+      return {
+        yTicks: [4, 3, 2, 1, 0],
+        paths: { wa: "", fb: "", insta: "" },
+        lines: { wa: "", fb: "", insta: "" },
+      };
+    }
+    const totals = samples.map((s) => s.wa + s.fb + s.insta);
+    const maxTotal = Math.max(...totals, 1);
+    const topY = Math.max(4, Math.ceil(maxTotal / 4) * 4);
+    const yTicks = [topY, Math.round((topY * 3) / 4), Math.round(topY / 2), Math.round(topY / 4), 0];
+    const W = 500;
+    const H = 180;
+    const baseY = H - 4;
+    const chartTop = 10;
+    const chartH = baseY - chartTop;
+    const xAt = (i: number) => (n <= 1 ? W / 2 : (i / (n - 1)) * W);
+    const yAt = (v: number) => baseY - (v / topY) * chartH;
+    const yWa = samples.map((s) => yAt(s.wa));
+    const yFb = samples.map((s) => yAt(s.wa + s.fb));
+    const yIn = samples.map((s) => yAt(s.wa + s.fb + s.insta));
+    const lineD = (ys: number[]) => ys.map((y, i) => `${i === 0 ? "M" : "L"} ${xAt(i)},${y}`).join(" ");
+    const areaD = (yTop: number[], yBottom: number[]) => {
+      let d = `M ${xAt(0)},${yBottom[0]}`;
+      for (let i = 1; i < n; i += 1) d += ` L ${xAt(i)},${yBottom[i]}`;
+      for (let i = n - 1; i >= 0; i -= 1) d += ` L ${xAt(i)},${yTop[i]}`;
+      return `${d} Z`;
+    };
+    const yBase = samples.map(() => baseY);
+    return {
+      yTicks,
+      paths: {
+        wa: areaD(yWa, yBase),
+        fb: areaD(yFb, yWa),
+        insta: areaD(yIn, yFb),
+      },
+      lines: {
+        wa: lineD(yWa),
+        fb: lineD(yFb),
+        insta: lineD(yIn),
+      },
+    };
+  }, [m.areaDaySamples]);
 
   const handleMouseMove = (e: React.MouseEvent, content: React.ReactNode) => {
     setTooltip({ x: e.clientX, y: e.clientY, content });
@@ -30,310 +126,366 @@ export default function DashboardPage() {
     setTooltip(null);
   };
 
+  const onDocClick = useCallback((e: MouseEvent) => {
+    if (!filterRef.current?.contains(e.target as Node)) {
+      setFilterOpen(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!filterOpen) return;
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [filterOpen, onDocClick]);
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2xl)", paddingBottom: "var(--space-2xl)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <h1 style={{ fontSize: "var(--font-size-3xl)", fontWeight: "bold", color: "var(--text-primary)", margin: 0 }}>
           Dashboard
         </h1>
-        <button className={styles.exportBtn}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="7 10 12 15 17 10" />
-            <line x1="12" y1="15" x2="12" y2="3" />
-          </svg>
-          Export Report
-        </button>
+        <div className={styles.headerActions}>
+          <div className={styles.filterWrap} ref={filterRef}>
+            <button
+              type="button"
+              className={styles.filterBtn}
+              aria-expanded={filterOpen}
+              aria-haspopup="listbox"
+              onClick={() => setFilterOpen((v) => !v)}
+              id="dashboard-time-filter"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+              </svg>
+              {periodPhrase}
+              <FilterChevron open={filterOpen} />
+            </button>
+            {filterOpen ? (
+              <div className={styles.filterMenu} role="listbox" aria-labelledby="dashboard-time-filter">
+                {PERIOD_ORDER.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="option"
+                    aria-selected={period === key}
+                    className={`${styles.filterOption} ${period === key ? styles.filterOptionActive : ""}`}
+                    onClick={() => {
+                      setPeriod(key);
+                      setFilterOpen(false);
+                    }}
+                  >
+                    {PERIOD_LABEL[key]}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <button type="button" className={styles.exportBtn}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            Export Report
+          </button>
+        </div>
       </div>
       <div className={styles.grid} id="dashboard-page">
 
         {/* ─── ROW 1 — 4 top KPI cards ─── */}
-      <div className={`${styles.card} ${styles.cardHighlight} ${styles.r1c1}`}>
-        <div className={styles.cardHead}>
-          <span className={styles.cardTitle}>Total conversations today</span>
-          <span className={styles.arrow}><ArrowUpRight /></span>
-        </div>
-        <span className={styles.bigNum}>1,284</span>
-        <span className={styles.sub}>All channels combined</span>
-      </div>
-
-      <div className={`${styles.card} ${styles.r1c2}`}>
-        <div className={styles.cardHead}>
-          <span className={styles.cardTitle}>Qualified leads</span>
-          <span className={styles.arrow}><ArrowUpRight /></span>
-        </div>
-        <span className={styles.bigNum}>410</span>
-        <span className={styles.sub}>Passed all criteria</span>
-      </div>
-
-      <div className={`${styles.card} ${styles.r1c3}`}>
-        <div className={styles.cardHead}>
-          <span className={styles.cardTitle}>Not qualified</span>
-          <span className={styles.arrow}><ArrowUpRight /></span>
-        </div>
-        <span className={styles.bigNum}>330</span>
-        <span className={styles.sub}>Failed one or more</span>
-      </div>
-
-      <div className={`${styles.card} ${styles.r1c4}`}>
-        <div className={styles.cardHead}>
-          <span className={styles.cardTitle}>Pending / in progress</span>
-          <span className={styles.arrow}><ArrowUpRight /></span>
-        </div>
-        <span className={styles.bigNum}>44</span>
-        <span className={styles.sub}>Awaiting officer</span>
-      </div>
-
-      {/* ─── ROW 2–3 — Middle section ─── */}
-      {/* Col 1: Avg response time */}
-      <div className={`${styles.card} ${styles.r2c1}`}>
-        <div className={styles.cardHead}>
-          <span className={styles.cardTitle}>Avg. response time</span>
-          <span className={styles.arrow}><ArrowUpRight /></span>
-        </div>
-        <span className={styles.bigNum}>3.3</span>
-        <span className={styles.sub}>Across all agents</span>
-      </div>
-
-      {/* Col 2: Open complaints */}
-      <div className={`${styles.card} ${styles.r2c2}`}>
-        <div className={styles.cardHead}>
-          <span className={styles.cardTitle}>Open complaints</span>
-          <span className={styles.arrow}><ArrowUpRight /></span>
-        </div>
-        <span className={styles.bigNum}>44</span>
-        <span className={styles.sub}>Escalated to support</span>
-      </div>
-
-      {/* Col 3: Conversations by channel — TALL, spans rows 2-3 */}
-      <div className={`${styles.card} ${styles.r2c3}`}>
-        <div className={styles.cardHead}>
-          <span className={styles.cardTitle}>Conversations by channel</span>
-          <span className={styles.arrow}><ArrowUpRight /></span>
-        </div>
-        <span className={styles.sub}>This week — all inboxes</span>
-        <div className={styles.barChart}>
-          <div className={styles.barY}>
-            {[400, 300, 200, 100, 0].map((v) => (
-              <span key={v}>{v}</span>
-            ))}
+        <Link href="/customer-support" className={`${styles.card} ${styles.cardHighlight} ${styles.r1c1} ${styles.cardLink}`}>
+          <div className={styles.cardHead}>
+            <span className={styles.cardTitle}>Total conversations</span>
+            <span className={styles.arrow}><ArrowUpRight /></span>
           </div>
-          <div className={styles.bars}>
-            {[
-              { label: "Facebook", h: 85, val: 340 },
-              { label: "Instagram", h: 38, val: 152 },
-              { label: "WhatsApp", h: 68, val: 272 },
-            ].map((b) => (
-              <div 
-                key={b.label} 
-                className={styles.barCol}
-                onMouseMove={(e) => handleMouseMove(e, <div><strong>{b.label}</strong><br/>{b.val} conversations</div>)}
-                onMouseLeave={handleMouseLeave}
-              >
-                <div className={styles.barTrack}>
-                  <div className={styles.barFill} style={{ height: `${b.h}%` }} />
-                </div>
-                <span className={styles.barLbl}>{b.label}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+          <span className={styles.bigNum}>{formatInt(m.conversations)}</span>
+          <span className={styles.sub}>{periodPhrase} · Customer support + AI review threads</span>
+        </Link>
 
-      {/* Col 4: Campaign success rate — TALL, spans rows 2-3 */}
-      <div className={`${styles.card} ${styles.r2c4}`}>
-        <div className={styles.cardHead}>
-          <span className={styles.cardTitle}>Campaign success rate</span>
-          <span className={styles.arrow}><ArrowUpRight /></span>
-        </div>
-        <div className={styles.campaigns}>
-          {[
-            { name: "Personal Loan Q2", rate: 83 },
-            { name: "Housing Loan", rate: 75 },
-            { name: "SME Financing", rate: 55 },
-            { name: "Auto Loan Apr", rate: 39 },
-          ].map((c) => (
-            <div key={c.name} className={styles.campRow}>
-              <span className={styles.campName}>{c.name}</span>
-              <div className={styles.campBar}>
-                <div className={styles.campFill} style={{ width: `${c.rate}%` }} />
-              </div>
-              <span className={styles.campRate}>{c.rate}%</span>
+        <Link href="/qualifications" className={`${styles.card} ${styles.r1c2} ${styles.cardLink}`}>
+          <div className={styles.cardHead}>
+            <span className={styles.cardTitle}>Qualified leads</span>
+            <span className={styles.arrow}><ArrowUpRight /></span>
+          </div>
+          <span className={styles.bigNum}>{formatInt(m.qualified)}</span>
+          <span className={styles.sub}>Passed all criteria · {periodPhrase}</span>
+        </Link>
+
+        <Link href="/qualifications" className={`${styles.card} ${styles.r1c3} ${styles.cardLink}`}>
+          <div className={styles.cardHead}>
+            <span className={styles.cardTitle}>Not qualified</span>
+            <span className={styles.arrow}><ArrowUpRight /></span>
+          </div>
+          <span className={styles.bigNum}>{formatInt(m.notQualified)}</span>
+          <span className={styles.sub}>Failed one or more · {periodPhrase}</span>
+        </Link>
+
+        <Link href="/qualifications" className={`${styles.card} ${styles.r1c4} ${styles.cardLink}`}>
+          <div className={styles.cardHead}>
+            <span className={styles.cardTitle}>Pending / in progress</span>
+            <span className={styles.arrow}><ArrowUpRight /></span>
+          </div>
+          <span className={styles.bigNum}>{formatInt(m.pending)}</span>
+          <span className={styles.sub}>Awaiting officer · {periodPhrase}</span>
+        </Link>
+
+        {/* ─── ROW 2–3 — Middle section ─── */}
+        <Link href="/ai-responses" className={`${styles.card} ${styles.r2c1} ${styles.cardLink}`}>
+          <div className={styles.cardHead}>
+            <span className={styles.cardTitle}>Avg. response time</span>
+            <span className={styles.arrow}><ArrowUpRight /></span>
+          </div>
+          <span className={styles.bigNum}>{m.avgResponseMin.toFixed(1)}</span>
+          <span className={styles.sub}>Minutes · {periodPhrase}</span>
+        </Link>
+
+        <Link href="/customer-support" className={`${styles.card} ${styles.r2c2} ${styles.cardLink}`}>
+          <div className={styles.cardHead}>
+            <span className={styles.cardTitle}>Open complaints</span>
+            <span className={styles.arrow}><ArrowUpRight /></span>
+          </div>
+          <span className={styles.bigNum}>{formatInt(m.openComplaints)}</span>
+          <span className={styles.sub}>Escalated to support · {periodPhrase}</span>
+        </Link>
+
+        <Link href="/customer-support" className={`${styles.card} ${styles.r2c3} ${styles.cardLink}`}>
+          <div className={styles.cardHead}>
+            <span className={styles.cardTitle}>Conversations by channel</span>
+            <span className={styles.arrow}><ArrowUpRight /></span>
+          </div>
+          <span className={styles.sub}>{periodPhrase} — all inboxes</span>
+          <div className={styles.barChart}>
+            <div className={styles.barY}>
+              {barYTicks.map((v) => (
+                <span key={v}>{formatInt(v)}</span>
+              ))}
             </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Cols 1-2: Donut — Qualified vs Not Qualified */}
-      <div className={`${styles.card} ${styles.r3c1}`}>
-        <div className={styles.cardHead}>
-          <div>
-            <span className={styles.cardTitle}>Qualified vs. not qualified</span>
-            <span className={styles.sub}>Today&apos;s lead distribution</span>
-          </div>
-          <span className={styles.arrow}><ArrowUpRight /></span>
-        </div>
-        <div className={styles.donutRow}>
-          <div className={styles.donutWrap}>
-            <svg viewBox="0 0 120 120" className={styles.donutSvg}>
-              <circle cx="60" cy="60" r="48" fill="none" stroke="var(--content-border)" strokeWidth="16" />
-              <circle cx="60" cy="60" r="48" fill="none" stroke="var(--brand-primary)" strokeWidth="16"
-                strokeDasharray="166 135.6" strokeDashoffset="0" transform="rotate(-90 60 60)" 
-                onMouseMove={(e) => handleMouseMove(e, <div><strong>Qualified</strong><br/>410 leads</div>)} onMouseLeave={handleMouseLeave} style={{ cursor: 'crosshair' }} />
-              <circle cx="60" cy="60" r="48" fill="none" stroke="var(--brand-secondary)" strokeWidth="16"
-                strokeDasharray="110 191.6" strokeDashoffset="-170" transform="rotate(-90 60 60)"
-                onMouseMove={(e) => handleMouseMove(e, <div><strong>Not Qualified</strong><br/>330 leads</div>)} onMouseLeave={handleMouseLeave} style={{ cursor: 'crosshair' }} />
-            </svg>
-            <span className={styles.donutPct}>55%</span>
-          </div>
-          <div className={styles.legend}>
-            <div className={styles.legendRow}>
-              <span className={styles.dot} style={{ background: "var(--brand-primary)" }} />
-              <span className={styles.legendLbl}>Qualified</span>
-              <span className={styles.legendVal}>410</span>
-            </div>
-            <div className={styles.legendRow}>
-              <span className={styles.dot} style={{ background: "var(--brand-secondary)" }} />
-              <span className={styles.legendLbl}>Not qualified</span>
-              <span className={styles.legendVal}>330</span>
-            </div>
-            <div className={styles.legendRow}>
-              <span className={styles.dot} style={{ background: "var(--text-muted)" }} />
-              <span className={styles.legendLbl}>Pending</span>
-              <span className={styles.legendVal}>99</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ─── ROW 4 — Recent Activity + Daily Volume ─── */}
-      {/* Recent Activity */}
-      <div className={`${styles.card} ${styles.r4c1}`}>
-        <div className={styles.cardHead}>
-          <div>
-            <span className={styles.cardTitle}>Recent activity</span>
-            <span className={styles.sub}>Latest conversations</span>
-          </div>
-          <span className={styles.arrow}><ArrowUpRight /></span>
-        </div>
-        <div className={styles.actList}>
-          {recentActivity.map((a, i) => (
-            <div key={i} className={styles.actItem}>
-              <div className={styles.actAvatar}>
-                {a.name.split(" ").map(n => n[0]).join("")}
-              </div>
-              <div className={styles.actBody}>
-                <div className={styles.actTop}>
-                  <span className={styles.actName}>{a.name}</span>
-                  <span className={styles.actTime}>{a.time}</span>
-                </div>
-                <div className={styles.actBot}>
-                  <span className={styles.actSnip}>{a.snippet}</span>
-                  <StatusPill status={a.status} />
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Daily Conversation Volume */}
-      <div className={`${styles.card} ${styles.r4c2}`}>
-        <div className={styles.cardHead}>
-          <div>
-            <span className={styles.cardTitle}>Daily conversation volume</span>
-            <span className={styles.sub}>Last 30 days — all channels</span>
-          </div>
-          <span className={styles.arrow}><ArrowUpRight /></span>
-        </div>
-        <div className={styles.chLegend}>
-          {[
-            { n: "Instagram", c: "var(--brand-primary)" },
-            { n: "Facebook", c: "var(--brand-secondary)" },
-            { n: "Whatsapp", c: "var(--brand-primary-dark)" },
-          ].map((ch) => (
-            <div key={ch.n} className={styles.chItem}>
-              <span className={styles.chDot} style={{ background: ch.c }} />
-              <span>{ch.n}</span>
-            </div>
-          ))}
-        </div>
-        <div className={styles.areaWrap}>
-          <div className={styles.areaY}>
-            {[140, 120, 100, 80, 60, 40, 20, 0].map(v => (
-              <span key={v}>{v}</span>
-            ))}
-          </div>
-          <div className={styles.areaSvgWrap}>
-            <svg width="100%" height="100%" viewBox="0 0 500 180" preserveAspectRatio="none">
-              <defs>
-                <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--brand-primary)" stopOpacity="0.5" />
-                  <stop offset="100%" stopColor="var(--brand-primary)" stopOpacity="0.02" />
-                </linearGradient>
-                <linearGradient id="g2" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--brand-secondary)" stopOpacity="0.4" />
-                  <stop offset="100%" stopColor="var(--brand-secondary)" stopOpacity="0.02" />
-                </linearGradient>
-                <linearGradient id="g3" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--brand-primary-dark)" stopOpacity="0.35" />
-                  <stop offset="100%" stopColor="var(--brand-primary-dark)" stopOpacity="0.02" />
-                </linearGradient>
-              </defs>
-              {/* Area fills — stacked */}
-              <path d="M0,100 C60,80 120,55 180,50 C240,45 300,70 360,55 C420,40 460,30 500,25 L500,180 L0,180Z" fill="url(#g1)" />
-              <path d="M0,120 C60,105 120,80 180,78 C240,76 300,90 360,80 C420,70 460,60 500,55 L500,180 L0,180Z" fill="url(#g2)" />
-              <path d="M0,140 C60,128 120,108 180,105 C240,102 300,118 360,108 C420,95 460,88 500,82 L500,180 L0,180Z" fill="url(#g3)" />
-              {/* Lines */}
-              <path d="M0,100 C60,80 120,55 180,50 C240,45 300,70 360,55 C420,40 460,30 500,25" fill="none" stroke="var(--brand-primary)" strokeWidth="2" />
-              <path d="M0,120 C60,105 120,80 180,78 C240,76 300,90 360,80 C420,70 460,60 500,55" fill="none" stroke="var(--brand-secondary)" strokeWidth="1.5" />
-              <path d="M0,140 C60,128 120,108 180,105 C240,102 300,118 360,108 C420,95 460,88 500,82" fill="none" stroke="var(--brand-primary-dark)" strokeWidth="1.5" />
-            </svg>
-            <div style={{ position: "absolute", inset: 0, display: "flex" }}>
-              {[
-                { day: "Monday", insta: 100, fb: 120, wa: 140 },
-                { day: "Tuesday", insta: 80, fb: 105, wa: 128 },
-                { day: "Wednesday", insta: 55, fb: 80, wa: 108 },
-                { day: "Thursday", insta: 50, fb: 78, wa: 105 },
-                { day: "Friday", insta: 45, fb: 76, wa: 102 },
-              ].map((d) => (
-                <div 
-                  key={d.day} 
-                  style={{ flex: 1, cursor: 'crosshair' }} 
-                  onMouseMove={(e) => handleMouseMove(e, <div><strong>{d.day}</strong><br/>Whatsapp: {d.wa}<br/>Facebook: {d.fb}<br/>Instagram: {d.insta}</div>)}
+            <div className={styles.bars}>
+              {channelBars.map((b) => (
+                <div
+                  key={b.label}
+                  className={styles.barCol}
+                  onMouseMove={(e) => handleMouseMove(e, <div><strong>{b.label}</strong><br />{formatInt(b.val)} conversations</div>)}
                   onMouseLeave={handleMouseLeave}
-                />
+                >
+                  <div className={styles.barTrack}>
+                    <div className={styles.barFill} style={{ height: `${b.h}%` }} />
+                  </div>
+                  <span className={styles.barLbl}>{b.label}</span>
+                </div>
               ))}
             </div>
           </div>
-        </div>
-        <div className={styles.areaX}>
-          <span>Monday</span><span>Tuesday</span><span>Wednesday</span><span>Thursday</span><span>Friday</span>
-        </div>
-      </div>
-      {tooltip && (
-        <div
-          style={{
-            position: "fixed",
-            left: tooltip.x,
-            top: tooltip.y - 15,
-            transform: "translate(-50%, -100%)",
-            backgroundColor: "#171717",
-            color: "#fff",
-            padding: "8px 12px",
-            borderRadius: "6px",
-            fontSize: "12px",
-            pointerEvents: "none",
-            zIndex: 9999,
-            whiteSpace: "pre-wrap",
-            boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
-            border: "1px solid rgba(255,255,255,0.1)",
-            lineHeight: 1.4
-          }}
-        >
-          {tooltip.content}
-        </div>
-      )}
+        </Link>
+
+        {/* Cols 1-2: Donut — Qualified vs Not Qualified */}
+        <Link href="/qualifications" className={`${styles.card} ${styles.r3c1} ${styles.cardLink}`}>
+          <div className={styles.cardHead}>
+            <div>
+              <span className={styles.cardTitle}>Qualified vs. not qualified</span>
+              <span className={styles.sub}>Lead distribution · {periodPhrase}</span>
+            </div>
+            <span className={styles.arrow}><ArrowUpRight /></span>
+          </div>
+          <div className={styles.donutRow}>
+            <div className={styles.donutWrap}>
+              <svg viewBox="0 0 120 120" className={styles.donutSvg}>
+                <circle cx="60" cy="60" r={DONUT_R} fill="none" stroke="var(--content-border)" strokeWidth="16" />
+                <circle
+                  cx="60"
+                  cy="60"
+                  r={DONUT_R}
+                  fill="none"
+                  stroke="var(--brand-primary)"
+                  strokeWidth="16"
+                  strokeDasharray={`${donutSegments.qLen} ${DONUT_C - donutSegments.qLen}`}
+                  strokeDashoffset="0"
+                  transform="rotate(-90 60 60)"
+                  onMouseMove={(e) => handleMouseMove(e, <div><strong>Qualified</strong><br />{formatInt(m.qualified)} leads</div>)}
+                  onMouseLeave={handleMouseLeave}
+                  style={{ cursor: "crosshair" }}
+                />
+                <circle
+                  cx="60"
+                  cy="60"
+                  r={DONUT_R}
+                  fill="none"
+                  stroke="var(--brand-secondary)"
+                  strokeWidth="16"
+                  strokeDasharray={`${donutSegments.nqLen} ${DONUT_C - donutSegments.nqLen}`}
+                  strokeDashoffset={-donutSegments.qLen}
+                  transform="rotate(-90 60 60)"
+                  onMouseMove={(e) => handleMouseMove(e, <div><strong>Not qualified</strong><br />{formatInt(m.notQualified)} leads</div>)}
+                  onMouseLeave={handleMouseLeave}
+                  style={{ cursor: "crosshair" }}
+                />
+                <circle
+                  cx="60"
+                  cy="60"
+                  r={DONUT_R}
+                  fill="none"
+                  stroke="var(--text-muted)"
+                  strokeWidth="16"
+                  strokeDasharray={`${donutSegments.pLen} ${DONUT_C - donutSegments.pLen}`}
+                  strokeDashoffset={-(donutSegments.qLen + donutSegments.nqLen)}
+                  transform="rotate(-90 60 60)"
+                  onMouseMove={(e) => handleMouseMove(e, <div><strong>Pending</strong><br />{formatInt(m.pending)} leads</div>)}
+                  onMouseLeave={handleMouseLeave}
+                  style={{ cursor: "crosshair" }}
+                />
+              </svg>
+              <span className={styles.donutPct}>{donutSegments.pct}%</span>
+            </div>
+            <div className={styles.legend}>
+              <div className={styles.legendRow}>
+                <span className={styles.dot} style={{ background: "var(--brand-primary)" }} />
+                <span className={styles.legendLbl}>Qualified</span>
+                <span className={styles.legendVal}>{formatInt(m.qualified)}</span>
+              </div>
+              <div className={styles.legendRow}>
+                <span className={styles.dot} style={{ background: "var(--brand-secondary)" }} />
+                <span className={styles.legendLbl}>Not qualified</span>
+                <span className={styles.legendVal}>{formatInt(m.notQualified)}</span>
+              </div>
+              <div className={styles.legendRow}>
+                <span className={styles.dot} style={{ background: "var(--text-muted)" }} />
+                <span className={styles.legendLbl}>Pending</span>
+                <span className={styles.legendVal}>{formatInt(m.pending)}</span>
+              </div>
+            </div>
+          </div>
+        </Link>
+
+        {/* ─── ROW 4 — Recent Activity + Daily Volume ─── */}
+        <Link href="/customer-support" className={`${styles.card} ${styles.r4c1} ${styles.cardLink}`}>
+          <div className={styles.cardHead}>
+            <div>
+              <span className={styles.cardTitle}>Recent activity</span>
+              <span className={styles.sub}>Latest conversations</span>
+            </div>
+            <span className={styles.arrow}><ArrowUpRight /></span>
+          </div>
+          <div className={styles.actList}>
+            {m.recentActivity.map((a, i) => (
+              <div key={`${a.name}-${i}`} className={styles.actItem}>
+                <div className={styles.actAvatar}>
+                  {a.name.split(" ").map((n) => n[0]).join("")}
+                </div>
+                <div className={styles.actBody}>
+                  <div className={styles.actTop}>
+                    <span className={styles.actName}>{a.name}</span>
+                    <span className={styles.actTime}>{a.time}</span>
+                  </div>
+                  <div className={styles.actBot}>
+                    <span className={styles.actSnip}>{a.snippet}</span>
+                    <StatusPill status={a.status} />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Link>
+
+        <Link href="/reports" className={`${styles.card} ${styles.r4c2} ${styles.cardLink}`}>
+          <div className={styles.cardHead}>
+            <div>
+              <span className={styles.cardTitle}>Daily conversation volume</span>
+              <span className={styles.sub}>By channel · 7 segments across {periodPhrase.toLowerCase()}</span>
+            </div>
+            <span className={styles.arrow}><ArrowUpRight /></span>
+          </div>
+          <div className={styles.chLegend}>
+            {[
+              { n: "Instagram", c: "var(--brand-primary)" },
+              { n: "Facebook", c: "var(--brand-secondary)" },
+              { n: "Whatsapp", c: "var(--brand-primary-dark)" },
+            ].map((ch) => (
+              <div key={ch.n} className={styles.chItem}>
+                <span className={styles.chDot} style={{ background: ch.c }} />
+                <span>{ch.n}</span>
+              </div>
+            ))}
+          </div>
+          <div className={styles.areaWrap}>
+            <div className={styles.areaY}>
+              {volumeChart.yTicks.map((v) => (
+                <span key={v}>{formatInt(v)}</span>
+              ))}
+            </div>
+            <div className={styles.areaSvgWrap}>
+              <svg width="100%" height="100%" viewBox="0 0 500 180" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--brand-primary)" stopOpacity="0.5" />
+                    <stop offset="100%" stopColor="var(--brand-primary)" stopOpacity="0.02" />
+                  </linearGradient>
+                  <linearGradient id="g2" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--brand-secondary)" stopOpacity="0.4" />
+                    <stop offset="100%" stopColor="var(--brand-secondary)" stopOpacity="0.02" />
+                  </linearGradient>
+                  <linearGradient id="g3" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--brand-primary-dark)" stopOpacity="0.35" />
+                    <stop offset="100%" stopColor="var(--brand-primary-dark)" stopOpacity="0.02" />
+                  </linearGradient>
+                </defs>
+                <path d={volumeChart.paths.insta} fill="url(#g1)" />
+                <path d={volumeChart.paths.fb} fill="url(#g2)" />
+                <path d={volumeChart.paths.wa} fill="url(#g3)" />
+                <path d={volumeChart.lines.insta} fill="none" stroke="var(--brand-primary)" strokeWidth="2" />
+                <path d={volumeChart.lines.fb} fill="none" stroke="var(--brand-secondary)" strokeWidth="1.5" />
+                <path d={volumeChart.lines.wa} fill="none" stroke="var(--brand-primary-dark)" strokeWidth="1.5" />
+              </svg>
+              <div style={{ position: "absolute", inset: 0, display: "flex" }}>
+                {m.areaDaySamples.map((d, idx) => (
+                  <div
+                    key={`${d.day}-${idx}`}
+                    style={{ flex: 1, cursor: "crosshair" }}
+                    onMouseMove={(e) => handleMouseMove(e, (
+                      <div>
+                        <strong>{d.day}</strong>
+                        <br />
+                        Whatsapp: {formatInt(d.wa)}
+                        <br />
+                        Facebook: {formatInt(d.fb)}
+                        <br />
+                        Instagram: {formatInt(d.insta)}
+                      </div>
+                    ))}
+                    onMouseLeave={handleMouseLeave}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className={styles.areaX}>
+            {m.areaDaySamples.map((d, idx) => (
+              <span key={`${d.day}-x-${idx}`}>{d.day.slice(0, 3)}</span>
+            ))}
+          </div>
+        </Link>
+        {tooltip ? (
+          <div
+            style={{
+              position: "fixed",
+              left: tooltip.x,
+              top: tooltip.y - 15,
+              transform: "translate(-50%, -100%)",
+              backgroundColor: "#171717",
+              color: "#fff",
+              padding: "8px 12px",
+              borderRadius: "6px",
+              fontSize: "12px",
+              pointerEvents: "none",
+              zIndex: 9999,
+              whiteSpace: "pre-wrap",
+              boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
+              border: "1px solid rgba(255,255,255,0.1)",
+              lineHeight: 1.4,
+            }}
+          >
+            {tooltip.content}
+          </div>
+        ) : null}
       </div>
     </div>
   );

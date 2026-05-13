@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import FlowCanvas from "./FlowCanvas";
+import FlowTestPanel from "./FlowTestPanel";
 import styles from "./page.module.css";
 import { PencilIcon, PlusIcon, SearchIcon } from "../components/icons";
 import type { FlowDocument, FlowNodeKind } from "./flowTypes";
@@ -10,6 +11,7 @@ import {
   defaultNodeCopy,
   flowHasTrigger,
   formatEditedNow,
+  normalizeFlowNode,
   uid,
 } from "./flowTypes";
 
@@ -78,6 +80,7 @@ export default function AutomatedFlowsPage() {
   const [headerDraftName, setHeaderDraftName] = useState("");
   const [headerDraftDesc, setHeaderDraftDesc] = useState("");
   const [savedFlash, setSavedFlash] = useState(false);
+  const [testPanelOpen, setTestPanelOpen] = useState(false);
 
   const patchFlow = useCallback((flowId: string, updater: (f: FlowDocument) => FlowDocument) => {
     setFlows((prev) => {
@@ -98,15 +101,20 @@ export default function AutomatedFlowsPage() {
       if (raw) {
         const parsed = JSON.parse(raw) as FlowDocument[];
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setFlows(parsed);
-          setSelectedId(parsed[0]!.id);
+          const normalized = parsed.map((f) => {
+            const { notes: _n, ...rest } = f as FlowDocument & { notes?: string };
+            const doc = rest as FlowDocument;
+            return { ...doc, nodes: doc.nodes.map(normalizeFlowNode) };
+          });
+          setFlows(normalized);
+          setSelectedId(normalized[0]!.id);
           return;
         }
       }
     } catch {
       /* fall through */
     }
-    const seed = [demoFlow(), blankFlow()];
+    const seed = [demoFlow(), blankFlow()].map((f) => ({ ...f, nodes: f.nodes.map(normalizeFlowNode) }));
     setFlows(seed);
     setSelectedId(seed[0]!.id);
     try {
@@ -128,6 +136,7 @@ export default function AutomatedFlowsPage() {
   const selectFlow = useCallback((id: string) => {
     setListEditingId(null);
     setHeaderEditing(false);
+    setTestPanelOpen(false);
     setSelectedId(id);
   }, []);
 
@@ -369,42 +378,42 @@ export default function AutomatedFlowsPage() {
                   <button
                     type="button"
                     className={styles.btnOutline}
-                    onClick={() => setConnectMsg("Test Flow runs a dry simulation (placeholder).")}
+                    onClick={() => setTestPanelOpen(true)}
                   >
                     Test Flow
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.btnPrimary}
-                    onClick={() => selectedId && toggleFlowActive(selectedId, true)}
-                  >
-                    Publish
                   </button>
                 </div>
               </header>
 
               <div className={styles.canvasStage}>
-                <div className={styles.canvasShell}>
-                  <FlowCanvas
-                    nodes={selected.nodes}
-                    edges={selected.edges}
-                    onNodesChange={(nodes) => selectedId && patchFlow(selectedId, (f) => ({ ...f, nodes }))}
-                    onEdgesChange={(edges) => selectedId && patchFlow(selectedId, (f) => ({ ...f, edges }))}
-                    onConnectRejected={(msg) => setConnectMsg(msg)}
-                  />
+                <div className={styles.canvasViewport}>
+                  {testPanelOpen && selected ? (
+                    <FlowTestPanel flow={selected} onClose={() => setTestPanelOpen(false)} />
+                  ) : null}
+                  <div className={styles.canvasShell}>
+                    <FlowCanvas
+                      nodes={selected.nodes}
+                      edges={selected.edges}
+                      onNodesChange={(nodes) => selectedId && patchFlow(selectedId, (f) => ({ ...f, nodes }))}
+                      onEdgesChange={(edges) => selectedId && patchFlow(selectedId, (f) => ({ ...f, edges }))}
+                      onConnectRejected={(msg) => setConnectMsg(msg)}
+                    />
+                  </div>
                 </div>
-                <div className={styles.paletteDock} role="toolbar" aria-label="Add flow nodes">
-                  {PALETTE.map((p) => (
-                    <button
-                      key={p.kind}
-                      type="button"
-                      className={styles.paletteBtn}
-                      onClick={() => addNode(p.kind)}
-                    >
-                      <span className={`${styles.paletteDot} ${paletteCategoryClass(p.kind)}`} aria-hidden />
-                      <span className={styles.paletteLabel}>{p.label}</span>
-                    </button>
-                  ))}
+                <div className={styles.canvasStageFooter}>
+                  <div className={styles.paletteDock} role="toolbar" aria-label="Add flow nodes">
+                    {PALETTE.map((p) => (
+                      <button
+                        key={p.kind}
+                        type="button"
+                        className={styles.paletteBtn}
+                        onClick={() => addNode(p.kind)}
+                      >
+                        <span className={`${styles.paletteDot} ${paletteCategoryClass(p.kind)}`} aria-hidden />
+                        <span className={styles.paletteLabel}>{p.label}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             </>

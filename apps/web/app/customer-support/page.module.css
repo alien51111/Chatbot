@@ -4,6 +4,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-sm);
   padding: var(--space-md) var(--space-lg);
   border-bottom: 1px solid var(--content-border);
 }
@@ -13,6 +14,34 @@
   color: var(--text-primary);
   font-weight: bold;
   text-transform: capitalize;
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.convListSearchRow {
+  padding: 0 var(--space-md) var(--space-md);
+}
+
+.convListSearchInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--content-border);
+  background: var(--content-bg);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+}
+
+.convListSearchInput::placeholder {
+  color: var(--text-tertiary);
+}
+
+.iconBtnActive {
+  color: var(--brand-primary);
+  background: rgba(194, 205, 35, 0.12);
 }
 
 .iconBtn {
@@ -189,6 +218,7 @@
 /* ── Message Thread ── */
 .messageThread {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: var(--space-lg);
   display: flex;
