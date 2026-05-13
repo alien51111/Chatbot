@@ -1,14 +1,24 @@
 .dashboardLayout {
+  --sidebar-width: 210px;
   display: flex;
   min-height: 100vh;
   background: var(--content-bg);
 }
 
+.dashboardLayout.sidebarCollapsed {
+  --sidebar-width: 72px;
+}
+
 .mainContent {
   margin-left: var(--sidebar-width);
   margin-top: var(--header-height);
-  flex: 1;
+  transition: margin-left var(--transition-base);
+  /* flex-basis 0 + min-width 0 lets the column shrink correctly at any zoom level */
+  flex: 1 1 0%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   min-height: calc(100vh - var(--header-height));
   padding: var(--space-2xl);
-  overflow-y: auto;
+  overflow: auto;
 }

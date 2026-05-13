@@ -19,12 +19,27 @@ export function useTheme() {
   return useContext(ThemeContext);
 }
 
+interface SidebarLayoutContextType {
+  sidebarCollapsed: boolean;
+  toggleSidebar: () => void;
+}
+
+export const SidebarLayoutContext = createContext<SidebarLayoutContextType>({
+  sidebarCollapsed: false,
+  toggleSidebar: () => {},
+});
+
+export function useSidebarLayout() {
+  return useContext(SidebarLayoutContext);
+}
+
 interface DashboardLayoutProps {
   children: React.ReactNode;
 }
 
 export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -34,15 +49,21 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     setTheme((prev) => (prev === "light" ? "dark" : "light"));
   };
 
+  const toggleSidebar = () => setSidebarCollapsed((c) => !c);
+
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme }}>
-      <div className={styles.dashboardLayout}>
-        <Sidebar />
-        <TopHeader />
-        <main className={styles.mainContent} id="main-content">
-          {children}
-        </main>
-      </div>
+      <SidebarLayoutContext.Provider value={{ sidebarCollapsed, toggleSidebar }}>
+        <div
+          className={`${styles.dashboardLayout} ${sidebarCollapsed ? styles.sidebarCollapsed : ""}`}
+        >
+          <Sidebar />
+          <TopHeader />
+          <main className={styles.mainContent} id="main-content">
+            {children}
+          </main>
+        </div>
+      </SidebarLayoutContext.Provider>
     </ThemeContext.Provider>
   );
 }

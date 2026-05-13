@@ -48,7 +48,7 @@ export default function TopHeader() {
       {/* Search Bar */}
       <div className={styles.searchArea}>
         <div className={styles.searchBox} id="global-search">
-          <SearchIcon size={15} color="var(--header-text)" />
+          <SearchIcon size={15} color="#6b6b6d" />
           <input
             type="text"
             placeholder="Search..."
@@ -85,7 +85,7 @@ export default function TopHeader() {
             <span className={styles.userName}>Noor Saadi</span>
             <span className={styles.userHandle}>@reallygreatsite</span>
           </div>
-          <ChevronDownIcon size={14} color="var(--header-text)" />
+          <ChevronDownIcon size={14} color="#6b6b6d" />
         </div>
       </div>
     </header>

@@ -1,0 +1,814 @@
+/* Role & Permissions — fills Settings shell main panel; scales with root/rem (browser zoom) */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xl);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── Page header ── */
+.pageHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-lg);
+}
+
+.pageHeaderText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.pageTitle {
+  font-size: var(--font-size-2xl);
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+.pageSubtitle {
+  font-size: var(--font-size-base);
+  color: var(--text-secondary);
+  max-width: min(36rem, 100%);
+}
+
+.inviteBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-lg);
+  border-radius: var(--radius-lg);
+  background: var(--brand-primary);
+  color: var(--sidebar-bg);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  border: none;
+  box-shadow: var(--shadow-sm);
+  transition: filter var(--transition-fast), transform var(--transition-fast);
+  flex-shrink: 0;
+}
+
+.inviteBtn:hover {
+  filter: brightness(1.05);
+}
+
+.inviteBtn:active {
+  transform: scale(0.98);
+}
+
+/* ── Team Members card ── */
+.card {
+  background: var(--content-bg-card);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cardTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-lg) var(--space-xl);
+  border-bottom: 1px solid var(--content-border);
+}
+
+.cardHeading {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.memberSearchLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--content-bg);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-full);
+  min-width: 0;
+  flex: 1 1 min(280px, 100%);
+  max-width: min(280px, 100%);
+}
+
+.memberSearchInput {
+  flex: 1;
+  border: none;
+  background: transparent;
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  outline: none;
+  min-width: 0;
+}
+
+.memberSearchInput::placeholder {
+  color: var(--text-muted);
+}
+
+.tableWrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.table {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-md);
+  table-layout: fixed;
+}
+
+/* Column shares — percentages scale with table width at any zoom */
+.table thead th:nth-child(1),
+.table tbody td:nth-child(1) {
+  width: 22%;
+}
+.table thead th:nth-child(2),
+.table tbody td:nth-child(2) {
+  width: 30%;
+}
+.table thead th:nth-child(3),
+.table tbody td:nth-child(3) {
+  width: 18%;
+}
+.table thead th:nth-child(4),
+.table tbody td:nth-child(4) {
+  width: 16%;
+}
+.table thead th:nth-child(5),
+.table tbody td:nth-child(5) {
+  width: 14%;
+}
+
+.table thead th {
+  text-align: left;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: var(--space-md) var(--space-xl);
+  background: rgba(0, 0, 0, 0.02);
+  border-bottom: 1px solid var(--content-border);
+  white-space: nowrap;
+}
+
+[data-theme="dark"] .table thead th {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.table tbody td {
+  padding: var(--space-md) var(--space-xl);
+  border-bottom: 1px solid var(--content-border);
+  vertical-align: middle;
+  color: var(--text-primary);
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.memberCell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.avatar {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--sidebar-bg);
+  flex-shrink: 0;
+}
+
+.memberName {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.emailCell {
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.selectWrap {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.roleSelect {
+  width: 100%;
+  appearance: none;
+  padding: var(--space-sm) var(--space-2xl) var(--space-sm) var(--space-md);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-md);
+  background: var(--content-bg);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+}
+
+.roleSelect:focus {
+  border-color: var(--brand-primary);
+}
+
+.selectChevron {
+  position: absolute;
+  right: 0.625rem;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.statusCell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.toggle {
+  /* rem tracks root font size so control scales with browser zoom */
+  width: 2.5rem;
+  height: 1.375rem;
+  background: var(--content-border);
+  border-radius: var(--radius-full);
+  padding: 0.125rem;
+  position: relative;
+  transition: background var(--transition-fast);
+  flex-shrink: 0;
+}
+
+.toggleOn {
+  background: var(--text-primary);
+}
+
+[data-theme="dark"] .toggle:not(.toggleOn) {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.toggleKnob {
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: var(--radius-full);
+  background: #fff;
+  transition: transform var(--transition-fast);
+  display: block;
+}
+
+.toggleOn .toggleKnob {
+  transform: translateX(1.125rem);
+}
+
+.statusActive {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--status-qualified);
+}
+
+.statusInactive {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: var(--text-tertiary);
+}
+
+.colActions {
+  width: 3rem;
+  text-align: right;
+}
+
+.actionsCol {
+  text-align: right;
+}
+
+/* ── Kebab menu ── */
+.kebabWrap {
+  position: relative;
+  display: inline-flex;
+  justify-content: flex-end;
+}
+
+.kebabBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-md);
+  color: var(--text-tertiary);
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.kebabBtn:hover {
+  background: var(--content-bg);
+  color: var(--text-primary);
+}
+
+.kebabMenu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.25rem);
+  z-index: var(--z-dropdown);
+  min-width: 8.75rem;
+  padding: var(--space-xs) 0;
+  background: var(--content-bg-elevated);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  list-style: none;
+}
+
+.kebabItem {
+  width: 100%;
+  text-align: left;
+  padding: var(--space-sm) var(--space-md);
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.kebabItem:hover {
+  background: var(--content-bg);
+}
+
+.kebabDanger {
+  color: var(--status-not-qualified);
+}
+
+.emptyHint {
+  padding: var(--space-xl);
+  text-align: center;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+}
+
+/* ── Roles & Permissions grid ── */
+.rolesSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sectionTitle {
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.rolesGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));
+  gap: var(--space-lg);
+  align-items: stretch;
+  min-width: 0;
+}
+
+.roleCard {
+  background: var(--content-bg-card);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-xl);
+  padding: var(--space-xl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  box-shadow: var(--shadow-sm);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.roleCardTop {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--space-md);
+  align-items: start;
+}
+
+.roleIcon {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.roleIcon_admin {
+  background: rgba(194, 205, 35, 0.22);
+  color: var(--brand-primary-dark);
+}
+
+.roleIcon_officer {
+  background: var(--status-in-progress-bg);
+  color: var(--status-in-progress);
+}
+
+.roleIcon_support {
+  background: rgba(155, 89, 182, 0.12);
+  color: #9b59b6;
+}
+
+[data-theme="dark"] .roleIcon_support {
+  background: rgba(155, 89, 182, 0.2);
+  color: #c39bd3;
+}
+
+.roleCardTitles {
+  min-width: 0;
+}
+
+.roleCardName {
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.roleCardDesc {
+  margin-top: var(--space-xs);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.iconGhostBtn {
+  padding: var(--space-sm);
+  border-radius: var(--radius-md);
+  color: var(--text-tertiary);
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.iconGhostBtn:hover {
+  background: var(--content-bg);
+  color: var(--text-primary);
+}
+
+.permList {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+}
+
+.permRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  font-size: var(--font-size-sm);
+}
+
+.permLabel {
+  color: var(--text-secondary);
+}
+
+.permInd {
+  flex-shrink: 0;
+  width: 1.5em;
+  min-width: 1.5em;
+  text-align: center;
+}
+
+.permCheck {
+  color: var(--status-qualified);
+  font-weight: 700;
+  font-size: var(--font-size-md);
+}
+
+.permDash {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.editRoleBtn {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  width: 100%;
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--content-border);
+  background: var(--content-bg);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
+}
+
+.editRoleBtn:hover {
+  border-color: var(--brand-primary);
+  color: var(--text-primary);
+  background: rgba(194, 205, 35, 0.08);
+}
+
+/* ── Modals ── */
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-lg);
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(2px);
+}
+
+.modal {
+  width: 100%;
+  max-width: 27.5rem;
+  max-height: min(90dvh, 45rem);
+  overflow-y: auto;
+  background: var(--content-bg-card);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-2xl);
+  padding: var(--space-xl);
+  box-shadow: var(--shadow-lg);
+}
+
+.modalWide {
+  max-width: 32.5rem;
+}
+
+.modalTitle {
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: var(--space-sm);
+}
+
+.modalHint {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin-bottom: var(--space-lg);
+}
+
+.formGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+}
+
+.formGroupRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  margin-bottom: var(--space-lg);
+  flex-wrap: wrap;
+}
+
+.label {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.input,
+.textarea {
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-md);
+  background: var(--content-bg);
+  color: var(--text-primary);
+  font-size: var(--font-size-md);
+  outline: none;
+  width: 100%;
+}
+
+.input:focus,
+.textarea:focus {
+  border-color: var(--brand-primary);
+}
+
+.textarea {
+  resize: vertical;
+  min-height: 5rem;
+}
+
+.permFieldset {
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-md);
+  margin-bottom: var(--space-lg);
+}
+
+.permChecks {
+  list-style: none;
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.checkRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.checkRow input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--brand-primary);
+  cursor: pointer;
+}
+
+.modalActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-md);
+  margin-top: var(--space-lg);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--content-border);
+}
+
+.btnPrimary {
+  padding: var(--space-sm) var(--space-xl);
+  border-radius: var(--radius-md);
+  background: var(--brand-primary);
+  color: var(--sidebar-bg);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  border: none;
+  transition: filter var(--transition-fast);
+}
+
+.btnPrimary:hover {
+  filter: brightness(1.05);
+}
+
+.btnSecondary {
+  padding: var(--space-sm) var(--space-xl);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--content-border);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-md);
+  font-weight: 500;
+}
+
+.btnSecondary:hover {
+  border-color: var(--text-tertiary);
+  color: var(--text-primary);
+}
+
+.btnDanger {
+  padding: var(--space-sm) var(--space-xl);
+  border-radius: var(--radius-md);
+  background: var(--status-not-qualified);
+  color: #fff;
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  border: none;
+}
+
+.btnDanger:hover {
+  filter: brightness(1.05);
+}
+
+/* ── Responsive: table → cards ── */
+@media (max-width: 900px) {
+  .rolesGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .pageHeader {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .inviteBtn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .memberSearchLabel {
+    max-width: none;
+  }
+
+  .table thead {
+    display: none;
+  }
+
+  .table,
+  .table tbody,
+  .table tr,
+  .table td {
+    display: block;
+    width: 100%;
+  }
+
+  .table tr {
+    padding: var(--space-lg);
+    border-bottom: 1px solid var(--content-border);
+  }
+
+  .table tbody tr:last-child {
+    border-bottom: none;
+  }
+
+  .table tbody td {
+    padding: var(--space-xs) 0;
+    border: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+  }
+
+  .table tbody td::before {
+    content: attr(data-label);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: var(--text-tertiary);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    width: 100%;
+    margin-bottom: 2px;
+  }
+
+  .table tbody td.actionsCol::before {
+    display: none;
+  }
+
+  .table tbody td.actionsCol {
+    justify-content: flex-end;
+    padding-top: var(--space-md);
+    border-top: 1px dashed var(--content-border);
+    margin-top: var(--space-sm);
+  }
+
+  .memberCell {
+    flex-wrap: wrap;
+  }
+
+  .emailCell {
+    width: 100%;
+  }
+
+  .selectWrap {
+    min-width: 0;
+    flex: 1;
+  }
+
+  /* Undo desktop column % when table is stacked */
+  .table thead th:nth-child(n),
+  .table tbody td:nth-child(n) {
+    width: 100%;
+  }
+}

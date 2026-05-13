@@ -4,13 +4,15 @@
   left: var(--sidebar-width);
   right: 0;
   height: var(--header-height);
-  background: var(--header-bg);
-  border-bottom: 1px solid var(--header-border);
+  background: #ffffff;
+  border-bottom: 1px solid #e8e8e8;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 var(--space-2xl);
   z-index: var(--z-header);
+  transition: left var(--transition-base);
+  box-shadow: none;
 }
 
 /* ── Search ── */
@@ -22,16 +24,16 @@
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: var(--radius-md);
-  padding: 6px var(--space-md);
+  background: #f0f0f0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  padding: 8px var(--space-lg);
   transition: all var(--transition-fast);
 }
 
 .searchBox:focus-within {
   border-color: var(--brand-primary);
-  background: rgba(255, 255, 255, 0.12);
+  background: #ebebeb;
 }
 
 .searchInput {
@@ -39,12 +41,12 @@
   background: none;
   border: none;
   outline: none;
-  color: #ffffff;
+  color: #1a1a1a;
   font-size: var(--font-size-base);
 }
 
 .searchInput::placeholder {
-  color: rgba(255, 255, 255, 0.35);
+  color: #9a9a9a;
 }
 
 /* ── Actions ── */
@@ -62,7 +64,7 @@
   width: 34px;
   height: 34px;
   border-radius: var(--radius-md);
-  color: var(--header-text);
+  color: #4d4d4f;
   transition: all var(--transition-fast);
   cursor: pointer;
   background: none;
@@ -70,8 +72,8 @@
 }
 
 .iconBtn:hover {
-  color: var(--header-text-primary);
-  background: rgba(255, 255, 255, 0.08);
+  color: #1a1a1a;
+  background: rgba(0, 0, 0, 0.06);
 }
 
 .notifBadge {
@@ -104,7 +106,7 @@
 }
 
 .userProfile:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(0, 0, 0, 0.04);
 }
 
 .avatar {
@@ -136,10 +138,10 @@
 .userName {
   font-size: var(--font-size-base);
   font-weight: bold;
-  color: var(--header-text-primary);
+  color: #1a1a1a;
 }
 
 .userHandle {
   font-size: var(--font-size-xs);
-  color: rgba(255, 255, 255, 0.35);
+  color: #888888;
 }

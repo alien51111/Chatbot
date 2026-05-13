@@ -11,6 +11,55 @@
   border-right: 1px solid var(--sidebar-border);
   overflow-y: auto;
   overflow-x: hidden;
+  transition: width var(--transition-base);
+}
+
+/* Right-edge control: narrow hit area; chevron fades in on hover */
+.collapseRail {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 14px;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  z-index: 3;
+  color: var(--brand-primary);
+}
+
+.collapseRail:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.collapseChevron {
+  position: absolute;
+  top: 50%;
+  right: 1px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--transition-fast);
+}
+
+.collapseRail:hover .collapseChevron,
+.collapseRail:focus-visible .collapseChevron {
+  opacity: 1;
+}
+
+.collapseChevronIcon {
+  display: block;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.35));
+}
+
+.collapseRail:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: -2px;
 }
 
 /* ── Logo Area ── */
@@ -130,4 +179,43 @@
 .logoutBtn:hover {
   color: #e74c3c;
   background: rgba(231, 76, 60, 0.08);
+}
+
+/* ── Collapsed (icon-only) ── */
+.sidebarNarrow .logo {
+  justify-content: center;
+  padding: var(--space-md) var(--space-xs);
+}
+
+.sidebarNarrow .logoImage {
+  height: 28px;
+  max-width: 42px;
+  object-fit: contain;
+}
+
+.sidebarNarrow .section {
+  padding: 0 var(--space-xs);
+}
+
+.sidebarNarrow .sectionLabel {
+  display: none;
+}
+
+.sidebarNarrow .navLink {
+  justify-content: center;
+  gap: 0;
+  padding: var(--space-sm) var(--space-xs);
+}
+
+.sidebarNarrow .navLinkLabel {
+  display: none;
+}
+
+.sidebarNarrow .logoutBtn {
+  justify-content: center;
+  gap: 0;
+}
+
+.sidebarNarrow .logoutLabel {
+  display: none;
 }

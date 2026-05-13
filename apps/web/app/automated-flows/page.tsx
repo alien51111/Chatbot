@@ -1,157 +1,423 @@
 "use client";
 
-import React from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import FlowCanvas from "./FlowCanvas";
 import styles from "./page.module.css";
-import { PlusIcon, MoreIcon, SearchIcon } from "../components/icons";
+import { PencilIcon, PlusIcon, SearchIcon } from "../components/icons";
+import type { FlowDocument, FlowNodeKind } from "./flowTypes";
+import {
+  STORAGE_KEY,
+  defaultNodeCopy,
+  flowHasTrigger,
+  formatEditedNow,
+  uid,
+} from "./flowTypes";
 
-const flows = [
-  {
-    name: "Loan Qualification Flow",
-    trigger: "apply, loan, قرض",
-    status: "active",
-    lastEdited: "Apr 2, 2026",
-    nodes: 8,
-  },
-  {
-    name: "Loan Info Flow",
-    trigger: "info, details, تفاصيل",
-    status: "active",
-    lastEdited: "Mar 28, 2026",
-    nodes: 5,
-  },
-  {
-    name: "Branch Locator",
-    trigger: "branch, location, فرع",
-    status: "active",
-    lastEdited: "Mar 25, 2026",
-    nodes: 3,
-  },
-  {
-    name: "Complaint Flow",
-    trigger: "complaint, شكوى, help",
-    status: "active",
-    lastEdited: "Mar 20, 2026",
-    nodes: 6,
-  },
-  {
-    name: "Welcome & Main Menu",
-    trigger: "start, hello, مرحبا",
-    status: "active",
-    lastEdited: "Mar 15, 2026",
-    nodes: 4,
-  },
-  {
-    name: "Re-engagement Campaign",
-    trigger: "(scheduled)",
-    status: "draft",
-    lastEdited: "Mar 10, 2026",
-    nodes: 7,
-  },
+const PALETTE: { kind: FlowNodeKind; label: string }[] = [
+  { kind: "trigger", label: "Trigger" },
+  { kind: "condition", label: "Condition" },
+  { kind: "action", label: "Action" },
+  { kind: "questionYesNo", label: "Question (Yes/No)" },
+  { kind: "questionFreeText", label: "Question (Free Text)" },
+  { kind: "questionMultipleChoice", label: "Question (Multiple Choice)" },
+  { kind: "transferCs", label: "Transferred to Customer Service" },
+  { kind: "endQualified", label: "End (Qualified)" },
+  { kind: "endNotQualified", label: "End (Not Qualified)" },
 ];
 
-const nodeTypes = [
-  { type: "Message", color: "var(--brand-primary)", icon: "💬" },
-  { type: "Question", color: "var(--brand-accent)", icon: "❓" },
-  { type: "Condition", color: "var(--status-pending)", icon: "⚡" },
-  { type: "Transfer", color: "var(--status-in-progress)", icon: "↗️" },
-  { type: "End", color: "var(--status-not-qualified)", icon: "⏹️" },
-];
+function demoFlow(): FlowDocument {
+  const n1 = uid("n");
+  const n2 = uid("n");
+  const n3 = uid("n");
+  const n4 = uid("n");
+  const n5 = uid("n");
+  return {
+    id: uid("flow"),
+    name: "New Lead Qualification",
+    description: "Route new leads through qualification before routing to an agent.",
+    active: true,
+    lastEdited: formatEditedNow(),
+    nodes: [
+      { id: n1, kind: "trigger", x: 120, y: 48, ...defaultNodeCopy("trigger") },
+      { id: n2, kind: "questionYesNo", x: 120, y: 210, ...defaultNodeCopy("questionYesNo") },
+      { id: n3, kind: "action", x: 400, y: 160, ...defaultNodeCopy("action") },
+      { id: n4, kind: "endQualified", x: 640, y: 160, ...defaultNodeCopy("endQualified") },
+      { id: n5, kind: "endNotQualified", x: 120, y: 400, ...defaultNodeCopy("endNotQualified") },
+    ],
+    edges: [
+      { id: uid("e"), fromId: n1, fromHandle: "out", toId: n2 },
+      { id: uid("e"), fromId: n2, fromHandle: "yes", toId: n3 },
+      { id: uid("e"), fromId: n3, fromHandle: "out", toId: n4 },
+      { id: uid("e"), fromId: n2, fromHandle: "no", toId: n5 },
+    ],
+  };
+}
+
+function blankFlow(): FlowDocument {
+  const n1 = uid("n");
+  return {
+    id: uid("flow"),
+    name: "Untitled flow",
+    description: "Describe what this flow does for your team.",
+    active: false,
+    lastEdited: formatEditedNow(),
+    nodes: [{ id: n1, kind: "trigger", x: 160, y: 96, ...defaultNodeCopy("trigger") }],
+    edges: [],
+  };
+}
 
 export default function AutomatedFlowsPage() {
+  const [flows, setFlows] = useState<FlowDocument[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [connectMsg, setConnectMsg] = useState<string | null>(null);
+  const [listEditingId, setListEditingId] = useState<string | null>(null);
+  const [listDraftName, setListDraftName] = useState("");
+  const [listDraftDesc, setListDraftDesc] = useState("");
+  const [headerEditing, setHeaderEditing] = useState(false);
+  const [headerDraftName, setHeaderDraftName] = useState("");
+  const [headerDraftDesc, setHeaderDraftDesc] = useState("");
+  const [savedFlash, setSavedFlash] = useState(false);
+
+  const patchFlow = useCallback((flowId: string, updater: (f: FlowDocument) => FlowDocument) => {
+    setFlows((prev) => {
+      const next = prev.map((f) => (f.id === flowId ? updater({ ...f, lastEdited: formatEditedNow() }) : f));
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        /* ignore quota */
+      }
+      return next;
+    });
+  }, []);
+
+  /* eslint-disable react-hooks/set-state-in-effect -- one-time client hydration from localStorage */
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as FlowDocument[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setFlows(parsed);
+          setSelectedId(parsed[0]!.id);
+          return;
+        }
+      }
+    } catch {
+      /* fall through */
+    }
+    const seed = [demoFlow(), blankFlow()];
+    setFlows(seed);
+    setSelectedId(seed[0]!.id);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  useEffect(() => {
+    if (!connectMsg) return;
+    const t = window.setTimeout(() => setConnectMsg(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [connectMsg]);
+
+  const selected = useMemo(() => flows.find((f) => f.id === selectedId) ?? null, [flows, selectedId]);
+
+  const selectFlow = useCallback((id: string) => {
+    setListEditingId(null);
+    setHeaderEditing(false);
+    setSelectedId(id);
+  }, []);
+
+  const filteredFlows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return flows;
+    return flows.filter(
+      (f) =>
+        f.name.toLowerCase().includes(q) ||
+        f.description.toLowerCase().includes(q),
+    );
+  }, [flows, search]);
+
+  const beginListEdit = (f: FlowDocument) => {
+    setListEditingId(f.id);
+    setListDraftName(f.name);
+    setListDraftDesc(f.description);
+  };
+
+  const commitListEdit = () => {
+    if (!listEditingId) return;
+    patchFlow(listEditingId, (f) => ({
+      ...f,
+      name: listDraftName.trim() || f.name,
+      description: listDraftDesc,
+    }));
+    setListEditingId(null);
+  };
+
+  const beginHeaderEdit = () => {
+    if (!selected) return;
+    setHeaderEditing(true);
+    setHeaderDraftName(selected.name);
+    setHeaderDraftDesc(selected.description);
+  };
+
+  const commitHeaderEdit = () => {
+    if (!selectedId || !selected) return;
+    patchFlow(selectedId, (f) => ({
+      ...f,
+      name: headerDraftName.trim() || f.name,
+      description: headerDraftDesc,
+    }));
+    setHeaderEditing(false);
+  };
+
+  const addFlow = () => {
+    const next = blankFlow();
+    setFlows((prev) => {
+      const merged = [next, ...prev];
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+      } catch {
+        /* ignore */
+      }
+      return merged;
+    });
+    selectFlow(next.id);
+  };
+
+  const toggleFlowActive = (flowId: string, active: boolean) => {
+    patchFlow(flowId, (f) => ({ ...f, active }));
+  };
+
+  const paletteCategoryClass = (kind: FlowNodeKind) => {
+    if (kind === "trigger") return styles.paletteTrigger;
+    if (kind === "condition" || kind === "questionYesNo" || kind === "transferCs") return styles.paletteCondition;
+    if (kind === "endQualified" || kind === "endNotQualified") return styles.paletteEnd;
+    return styles.paletteAction;
+  };
+
+  const addNode = (kind: FlowNodeKind) => {
+    if (!selectedId || !selected) return;
+    if (kind === "trigger" && flowHasTrigger(selected.nodes)) {
+      setConnectMsg("Only one Trigger is allowed per flow.");
+      return;
+    }
+    const copy = defaultNodeCopy(kind);
+    const nx = 140 + selected.nodes.length * 36;
+    const ny = 72 + selected.nodes.length * 28;
+    patchFlow(selectedId, (f) => ({
+      ...f,
+      nodes: [...f.nodes, { id: uid("n"), kind, x: nx, y: ny, ...copy }],
+    }));
+  };
+
+  const saveFlow = () => {
+    if (!selectedId) return;
+    patchFlow(selectedId, (f) => ({ ...f }));
+    setSavedFlash(true);
+    window.setTimeout(() => setSavedFlash(false), 1800);
+  };
+
   return (
-    <div className={styles.flows} id="automated-flows-page">
-      <div className={styles.pageHeader}>
-        <div>
-          <h1 className={styles.pageTitle}>Automated Flows</h1>
-          <p className={styles.pageSubtitle}>Manage chatbot conversation decision trees</p>
-        </div>
-        <button className={styles.createBtn} id="create-new-flow">
-          <PlusIcon size={16} /> Create New Flow
-        </button>
-      </div>
-
-      {/* Search & Filter */}
-      <div className={styles.toolbar}>
-        <div className={styles.searchBox}>
-          <SearchIcon size={16} />
-          <input type="text" placeholder="Search flows..." className={styles.searchInput} />
-        </div>
-        <div className={styles.filterChips}>
-          <button className={styles.chipActive}>All</button>
-          <button className={styles.chip}>Active</button>
-          <button className={styles.chip}>Draft</button>
-        </div>
-      </div>
-
-      {/* Flow List */}
-      <section className={styles.flowList} id="flow-list">
-        <div className={styles.listHeader}>
-          <span className={styles.colName}>Flow Name</span>
-          <span className={styles.colTrigger}>Trigger Keywords</span>
-          <span className={styles.colStatus}>Status</span>
-          <span className={styles.colNodes}>Nodes</span>
-          <span className={styles.colDate}>Last Edited</span>
-          <span className={styles.colActions}>Actions</span>
-        </div>
-        {flows.map((flow, i) => (
-          <div key={i} className={styles.flowRow}>
-            <span className={styles.flowName}>{flow.name}</span>
-            <span className={styles.flowTrigger}>{flow.trigger}</span>
-            <span className={`${styles.flowStatus} ${flow.status === "active" ? styles.statusActive : styles.statusDraft}`}>
-              {flow.status}
-            </span>
-            <span className={styles.flowNodes}>{flow.nodes}</span>
-            <span className={styles.flowDate}>{flow.lastEdited}</span>
-            <div className={styles.flowActions}>
-              <button className={styles.editBtn}>Edit</button>
-              <button className={styles.dupBtn}>Duplicate</button>
-              <button className={styles.deleteBtn}>Delete</button>
-            </div>
+    <div className={styles.pageRoot} id="automated-flows-page">
+      <div className={styles.workspace}>
+        <aside className={styles.flowsPane} aria-label="Flows list">
+          <div className={styles.flowsPaneHead}>
+            <h1 className={styles.flowsTitle}>Flows</h1>
+            <button type="button" className={styles.newFlowBtn} onClick={addFlow}>
+              <PlusIcon size={16} color="#1a1a1a" /> New Flow
+            </button>
           </div>
-        ))}
-      </section>
+          <label className={styles.searchBox}>
+            <SearchIcon size={16} />
+            <input
+              type="search"
+              placeholder="Search flows..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className={styles.searchInput}
+            />
+          </label>
 
-      {/* Flow Editor Preview (placeholder) */}
-      <section className={styles.editorPreview} id="flow-editor-preview">
-        <div className={styles.editorHeader}>
-          <h2 className={styles.editorTitle}>Flow Editor Preview</h2>
-          <span className={styles.editorHint}>Click &quot;Edit&quot; on any flow to open the visual editor</span>
-        </div>
-        <div className={styles.editorCanvas}>
-          {/* Node type legend */}
-          <div className={styles.nodeLegend}>
-            <span className={styles.legendTitle}>Node Types</span>
-            {nodeTypes.map((node) => (
-              <div key={node.type} className={styles.nodeType}>
-                <span className={styles.nodeIcon} style={{ background: node.color }}>{node.icon}</span>
-                <span>{node.type}</span>
-              </div>
+          <div className={styles.flowList}>
+            {filteredFlows.map((f) => (
+              <article
+                key={f.id}
+                className={`${styles.flowRow} ${f.id === selectedId ? styles.flowRowSelected : ""}`}
+              >
+                {listEditingId === f.id ? (
+                  <div className={styles.flowRowEdit}>
+                    <input
+                      className={styles.flowRowInput}
+                      value={listDraftName}
+                      onChange={(e) => setListDraftName(e.target.value)}
+                      aria-label="Flow name"
+                    />
+                    <textarea
+                      className={styles.flowRowTextarea}
+                      value={listDraftDesc}
+                      onChange={(e) => setListDraftDesc(e.target.value)}
+                      rows={2}
+                      aria-label="Flow description"
+                    />
+                    <div className={styles.flowRowEditActions}>
+                      <button type="button" className={styles.flowRowSave} onClick={commitListEdit}>
+                        Save
+                      </button>
+                      <button type="button" className={styles.flowRowCancel} onClick={() => setListEditingId(null)}>
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className={styles.flowRowTop}>
+                      <button
+                        type="button"
+                        className={styles.flowRowSelect}
+                        onClick={() => selectFlow(f.id)}
+                      >
+                        <span className={styles.flowRowName}>{f.name}</span>
+                      </button>
+                      <div className={styles.flowRowTopRight}>
+                        <button
+                          type="button"
+                          className={styles.flowRowPencil}
+                          aria-label="Edit flow name and description"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            beginListEdit(f);
+                          }}
+                        >
+                          <PencilIcon size={14} />
+                        </button>
+                        <label className={styles.switch}>
+                          <input
+                            type="checkbox"
+                            checked={f.active}
+                            onChange={(e) => toggleFlowActive(f.id, e.target.checked)}
+                          />
+                          <span className={styles.switchSlider} />
+                        </label>
+                      </div>
+                    </div>
+                    <p className={styles.flowRowDesc}>{f.description}</p>
+                    <p className={styles.flowRowMeta}>Last edited: {f.lastEdited}</p>
+                  </>
+                )}
+              </article>
             ))}
           </div>
+        </aside>
 
-          {/* Visual placeholder nodes */}
-          <div className={styles.flowCanvas}>
-            <div className={styles.canvasNode} style={{ borderColor: "var(--brand-primary)" }}>
-              <span className={styles.nodeLabel}>Welcome Message</span>
-              <span className={styles.nodeType2}>Message Node</span>
-            </div>
-            <div className={styles.canvasConnector} />
-            <div className={styles.canvasNode} style={{ borderColor: "var(--brand-accent)" }}>
-              <span className={styles.nodeLabel}>Show Main Menu</span>
-              <span className={styles.nodeType2}>Question (4 options)</span>
-            </div>
-            <div className={styles.canvasBranch}>
-              <div className={styles.branchLine} />
-              <div className={styles.branchOptions}>
-                <span className={styles.branchOption}>A. Apply for Loan</span>
-                <span className={styles.branchOption}>B. View Loan Details</span>
-                <span className={styles.branchOption}>C. Branch Locator</span>
-                <span className={styles.branchOption}>D. Speak to Agent</span>
+        <section className={styles.builderPane} aria-label="Flow builder">
+          {selected ? (
+            <>
+              <header className={styles.builderHeader}>
+                <div className={styles.builderHeaderMain}>
+                  {headerEditing ? (
+                    <div className={styles.headerEdit}>
+                      <input
+                        className={styles.headerNameInput}
+                        value={headerDraftName}
+                        onChange={(e) => setHeaderDraftName(e.target.value)}
+                        aria-label="Flow name"
+                      />
+                      <textarea
+                        className={styles.headerDescInput}
+                        value={headerDraftDesc}
+                        onChange={(e) => setHeaderDraftDesc(e.target.value)}
+                        rows={2}
+                        aria-label="Flow description"
+                      />
+                      <div className={styles.headerEditActions}>
+                        <button type="button" className={styles.headerSave} onClick={commitHeaderEdit}>
+                          Done
+                        </button>
+                        <button type="button" className={styles.headerCancel} onClick={() => setHeaderEditing(false)}>
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className={styles.builderTitleBlock}>
+                      <div className={styles.builderTitleLine}>
+                        <h2 className={styles.builderFlowName}>{selected.name}</h2>
+                        <span className={selected.active ? styles.statusPillOn : styles.statusPillOff}>
+                          {selected.active ? "Active" : "Inactive"}
+                        </span>
+                        <button
+                          type="button"
+                          className={styles.headerPencil}
+                          onClick={beginHeaderEdit}
+                          aria-label="Edit flow details"
+                        >
+                          <PencilIcon size={15} />
+                        </button>
+                      </div>
+                      <p className={styles.builderFlowDesc}>{selected.description}</p>
+                    </div>
+                  )}
+                </div>
+                <div className={styles.builderActions}>
+                  <button type="button" className={styles.btnOutline} onClick={saveFlow}>
+                    Save Flow
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.btnOutline}
+                    onClick={() => setConnectMsg("Test Flow runs a dry simulation (placeholder).")}
+                  >
+                    Test Flow
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.btnPrimary}
+                    onClick={() => selectedId && toggleFlowActive(selectedId, true)}
+                  >
+                    Publish
+                  </button>
+                </div>
+              </header>
+
+              <div className={styles.canvasStage}>
+                <div className={styles.canvasShell}>
+                  <FlowCanvas
+                    nodes={selected.nodes}
+                    edges={selected.edges}
+                    onNodesChange={(nodes) => selectedId && patchFlow(selectedId, (f) => ({ ...f, nodes }))}
+                    onEdgesChange={(edges) => selectedId && patchFlow(selectedId, (f) => ({ ...f, edges }))}
+                    onConnectRejected={(msg) => setConnectMsg(msg)}
+                  />
+                </div>
+                <div className={styles.paletteDock} role="toolbar" aria-label="Add flow nodes">
+                  {PALETTE.map((p) => (
+                    <button
+                      key={p.kind}
+                      type="button"
+                      className={styles.paletteBtn}
+                      onClick={() => addNode(p.kind)}
+                    >
+                      <span className={`${styles.paletteDot} ${paletteCategoryClass(p.kind)}`} aria-hidden />
+                      <span className={styles.paletteLabel}>{p.label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          </div>
-        </div>
-      </section>
+            </>
+          ) : (
+            <div className={styles.emptyBuilder}>Select or create a flow to start editing.</div>
+          )}
+        </section>
+      </div>
+
+      <div className={styles.toasts} aria-live="polite">
+        {connectMsg && <div className={styles.toast}>{connectMsg}</div>}
+        {savedFlash && <div className={styles.toastOk}>Flow saved.</div>}
+      </div>
     </div>
   );
 }
