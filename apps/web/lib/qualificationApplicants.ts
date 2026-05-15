@@ -21,6 +21,8 @@ export type Applicant = {
   conversationRef: string;
   loanType: string;
   amountIQD: string;
+  /** Loan offer accepted in Vitas workflow (qualified leads only). */
+  loanOfferAccepted?: boolean;
   criteriaRows: CriterionRow[];
   criteria: {
     employmentStatus: { pass: boolean; value: string };
@@ -74,6 +76,7 @@ export const QUALIFICATION_APPLICANTS: Applicant[] = [
     timeAgo: "44m ago",
     conversationRef: "VT-771522",
     loanType: "Personal loan",
+    loanOfferAccepted: true,
     amountIQD: "5,000,000 IQD",
     criteria: {
       employmentStatus: { pass: true, value: "Salaried (private sector)" },
@@ -94,6 +97,7 @@ export const QUALIFICATION_APPLICANTS: Applicant[] = [
     timeAgo: "1h ago",
     conversationRef: "VT-771601",
     loanType: "Small business",
+    loanOfferAccepted: true,
     amountIQD: "12,000,000 IQD",
     criteria: {
       employmentStatus: { pass: true, value: "Self-employed" },
@@ -234,6 +238,7 @@ export const QUALIFICATION_APPLICANTS: Applicant[] = [
     timeAgo: "2d ago",
     conversationRef: "VT-771301",
     loanType: "Personal loan",
+    loanOfferAccepted: true,
     amountIQD: "7,250,000 IQD",
     criteria: {
       employmentStatus: { pass: true, value: "Public sector" },
@@ -254,6 +259,7 @@ export const QUALIFICATION_APPLICANTS: Applicant[] = [
     timeAgo: "3d ago",
     conversationRef: "VT-771244",
     loanType: "Small business",
+    loanOfferAccepted: true,
     amountIQD: "15,000,000 IQD",
     criteria: {
       employmentStatus: { pass: true, value: "Self-employed" },

@@ -150,3 +150,15 @@
   border-color: var(--brand-primary);
   color: var(--brand-primary);
 }
+
+.liveStrip {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  margin: calc(-1 * var(--space-md)) 0 0;
+  line-height: 1.5;
+}
+
+.liveStrip strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}

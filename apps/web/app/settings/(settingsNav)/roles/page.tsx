@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import styles from "./page.module.css";
-import { SearchIcon, ChevronDownIcon } from "../../../components/icons";
+import { SearchIcon, ChevronDownIcon, FilterIcon } from "../../../components/icons";
 
 /* ── Permission model (matches UI labels in design) ── */
 
@@ -64,7 +64,14 @@ type TeamMember = {
   avatarColor: string;
   roleId: string;
   active: boolean;
+  /** When set, overrides the role card permissions for this member only. */
+  customPermissions: PermissionsMap | null;
 };
+
+type MemberStatusFilter = "all" | "active" | "inactive";
+
+/** `"all"` = every role; otherwise member must be in the set. */
+type MemberRoleFilter = "all" | Set<string>;
 
 function clonePerms(p: PermissionsMap): PermissionsMap {
   return { ...p };
@@ -135,11 +142,18 @@ function RoleCardIcon({ variant, size = 22 }: { variant: RoleIconVariant; size?:
   );
 }
 
+function effectiveMemberPermissions(member: TeamMember, role: RoleDefinition | undefined): PermissionsMap {
+  if (member.customPermissions) return clonePerms(member.customPermissions);
+  return role ? clonePerms(role.permissions) : allPermissions(false);
+}
+
 function MemberRowActions({
   onEdit,
+  onPermissions,
   onDelete,
 }: {
   onEdit: () => void;
+  onPermissions: () => void;
   onDelete: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -190,6 +204,19 @@ function MemberRowActions({
             <button
               type="button"
               role="menuitem"
+              className={styles.kebabItem}
+              onClick={() => {
+                onPermissions();
+                setOpen(false);
+              }}
+            >
+              Permissions
+            </button>
+          </li>
+          <li role="none">
+            <button
+              type="button"
+              role="menuitem"
               className={`${styles.kebabItem} ${styles.kebabDanger}`}
               onClick={() => {
                 onDelete();
@@ -205,11 +232,217 @@ function MemberRowActions({
   );
 }
 
+function TeamMembersFilterControl({
+  roles,
+  roleFilter,
+  onRoleFilterChange,
+  statusFilter,
+  onStatusFilterChange,
+}: {
+  roles: RoleDefinition[];
+  roleFilter: MemberRoleFilter;
+  onRoleFilterChange: (next: MemberRoleFilter) => void;
+  statusFilter: MemberStatusFilter;
+  onStatusFilterChange: (next: MemberStatusFilter) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [expandedSection, setExpandedSection] = useState<null | "role" | "status">(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const allRoleIds = useMemo(() => roles.map((r) => r.id), [roles]);
+  const filtersActive = statusFilter !== "all" || roleFilter !== "all";
+  const filterPanelHeadingId = useId();
+  const rolePanelId = useId();
+  const statusPanelId = useId();
+
+  const roleSummary = useMemo(() => {
+    if (roleFilter === "all") return "All roles";
+    const names = roles.filter((r) => roleFilter.has(r.id)).map((r) => r.name);
+    if (names.length === 0) return "None selected";
+    if (names.length === roles.length) return "All roles";
+    return names.join(", ");
+  }, [roleFilter, roles]);
+
+  const statusSummary =
+    statusFilter === "all" ? "All statuses" : statusFilter === "active" ? "Active only" : "Inactive only";
+
+  const activeFilterCount =
+    (statusFilter !== "all" ? 1 : 0) + (roleFilter !== "all" ? 1 : 0);
+
+  useEffect(() => {
+    if (!open) return;
+    const handle = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handle);
+    return () => document.removeEventListener("mousedown", handle);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) setExpandedSection(null);
+  }, [open]);
+
+  const roleChecked = (id: string) => roleFilter === "all" || roleFilter.has(id);
+
+  const toggleRoleFilter = (id: string) => {
+    if (roleFilter === "all") {
+      const next = new Set(allRoleIds);
+      next.delete(id);
+      onRoleFilterChange(next);
+      return;
+    }
+    const next = new Set(roleFilter);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    if (next.size === allRoleIds.length) onRoleFilterChange("all");
+    else onRoleFilterChange(next);
+  };
+
+  const clearFilters = () => {
+    onRoleFilterChange("all");
+    onStatusFilterChange("all");
+  };
+
+  const toggleSection = (section: "role" | "status") => {
+    setExpandedSection((s) => (s === section ? null : section));
+  };
+
+  return (
+    <div className={styles.filterWrap} ref={wrapRef}>
+      <button
+        type="button"
+        className={`${styles.filterBtn} ${filtersActive ? styles.filterBtnActive : ""}`}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-label={
+          filtersActive
+            ? `Filters, ${activeFilterCount} active. Open to adjust role and status filters.`
+            : "Open filters for team members by role and status"
+        }
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className={styles.filterBtnIcon} aria-hidden>
+          <FilterIcon size={15} color="currentColor" />
+        </span>
+        <span className={styles.filterBtnLabel}>Filters</span>
+        {activeFilterCount > 0 ? (
+          <span className={styles.filterCountBadge} aria-hidden>
+            {activeFilterCount}
+          </span>
+        ) : null}
+      </button>
+      {open ? (
+        <div
+          className={styles.filterPanel}
+          role="dialog"
+          aria-modal="false"
+          aria-labelledby={filterPanelHeadingId}
+        >
+          <div className={styles.filterPanelHeader}>
+            <h3 className={styles.filterPanelTitle} id={filterPanelHeadingId}>
+              Filters
+            </h3>
+            <p className={styles.filterPanelSubtitle}>Open Role or Status to narrow the member list.</p>
+          </div>
+          <div className={styles.filterPanelBody}>
+            <div className={styles.filterExpandBlock}>
+              <button
+                type="button"
+                className={`${styles.filterExpandTrigger} ${expandedSection === "role" ? styles.filterExpandTriggerOpen : ""} ${roleFilter !== "all" ? styles.filterExpandTriggerDirty : ""}`}
+                aria-expanded={expandedSection === "role"}
+                aria-controls={rolePanelId}
+                id={`${rolePanelId}-btn`}
+                onClick={() => toggleSection("role")}
+              >
+                <span className={styles.filterExpandTriggerText}>
+                  <span className={styles.filterExpandLabel}>Role</span>
+                  <span className={styles.filterExpandValue}>{roleSummary}</span>
+                </span>
+                <ChevronDownIcon size={16} color="var(--text-tertiary)" className={styles.filterExpandChevron} />
+              </button>
+              {expandedSection === "role" ? (
+                <div className={styles.filterExpandPanel} id={rolePanelId} role="region" aria-labelledby={`${rolePanelId}-btn`}>
+                  <p className={styles.filterExpandHint}>Include members with any of the selected roles.</p>
+                  <ul className={styles.filterCheckList}>
+                    {roles.map((r) => (
+                      <li key={r.id}>
+                        <label className={styles.filterCheckRow}>
+                          <input type="checkbox" checked={roleChecked(r.id)} onChange={() => toggleRoleFilter(r.id)} />
+                          <span>{r.name}</span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
+
+            <div className={styles.filterExpandBlock}>
+              <button
+                type="button"
+                className={`${styles.filterExpandTrigger} ${expandedSection === "status" ? styles.filterExpandTriggerOpen : ""} ${statusFilter !== "all" ? styles.filterExpandTriggerDirty : ""}`}
+                aria-expanded={expandedSection === "status"}
+                aria-controls={statusPanelId}
+                id={`${statusPanelId}-btn`}
+                onClick={() => toggleSection("status")}
+              >
+                <span className={styles.filterExpandTriggerText}>
+                  <span className={styles.filterExpandLabel}>Status</span>
+                  <span className={styles.filterExpandValue}>{statusSummary}</span>
+                </span>
+                <ChevronDownIcon size={16} color="var(--text-tertiary)" className={styles.filterExpandChevron} />
+              </button>
+              {expandedSection === "status" ? (
+                <div className={styles.filterExpandPanel} id={statusPanelId} role="region" aria-labelledby={`${statusPanelId}-btn`}>
+                  <p className={styles.filterExpandHint}>Show members by account status.</p>
+                  <div className={styles.filterSeg} role="radiogroup" aria-label="Filter by status">
+                    {(
+                      [
+                        { key: "all" as const, label: "All" },
+                        { key: "active" as const, label: "Active" },
+                        { key: "inactive" as const, label: "Inactive" },
+                      ] as const
+                    ).map(({ key, label }) => (
+                      <button
+                        key={key}
+                        type="button"
+                        className={`${styles.filterSegBtn} ${statusFilter === key ? styles.filterSegBtnOn : ""}`}
+                        role="radio"
+                        aria-checked={statusFilter === key}
+                        onClick={() => onStatusFilterChange(key)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </div>
+          <div className={styles.filterPanelFooter}>
+            <button
+              type="button"
+              className={styles.filterClearBtn}
+              onClick={clearFilters}
+              disabled={!filtersActive}
+            >
+              Clear filters
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /* ── Page ── */
 
 export default function RolesPage() {
   const titleId = useId();
   const [memberSearch, setMemberSearch] = useState("");
+  const [memberRoleFilter, setMemberRoleFilter] = useState<MemberRoleFilter>("all");
+  const [memberStatusFilter, setMemberStatusFilter] = useState<MemberStatusFilter>("all");
 
   const [roles, setRoles] = useState<RoleDefinition[]>(() => [
     {
@@ -247,6 +480,7 @@ export default function RolesPage() {
       avatarColor: "var(--brand-primary)",
       roleId: "admin",
       active: true,
+      customPermissions: null,
     },
     {
       id: "m2",
@@ -256,6 +490,7 @@ export default function RolesPage() {
       avatarColor: "var(--status-in-progress)",
       roleId: "loan_officer",
       active: true,
+      customPermissions: null,
     },
     {
       id: "m3",
@@ -265,6 +500,7 @@ export default function RolesPage() {
       avatarColor: "#9b59b6",
       roleId: "customer_support",
       active: false,
+      customPermissions: null,
     },
   ]);
 
@@ -286,18 +522,32 @@ export default function RolesPage() {
 
   const [deleteMember, setDeleteMember] = useState<TeamMember | null>(null);
 
+  const [editMemberPermissions, setEditMemberPermissions] = useState<TeamMember | null>(null);
+  const [memberPermsEdit, setMemberPermsEdit] = useState<PermissionsMap>(() => allPermissions(false));
+
   const roleById = useMemo(() => Object.fromEntries(roles.map((r) => [r.id, r])), [roles]);
 
   const filteredMembers = useMemo(() => {
     const q = memberSearch.trim().toLowerCase();
-    if (!q) return members;
-    return members.filter(
-      (m) =>
-        m.name.toLowerCase().includes(q) ||
-        m.email.toLowerCase().includes(q) ||
-        (roleById[m.roleId]?.name.toLowerCase().includes(q) ?? false)
-    );
-  }, [members, memberSearch, roleById]);
+    let list = members;
+    if (q) {
+      list = list.filter(
+        (m) =>
+          m.name.toLowerCase().includes(q) ||
+          m.email.toLowerCase().includes(q) ||
+          (roleById[m.roleId]?.name.toLowerCase().includes(q) ?? false)
+      );
+    }
+    if (memberRoleFilter !== "all") {
+      list = list.filter((m) => memberRoleFilter.has(m.roleId));
+    }
+    if (memberStatusFilter === "active") {
+      list = list.filter((m) => m.active);
+    } else if (memberStatusFilter === "inactive") {
+      list = list.filter((m) => !m.active);
+    }
+    return list;
+  }, [members, memberSearch, memberRoleFilter, memberStatusFilter, roleById]);
 
   const openInvite = useCallback(() => {
     setInviteName("");
@@ -319,6 +569,7 @@ export default function RolesPage() {
       avatarColor: "var(--brand-primary)",
       roleId: inviteRoleId,
       active: true,
+      customPermissions: null,
     };
     setMembers((prev) => [...prev, next]);
     setInviteOpen(false);
@@ -398,6 +649,43 @@ export default function RolesPage() {
     setRoleEditPerms((prev) => ({ ...prev, [key]: !prev[key] }));
   }, []);
 
+  const openMemberPermissions = useCallback(
+    (m: TeamMember) => {
+      setEditMemberPermissions(m);
+      setMemberPermsEdit(effectiveMemberPermissions(m, roleById[m.roleId]));
+    },
+    [roleById]
+  );
+
+  const toggleMemberPerm = useCallback((key: PermissionKey) => {
+    setMemberPermsEdit((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
+
+  const saveMemberPermissions = useCallback(() => {
+    if (!editMemberPermissions) return;
+    const role = roleById[editMemberPermissions.roleId];
+    const matchesRole =
+      !!role && PERMISSION_FEATURES.every((f) => memberPermsEdit[f.key] === role.permissions[f.key]);
+    setMembers((prev) =>
+      prev.map((x) =>
+        x.id === editMemberPermissions.id
+          ? { ...x, customPermissions: matchesRole ? null : clonePerms(memberPermsEdit) }
+          : x
+      )
+    );
+    setEditMemberPermissions(null);
+  }, [editMemberPermissions, memberPermsEdit, roleById]);
+
+  const resetMemberPermissionsToRole = useCallback(() => {
+    if (!editMemberPermissions) return;
+    setMembers((prev) =>
+      prev.map((x) => (x.id === editMemberPermissions.id ? { ...x, customPermissions: null } : x))
+    );
+    setEditMemberPermissions(null);
+  }, [editMemberPermissions]);
+
+  const memberCount = members.length;
+
   return (
     <div className={styles.page} id="roles-permissions-page">
       <header className={styles.pageHeader}>
@@ -417,20 +705,30 @@ export default function RolesPage() {
       <section className={styles.card} aria-labelledby="team-members-heading">
         <div className={styles.cardTop}>
           <h2 className={styles.cardHeading} id="team-members-heading">
-            Team Members
+            Team Members{" "}
+            <span className={styles.cardHeadingCount}>({memberCount})</span>
           </h2>
-          <label className={styles.memberSearchLabel}>
-            <span className={styles.visuallyHidden}>Search members</span>
-            <SearchIcon size={14} color="var(--text-tertiary)" />
-            <input
-              type="search"
-              className={styles.memberSearchInput}
-              placeholder="Search members…"
-              value={memberSearch}
-              onChange={(e) => setMemberSearch(e.target.value)}
-              aria-label="Search members"
+          <div className={styles.memberToolbar}>
+            <TeamMembersFilterControl
+              roles={roles}
+              roleFilter={memberRoleFilter}
+              onRoleFilterChange={setMemberRoleFilter}
+              statusFilter={memberStatusFilter}
+              onStatusFilterChange={setMemberStatusFilter}
             />
-          </label>
+            <label className={styles.memberSearchLabel}>
+              <span className={styles.visuallyHidden}>Search members</span>
+              <SearchIcon size={14} color="var(--text-tertiary)" />
+              <input
+                type="search"
+                className={styles.memberSearchInput}
+                placeholder="Search members…"
+                value={memberSearch}
+                onChange={(e) => setMemberSearch(e.target.value)}
+                aria-label="Search members"
+              />
+            </label>
+          </div>
         </div>
 
         <div className={styles.tableWrap} role="region" aria-label="Team members table">
@@ -495,6 +793,7 @@ export default function RolesPage() {
                     <td className={styles.actionsCol}>
                       <MemberRowActions
                         onEdit={() => openEditMember(m)}
+                        onPermissions={() => openMemberPermissions(m)}
                         onDelete={() => setDeleteMember(m)}
                       />
                     </td>
@@ -512,6 +811,10 @@ export default function RolesPage() {
         <h2 className={styles.sectionTitle} id="roles-permissions-heading">
           Roles &amp; Permissions
         </h2>
+        <p className={styles.rolesSectionHint}>
+          Edits to each role below apply to every team member assigned that role. To grant different access to an
+          individual, use the row menu → Permissions.
+        </p>
         <div className={styles.rolesGrid}>
           {roles.map((role) => (
             <article key={role.id} className={styles.roleCard}>
@@ -702,6 +1005,58 @@ export default function RolesPage() {
               <button type="button" className={styles.btnPrimary} onClick={saveEditMember}>
                 Save changes
               </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Member permissions (override role) */}
+      {editMemberPermissions ? (
+        <div
+          className={styles.modalBackdrop}
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setEditMemberPermissions(null);
+          }}
+        >
+          <div
+            className={`${styles.modal} ${styles.modalWide}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="member-perms-title"
+          >
+            <h2 className={styles.modalTitle} id="member-perms-title">
+              Permissions: {editMemberPermissions.name}
+            </h2>
+            <p className={styles.modalHint}>
+              These settings apply only to this person. Everyone else keeps the permissions from their role card
+              above. Use &quot;Use role default&quot; to match their assigned role again.
+            </p>
+            <fieldset className={styles.permFieldset}>
+              <legend className={styles.label}>Access</legend>
+              <ul className={styles.permChecks}>
+                {PERMISSION_FEATURES.map((f) => (
+                  <li key={f.key}>
+                    <label className={styles.checkRow}>
+                      <input type="checkbox" checked={memberPermsEdit[f.key]} onChange={() => toggleMemberPerm(f.key)} />
+                      <span>{f.label}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </fieldset>
+            <div className={styles.modalActionsSplit}>
+              <button type="button" className={styles.btnLink} onClick={resetMemberPermissionsToRole}>
+                Use role default
+              </button>
+              <div className={styles.modalActionsInline}>
+                <button type="button" className={styles.btnSecondary} onClick={() => setEditMemberPermissions(null)}>
+                  Cancel
+                </button>
+                <button type="button" className={styles.btnPrimary} onClick={saveMemberPermissions}>
+                  Save permissions
+                </button>
+              </div>
             </div>
           </div>
         </div>

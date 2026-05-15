@@ -1,19 +1,24 @@
 "use client";
 
-import React from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import styles from "./page.module.css";
-import { DownloadIcon, ReportsIcon, FilterIcon } from "../components/icons";
+import { DownloadIcon } from "../components/icons";
+import {
+  defaultReportFilters,
+  reportTabForCardIndex,
+  type ReportChannelFilter,
+  type ReportFilters,
+  type ReportTabId,
+  getMonthlyReportSnapshot,
+} from "../../lib/reportPanelData";
+import { downloadVitasMonthlySummaryPdf } from "../../lib/vitasMonthlyReportPdf";
+import { ReportDetailPanel } from "./ReportDetailPanel";
 
 const reports = [
   {
     title: "Monthly Summary Report",
     desc: "Auto-compiled report — qualified, not qualified, accepted, response times",
     icon: "📊",
-  },
-  {
-    title: "Loan Campaign KPIs",
-    desc: "# qualified · # accepted · conversion rate · trend over time",
-    icon: "🎯",
   },
   {
     title: "Channel Breakdown",
@@ -37,39 +42,93 @@ const reports = [
   },
 ];
 
+const CHANNEL_OPTIONS: ReportChannelFilter[] = ["All", "WhatsApp", "Facebook", "Instagram", "Website", "App"];
+
 export default function ReportsPage() {
+  const [filters, setFilters] = useState<ReportFilters>(() => defaultReportFilters());
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelTab, setPanelTab] = useState<ReportTabId>("overview");
+
+  const livePreview = useMemo(() => getMonthlyReportSnapshot(filters), [filters]);
+
+  useEffect(() => {
+    if (!panelOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPanelOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [panelOpen]);
+
+  const openReport = useCallback((cardIndex: number) => {
+    setPanelTab(reportTabForCardIndex(cardIndex));
+    setPanelOpen(true);
+  }, []);
+
+  const handleExportPdf = useCallback(() => {
+    downloadVitasMonthlySummaryPdf(filters);
+  }, [filters]);
+
   return (
     <div className={styles.reports} id="reports-page">
       <div className={styles.pageHeader}>
         <div>
           <h1 className={styles.pageTitle}>Reports & Analytics</h1>
-          <p className={styles.pageSubtitle}>Generate reports and track KPIs</p>
+          <p className={styles.pageSubtitle}>Generate reports and track KPIs — figures sync with Vitas inbox & qualifications</p>
         </div>
       </div>
 
       {/* Export Controls */}
       <section className={styles.exportControls} id="export-controls">
         <div className={styles.controlGroup}>
-          <label className={styles.controlLabel}>Date Range</label>
+          <label className={styles.controlLabel} htmlFor="reports-start">
+            Date Range
+          </label>
           <div className={styles.dateRange}>
-            <input type="date" className={styles.dateInput} defaultValue="2026-03-01" />
+            <input
+              id="reports-start"
+              type="date"
+              className={styles.dateInput}
+              value={filters.startISO}
+              onChange={(e) => setFilters((f) => ({ ...f, startISO: e.target.value }))}
+            />
             <span className={styles.dateSep}>to</span>
-            <input type="date" className={styles.dateInput} defaultValue="2026-04-05" />
+            <input
+              id="reports-end"
+              type="date"
+              className={styles.dateInput}
+              value={filters.endISO}
+              onChange={(e) => setFilters((f) => ({ ...f, endISO: e.target.value }))}
+            />
           </div>
         </div>
         <div className={styles.controlGroup}>
-          <label className={styles.controlLabel}>Channel</label>
-          <select className={styles.selectInput}>
-            <option>All Channels</option>
-            <option>Facebook</option>
-            <option>Instagram</option>
-            <option>WhatsApp</option>
-            <option>Website</option>
+          <label className={styles.controlLabel} htmlFor="reports-channel">
+            Channel
+          </label>
+          <select
+            id="reports-channel"
+            className={styles.selectInput}
+            value={filters.channel}
+            onChange={(e) => setFilters((f) => ({ ...f, channel: e.target.value as ReportChannelFilter }))}
+          >
+            {CHANNEL_OPTIONS.map((ch) => (
+              <option key={ch} value={ch}>
+                {ch === "All" ? "All Channels" : ch}
+              </option>
+            ))}
           </select>
         </div>
         <div className={styles.controlGroup}>
-          <label className={styles.controlLabel}>Role</label>
-          <select className={styles.selectInput}>
+          <label className={styles.controlLabel} htmlFor="reports-role">
+            Role
+          </label>
+          <select
+            id="reports-role"
+            className={styles.selectInput}
+            value={filters.role}
+            onChange={(e) => setFilters((f) => ({ ...f, role: e.target.value }))}
+          >
             <option>All Roles</option>
             <option>Admin</option>
             <option>Loan Officer</option>
@@ -77,19 +136,26 @@ export default function ReportsPage() {
           </select>
         </div>
         <div className={styles.exportBtns}>
-          <button className={styles.exportBtn} id="export-pdf">
+          <button type="button" className={styles.exportBtn} id="export-pdf" onClick={handleExportPdf}>
             <DownloadIcon size={16} /> Export PDF
-          </button>
-          <button className={styles.exportBtn} id="export-excel">
-            <DownloadIcon size={16} /> Export Excel
           </button>
         </div>
       </section>
 
+      <p className={styles.liveStrip} aria-live="polite">
+        Current selection:{" "}
+        <strong>
+          {livePreview.kpi.totalConversations.toLocaleString("en-US")} conversations
+        </strong>
+        ,{" "}
+        <strong>{livePreview.kpi.qualifiedLeads.toLocaleString("en-US")} qualified</strong>,{" "}
+        <strong>{livePreview.kpi.acceptedLoans.toLocaleString("en-US")} accepted loans</strong>
+      </p>
+
       {/* Report Widgets Grid */}
       <section className={styles.reportsGrid} id="reports-grid">
         {reports.map((report, i) => (
-          <div key={i} className={styles.reportCard}>
+          <div key={report.title} className={styles.reportCard}>
             <div className={styles.reportIcon}>{report.icon}</div>
             <div className={styles.reportInfo}>
               <h3 className={styles.reportTitle}>{report.title}</h3>
@@ -97,7 +163,6 @@ export default function ReportsPage() {
             </div>
             <div className={styles.reportPlaceholder}>
               <div className={styles.placeholderChart}>
-                {/* Simple visual placeholder */}
                 <div className={styles.miniBar} style={{ height: "60%" }} />
                 <div className={styles.miniBar} style={{ height: "80%" }} />
                 <div className={styles.miniBar} style={{ height: "45%" }} />
@@ -106,10 +171,20 @@ export default function ReportsPage() {
                 <div className={styles.miniBar} style={{ height: "55%" }} />
               </div>
             </div>
-            <button className={styles.viewReportBtn}>View Full Report</button>
+            <button type="button" className={styles.viewReportBtn} onClick={() => openReport(i)}>
+              View Full Report
+            </button>
           </div>
         ))}
       </section>
+
+      <ReportDetailPanel
+        open={panelOpen}
+        onClose={() => setPanelOpen(false)}
+        filters={filters}
+        activeTab={panelTab}
+        onTabChange={setPanelTab}
+      />
     </div>
   );
 }

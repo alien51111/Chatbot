@@ -30,6 +30,8 @@ export type PlatformConversation = {
   issueType?: SupportIssueType;
   isDraft?: boolean;
   assignedToMe?: boolean;
+  /** Primary human handler (support queue metrics). */
+  handlerAgent?: string;
   readReceipt?: "delivered";
   /** Support inbox — trash folder */
   inTrash?: boolean;
@@ -54,6 +56,7 @@ export const SUPPORT_CONVERSATIONS: PlatformConversation[] = [
     unread: 1,
     issueType: "general",
     assignedToMe: true,
+    handlerAgent: "Ahmed Al-Rashid",
   },
   {
     id: "sup-2",
@@ -71,6 +74,7 @@ export const SUPPORT_CONVERSATIONS: PlatformConversation[] = [
     important: true,
     isDraft: true,
     readReceipt: "delivered",
+    handlerAgent: "Sara Hamid",
   },
   {
     id: "sup-3",
@@ -85,6 +89,7 @@ export const SUPPORT_CONVERSATIONS: PlatformConversation[] = [
     escalated: false,
     supportStatus: "resolved",
     issueType: "general",
+    handlerAgent: "Ahmed Al-Rashid",
   },
   {
     id: "sup-4",
@@ -101,6 +106,7 @@ export const SUPPORT_CONVERSATIONS: PlatformConversation[] = [
     unread: 1,
     issueType: "complaint",
     assignedToMe: true,
+    handlerAgent: "Omar Farouk",
   },
   {
     id: "sup-5",
@@ -116,6 +122,7 @@ export const SUPPORT_CONVERSATIONS: PlatformConversation[] = [
     supportStatus: "in_progress",
     unread: 8,
     issueType: "complaint",
+    handlerAgent: "Lina Karimi",
   },
   {
     id: "sup-6",
@@ -131,6 +138,7 @@ export const SUPPORT_CONVERSATIONS: PlatformConversation[] = [
     supportStatus: "in_progress",
     unread: 3,
     issueType: "loan",
+    handlerAgent: "Sara Hamid",
   },
 ];
 
