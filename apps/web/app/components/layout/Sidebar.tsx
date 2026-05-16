@@ -1,11 +1,12 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import styles from "./Sidebar.module.css";
 import { useSidebarLayout } from "./DashboardLayout";
+import { firstGraphicLetter, useCompanySettings } from "../../context/CompanySettingsContext";
 import {
   DashboardIcon,
   QualificationsIcon,
@@ -79,6 +80,10 @@ function CollapseChevron({ collapsed }: { collapsed: boolean }) {
 export default function Sidebar() {
   const pathname = usePathname();
   const { sidebarCollapsed, toggleSidebar } = useSidebarLayout();
+  const { companyName, companyLogo } = useCompanySettings();
+
+  const brandLetter = useMemo(() => firstGraphicLetter(companyName), [companyName]);
+  const hasLogoGraphic = companyLogo.trim() !== "";
 
   return (
     <aside
@@ -99,14 +104,30 @@ export default function Sidebar() {
 
       {/* Logo */}
       <div className={styles.logo}>
-        <Image
-          src="/Vitas.png"
-          alt="Vitas - Financing A Better World"
-          width={150}
-          height={40}
-          className={styles.logoImage}
-          priority
-        />
+        <div
+          className={styles.logoBrand}
+          title={sidebarCollapsed ? companyName : undefined}
+        >
+          {hasLogoGraphic ? (
+            <Image
+              src={companyLogo}
+              alt={companyName}
+              width={150}
+              height={40}
+              unoptimized
+              className={`${styles.logoImage} ${styles.logoImageGraphic}`}
+              priority={false}
+            />
+          ) : (
+            <div className={styles.logoFallback} aria-hidden>
+              {brandLetter}
+            </div>
+          )}
+
+          {!sidebarCollapsed ? (
+            <span className={styles.logoCompanyName}>{companyName}</span>
+          ) : null}
+        </div>
       </div>
 
       {/* Navigation */}

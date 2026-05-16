@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import DashboardLayout from "./components/layout/DashboardLayout";
+import { CompanySettingsProvider } from "./context/CompanySettingsContext";
 
 export const metadata: Metadata = {
   title: "Vitas Dashboard — Unified Chatbot Platform",
@@ -16,7 +17,9 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body suppressHydrationWarning>
-        <DashboardLayout>{children}</DashboardLayout>
+        <CompanySettingsProvider>
+          <DashboardLayout>{children}</DashboardLayout>
+        </CompanySettingsProvider>
       </body>
     </html>
   );

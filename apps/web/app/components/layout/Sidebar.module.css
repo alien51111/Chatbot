@@ -71,10 +71,47 @@
   min-height: var(--header-height);
 }
 
+.logoBrand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-width: 0;
+  width: 100%;
+}
+
+.logoCompanyName {
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  color: var(--header-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.logoFallback {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: var(--brand-primary);
+  color: var(--sidebar-active-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-size-lg);
+  font-weight: 800;
+  flex-shrink: 0;
+  letter-spacing: 0;
+}
+
 .logoImage {
   height: 36px;
   width: auto;
+  max-width: 100%;
   object-fit: contain;
+}
+
+.logoImageGraphic {
+  flex-shrink: 0;
 }
 
 /* ── Navigation ── */
@@ -187,10 +224,24 @@
   padding: var(--space-md) var(--space-xs);
 }
 
+.sidebarNarrow .logoBrand {
+  justify-content: center;
+}
+
+.sidebarNarrow .logoCompanyName {
+  display: none;
+}
+
 .sidebarNarrow .logoImage {
   height: 28px;
   max-width: 42px;
   object-fit: contain;
+}
+
+.sidebarNarrow .logoFallback {
+  width: 32px;
+  height: 32px;
+  font-size: var(--font-size-md);
 }
 
 .sidebarNarrow .section {

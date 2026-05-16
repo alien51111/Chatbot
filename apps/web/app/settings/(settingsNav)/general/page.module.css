@@ -124,6 +124,26 @@
   flex-shrink: 0;
 }
 
+.logoMarkImage {
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+.logoPreviewFrame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.logoPreviewImage {
+  object-fit: cover;
+}
+
+.logoUploadWrap {
+  position: relative;
+}
+
 .fileInput {
   position: absolute;
   width: 0;

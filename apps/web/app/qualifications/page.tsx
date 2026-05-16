@@ -2,14 +2,13 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "./page.module.css";
-import { DownloadIcon, SearchIcon } from "../components/icons";
+import { DownloadIcon, FilterIcon, SearchIcon } from "../components/icons";
 import {
   QUALIFICATION_APPLICANTS as APPLICANTS,
   type Status,
   type Channel,
   type Period,
   type CriterionRow,
-  type Applicant,
 } from "../../lib/qualificationApplicants";
 import {
   getQualificationVolumeSeries,
@@ -150,6 +149,8 @@ export default function QualificationsPage() {
   const [copiedField, setCopiedField] = useState<"phone" | "email" | null>(null);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const [donutHover, setDonutHover] = useState<number | null>(null);
+  const [applicantFiltersOpen, setApplicantFiltersOpen] = useState(false);
+  const applicantFilterRef = useRef<HTMLDivElement>(null);
 
   const leadsByChannel = useMemo(() => getQualificationLeadsByChannel(), []);
 
@@ -168,6 +169,18 @@ export default function QualificationsPage() {
     document.addEventListener("mousedown", onPeriodFilterDocClick);
     return () => document.removeEventListener("mousedown", onPeriodFilterDocClick);
   }, [periodFilterOpen, onPeriodFilterDocClick]);
+
+  const onApplicantFilterDocClick = useCallback((e: MouseEvent) => {
+    if (!applicantFilterRef.current?.contains(e.target as Node)) {
+      setApplicantFiltersOpen(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!applicantFiltersOpen) return;
+    document.addEventListener("mousedown", onApplicantFilterDocClick);
+    return () => document.removeEventListener("mousedown", onApplicantFilterDocClick);
+  }, [applicantFiltersOpen, onApplicantFilterDocClick]);
 
   const latestTotals = useMemo(() => {
     const qualified = activeData.qualified.reduce((a, b) => a + b, 0);
@@ -510,8 +523,8 @@ export default function QualificationsPage() {
 
                   <path d={notQualifiedArea} fill="url(#notQualifiedFill)" />
                   <path d={qualifiedArea} fill="url(#qualifiedFill)" />
-                  <path d={notQualifiedLine} stroke={NOT_QUALIFIED_RED} fill="none" strokeWidth="2" />
-                  <path d={qualifiedLine} stroke={BRAND_GREEN} fill="none" strokeWidth="2.5" />
+                  <path d={notQualifiedLine} stroke={NOT_QUALIFIED_RED} fill="none" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+                  <path d={qualifiedLine} stroke={BRAND_GREEN} fill="none" strokeWidth="3.25" strokeLinejoin="round" strokeLinecap="round" />
 
                   {hoverIndex !== null && qualifiedPoints[hoverIndex] && (
                     <line
@@ -583,24 +596,36 @@ export default function QualificationsPage() {
                 </div>
 
                 <div className={styles.donutLegendColumn}>
-                  {donutData.map((item) => (
-                    <div key={item.label} className={styles.donutLegendItem}>
-                      <span className={styles.legendDot} style={{ background: item.color }} />
-                      <span className={styles.legendLabel}>{item.label}</span>
-                      <span className={styles.legendCount}>{item.value}</span>
-                    </div>
-                  ))}
+                  {donutData.map((item) => {
+                    const sharePct = donutTotal ? Math.round((item.value / donutTotal) * 100) : 0;
+                    return (
+                      <div key={item.label} className={styles.donutLegendItem}>
+                        <span className={styles.legendDot} style={{ background: item.color }} />
+                        <div className={styles.donutLegendMain}>
+                          <span className={styles.legendLabel}>{item.label}</span>
+                          <span className={styles.legendPct}>{sharePct}%</span>
+                        </div>
+                        <span className={styles.legendCount}>{item.value}</span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
               <div className={styles.donutLegendRow}>
-                {donutData.map((item) => (
-                  <div key={`${item.label}-mobile`} className={styles.donutLegendItem}>
-                    <span className={styles.legendDot} style={{ background: item.color }} />
-                    <span className={styles.legendLabel}>{item.label}</span>
-                    <span className={styles.legendCount}>{item.value}</span>
-                  </div>
-                ))}
+                {donutData.map((item) => {
+                  const sharePct = donutTotal ? Math.round((item.value / donutTotal) * 100) : 0;
+                  return (
+                    <div key={`${item.label}-mobile`} className={styles.donutLegendItem}>
+                      <span className={styles.legendDot} style={{ background: item.color }} />
+                      <div className={styles.donutLegendMain}>
+                        <span className={styles.legendLabel}>{item.label}</span>
+                        <span className={styles.legendPct}>{sharePct}%</span>
+                      </div>
+                      <span className={styles.legendCount}>{item.value}</span>
+                    </div>
+                  );
+                })}
               </div>
             </article>
 
@@ -639,51 +664,76 @@ export default function QualificationsPage() {
           <section className={styles.listCard}>
             <div className={styles.listCardStatic}>
               <header className={styles.applicantHeader}>
-                <div>
-                  <h2 className={styles.cardTitle}>Applicants</h2>
-                  <p className={styles.cardSubtitle}>Latest assessments</p>
-                </div>
-                <button type="button" className={styles.headerIconButton} onClick={exportCsv} aria-label="Download list">
-                  <DownloadIcon size={16} />
-                </button>
+                <h2 className={styles.cardTitle}>Applicants</h2>
+                <p className={styles.cardSubtitle}>Latest assessments</p>
               </header>
 
-              <div className={styles.filterBar}>
-                <div className={styles.searchInput}>
-                  <SearchIcon size={16} />
+              <div className={styles.applicantToolbar} ref={applicantFilterRef}>
+                <button
+                  type="button"
+                  className={styles.toolbarIconBtn}
+                  onClick={exportCsv}
+                  aria-label="Download list"
+                >
+                  <DownloadIcon size={20} color="currentColor" />
+                </button>
+                <div className={styles.applicantFilterAnchor}>
+                  <button
+                    type="button"
+                    className={`${styles.toolbarIconBtn} ${applicantFiltersOpen ? styles.toolbarIconBtnActive : ""}`}
+                    onClick={() => setApplicantFiltersOpen((v) => !v)}
+                    aria-expanded={applicantFiltersOpen}
+                    aria-haspopup="true"
+                    aria-controls={applicantFiltersOpen ? "applicant-filters-panel" : undefined}
+                    aria-label="Filter applicants"
+                  >
+                    <FilterIcon size={20} color="currentColor" />
+                  </button>
+                  {applicantFiltersOpen ? (
+                    <div id="applicant-filters-panel" className={styles.applicantFilterPopover} role="group" aria-label="Applicant filters">
+                      <label className={styles.applicantFilterField}>
+                        <span className={styles.applicantFilterLabel}>Status</span>
+                        <select
+                          value={statusFilter}
+                          onChange={(event) => setStatusFilter(event.target.value as Status | "All")}
+                          className={styles.applicantFilterSelect}
+                          aria-label="Filter by status"
+                        >
+                          {STATUS_OPTIONS.map((option) => (
+                            <option value={option} key={option}>
+                              {option === "All" ? "All statuses" : option}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className={styles.applicantFilterField}>
+                        <span className={styles.applicantFilterLabel}>Channel</span>
+                        <select
+                          value={channelFilter}
+                          onChange={(event) => setChannelFilter(event.target.value as Channel | "All")}
+                          className={styles.applicantFilterSelect}
+                          aria-label="Filter by channel"
+                        >
+                          {CHANNEL_OPTIONS.map((option) => (
+                            <option value={option} key={option}>
+                              {option === "All" ? "All channels" : option}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  ) : null}
+                </div>
+                <div className={styles.applicantSearchWrap}>
+                  <SearchIcon size={18} color="var(--text-tertiary)" />
                   <input
                     type="search"
                     value={searchQuery}
-                    placeholder="Search by name or phone..."
+                    placeholder="Search by name or phone"
                     onChange={(event) => setSearchQuery(event.target.value)}
+                    className={styles.applicantSearchInput}
+                    aria-label="Search applicants"
                   />
-                </div>
-                <div className={styles.filterSelects}>
-                  <select
-                    value={statusFilter}
-                    onChange={(event) => setStatusFilter(event.target.value as Status | "All")}
-                    className={styles.filterSelect}
-                    aria-label="Filter by status"
-                  >
-                    {STATUS_OPTIONS.map((option) => (
-                      <option value={option} key={option}>
-                        {option === "All" ? "All statuses" : option}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={channelFilter}
-                    onChange={(event) => setChannelFilter(event.target.value as Channel | "All")}
-                    className={styles.filterSelect}
-                    aria-label="Filter by channel"
-                  >
-                    {CHANNEL_OPTIONS.map((option) => (
-                      <option value={option} key={option}>
-                        {option === "All" ? "All channels" : option}
-                      </option>
-                    ))}
-                  </select>
                 </div>
               </div>
             </div>
@@ -709,24 +759,6 @@ export default function QualificationsPage() {
                     <div className={styles.applicantMain}>
                       <p className={styles.applicantName}>{applicant.name}</p>
                       <p className={styles.applicantMeta}>{applicant.location}</p>
-                      <p className={styles.applicantSource}>
-                        <span
-                          className={styles.channelDot}
-                          style={{
-                            background:
-                              applicant.channel === "WhatsApp"
-                                ? "var(--channel-whatsapp)"
-                                : applicant.channel === "Facebook"
-                                  ? "var(--channel-facebook)"
-                                  : applicant.channel === "Instagram"
-                                    ? "var(--channel-instagram)"
-                                    : applicant.channel === "Website"
-                                      ? "var(--channel-website)"
-                                      : "#888",
-                          }}
-                        />
-                        {applicant.channel}
-                      </p>
                     </div>
                     <div className={styles.applicantRight}>
                       <span className={styles.timeAgo}>{applicant.timeAgo}</span>

@@ -6,7 +6,7 @@ import { SearchIcon, BellIcon, ChevronDownIcon } from "../icons";
 import { useTheme } from "./DashboardLayout";
 
 /* Professional Globe-Translation icon */
-function TranslateGlobeIcon({ size = 20, color = "currentColor" }) {
+function TranslateGlobeIcon({ size = 20, color = "currentColor" }: { size?: number; color?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="12" cy="12" r="10" />

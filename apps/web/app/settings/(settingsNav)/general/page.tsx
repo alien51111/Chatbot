@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import styles from "./page.module.css";
 import { ChevronDownIcon, UploadCloudIcon } from "../../../components/icons";
+import { firstGraphicLetter, useCompanySettings } from "../../../context/CompanySettingsContext";
 
 const TIME_OPTIONS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")}:00`);
 
@@ -42,6 +44,10 @@ function SelectChevronWrap({
 export default function GeneralSettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [hours, setHours] = useState<DayState[]>(defaultHours);
+  const { companyName, companyLogo, setCompanyName, setCompanyLogoFromFile } = useCompanySettings();
+
+  const previewLetter = useMemo(() => firstGraphicLetter(companyName), [companyName]);
+  const hasLogoGraphic = companyLogo.trim() !== "";
 
   const setDay = (index: number, patch: Partial<DayState>) => {
     setHours((prev) => prev.map((d, i) => (i === index ? { ...d, ...patch } : d)));
@@ -69,18 +75,43 @@ export default function GeneralSettingsPage() {
               id="company-name"
               type="text"
               className={styles.input}
-              defaultValue="Vitas Microfinance"
+              value={companyName}
+              onChange={(event) => setCompanyName(event.target.value)}
             />
           </div>
 
           <div className={styles.formGroup}>
             <span className={styles.label}>Company Logo</span>
             <div className={styles.logoRow}>
-              <div className={styles.logoMark} aria-hidden>
-                V
+              <div
+                className={`${styles.logoMark} ${hasLogoGraphic ? styles.logoMarkImage : ""}`}
+                aria-hidden
+              >
+                {hasLogoGraphic ? (
+                  <div className={styles.logoPreviewFrame}>
+                    <Image
+                      src={companyLogo}
+                      alt=""
+                      fill
+                      unoptimized
+                      sizes="72px"
+                      className={styles.logoPreviewImage}
+                      priority={false}
+                    />
+                  </div>
+                ) : (
+                  previewLetter
+                )}
               </div>
-              <div>
-                <input ref={fileRef} type="file" accept="image/*" className={styles.fileInput} />
+              <div className={styles.logoUploadWrap}>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*"
+                  className={styles.fileInput}
+                  aria-label="Company logo upload"
+                  onChange={(event) => setCompanyLogoFromFile(event.target.files?.[0] ?? null)}
+                />
                 <button type="button" className={styles.uploadBtn} onClick={() => fileRef.current?.click()}>
                   <UploadCloudIcon size={16} />
                   Upload Logo
