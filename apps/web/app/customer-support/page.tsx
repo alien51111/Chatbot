@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import styles from "./page.module.css";
 import ChatLayout, {
   FilterGroup,
@@ -31,7 +32,7 @@ import {
 } from "../components/icons";
 import { SUPPORT_THREAD_BY_ID, type SupportThread, type ThreadMessage } from "../../lib/chatThreadContent";
 import type { PlatformConversation, PlatformChannel } from "../../lib/platformConversations";
-import { SUPPORT_CONVERSATIONS } from "../../lib/platformConversations";
+import { loadMergedSupportThreads, loadSupportConversations, persistInbox, subscribeInbox } from "../../lib/inboxStore";
 import {
   filterSupportInbox,
   effectiveSupportStatus,
@@ -43,6 +44,8 @@ import {
   type SupportMenuFilter,
   type SupportStatusFilter,
 } from "../../lib/inboxFilters";
+import { useLanguage } from "../context/LanguageContext";
+import type { TranslationKey } from "../i18n/translations";
 
 function useIsNarrowMobile() {
   const [narrow, setNarrow] = useState(false);
@@ -80,47 +83,47 @@ function WhatsAppIconLocal({ size = 16 }: { size?: number }) {
   );
 }
 
-const ISSUE_LABEL = {
-  complaint: "Complaint",
-  general: "General",
-  loan: "Loan",
-  other: "Other",
-} as const;
+const ISSUE_LABEL_KEYS: Record<"complaint" | "general" | "loan" | "other", TranslationKey> = {
+  complaint: "support.issue.complaint",
+  general: "support.issue.general",
+  loan: "support.issue.loan",
+  other: "support.issue.other",
+};
 
 function listHeading(
   menu: SupportMenuFilter,
   channel: InboxChannelFilter,
   status: SupportStatusFilter,
-  issue: SupportIssueFilter
+  issue: SupportIssueFilter,
+  translate: (key: TranslationKey) => string,
 ): string {
-  const menuWord: Record<SupportMenuFilter, string> = {
-    inbox: "Inbox",
-    important: "Important",
-    drafts: "Drafts",
-    trash: "Trash",
-    myAssigned: "My assigned",
-    teamQueue: "Team queue",
+  const menuWord: Record<SupportMenuFilter, TranslationKey> = {
+    inbox: "support.inbox",
+    important: "support.important",
+    drafts: "support.drafts",
+    trash: "support.trash",
+    myAssigned: "support.myAssigned",
+    teamQueue: "support.teamQueue",
   };
-  const parts = [menuWord[menu]];
+  const parts = [translate(menuWord[menu])];
   if (channel !== "all") {
     const label = inboxChannelToPlatformChannel(channel);
     if (label) parts.push(label);
   }
   if (status !== "all") {
-    parts.push(
-      status === "in_progress"
-        ? "In progress"
-        : status.charAt(0).toUpperCase() + status.slice(1).replaceAll("_", " ")
-    );
+    const statusKey: Record<string, TranslationKey> = {
+      unread: "support.unread",
+      in_progress: "support.inProgress",
+      resolved: "support.resolved",
+      escalated: "support.escalated",
+    };
+    parts.push(statusKey[status] ? translate(statusKey[status]!) : status);
   }
-  if (issue !== "all") parts.push(issue.charAt(0).toUpperCase() + issue.slice(1));
+  if (issue !== "all") {
+    const issueKey = ISSUE_LABEL_KEYS[issue as keyof typeof ISSUE_LABEL_KEYS];
+    if (issueKey) parts.push(translate(issueKey));
+  }
   return parts.join(" · ");
-}
-
-function cloneSupportThreads(src: typeof SUPPORT_THREAD_BY_ID): Record<string, SupportThread> {
-  return Object.fromEntries(
-    Object.entries(src).map(([k, v]) => [k, { ...v, messages: v.messages.map((m) => ({ ...m })) }])
-  );
 }
 
 function platformToInboxChannel(ch: PlatformChannel): InboxChannelFilter {
@@ -133,20 +136,44 @@ function formatThreadTime() {
   return new Date().toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
 
-export default function CustomerSupportPage() {
+function CustomerSupportPageContent() {
+  const { t } = useLanguage();
+  const searchParams = useSearchParams();
+  const escalatedDeepLink = searchParams.get("status") === "escalated";
+  const threadFromUrl = searchParams.get("thread");
   const isMobile = useIsNarrowMobile();
   const [isPanel1Visible, setIsPanel1Visible] = useState(true);
   const [mobilePanel, setMobilePanel] = useState<ChatMobilePanel>("list");
 
   const [menuFilter, setMenuFilter] = useState<SupportMenuFilter>("inbox");
   const [channelFilter, setChannelFilter] = useState<InboxChannelFilter>("all");
-  const [statusFilter, setStatusFilter] = useState<SupportStatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<SupportStatusFilter>(escalatedDeepLink ? "escalated" : "all");
   const [issueFilter, setIssueFilter] = useState<SupportIssueFilter>("all");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
-  const [conversations, setConversations] = useState<PlatformConversation[]>(() => SUPPORT_CONVERSATIONS.map((c) => ({ ...c })));
-  const [threadsById, setThreadsById] = useState<Record<string, SupportThread>>(() => cloneSupportThreads(SUPPORT_THREAD_BY_ID));
+  const [conversations, setConversations] = useState<PlatformConversation[]>(() => loadSupportConversations());
+  const [threadsById, setThreadsById] = useState<Record<string, SupportThread>>(() => loadMergedSupportThreads());
+
+  useEffect(() => {
+    const sync = () => {
+      setConversations(loadSupportConversations());
+      setThreadsById(loadMergedSupportThreads());
+    };
+    sync();
+    return subscribeInbox(sync);
+  }, []);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      const extraThreads: Record<string, SupportThread> = {};
+      for (const [id, thread] of Object.entries(threadsById)) {
+        if (!(id in SUPPORT_THREAD_BY_ID)) extraThreads[id] = thread;
+      }
+      persistInbox({ supportConversations: conversations, supportThreads: extraThreads });
+    }, 200);
+    return () => window.clearTimeout(t);
+  }, [conversations, threadsById]);
 
   const fc = useMemo(() => getSupportInboxFilterCounts(conversations), [conversations]);
   const filteredByRules = useMemo(
@@ -159,16 +186,31 @@ export default function CustomerSupportPage() {
     return filteredByRules.filter((c) => c.name.toLowerCase().includes(q) || c.snippet.toLowerCase().includes(q));
   }, [filteredByRules, searchQuery]);
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(threadFromUrl);
+
   useEffect(() => {
-    if (filtered.length === 0) {
-      setSelectedId(null);
-      return;
-    }
-    if (!selectedId || !filtered.some((c) => c.id === selectedId)) {
-      setSelectedId(filtered[0]!.id);
-    }
-  }, [filtered, selectedId]);
+    let cancelled = false;
+    const pickSelection = () => {
+      if (cancelled) return;
+      if (filtered.length === 0) {
+        setSelectedId((cur) => (cur === null ? cur : null));
+        return;
+      }
+      if (threadFromUrl && filtered.some((c) => c.id === threadFromUrl)) {
+        setSelectedId((cur) => (cur === threadFromUrl ? cur : threadFromUrl));
+        if (isMobile) setMobilePanel("chat");
+        return;
+      }
+      setSelectedId((cur) => {
+        if (cur && filtered.some((c) => c.id === cur)) return cur;
+        return filtered[0]!.id;
+      });
+    };
+    queueMicrotask(pickSelection);
+    return () => {
+      cancelled = true;
+    };
+  }, [filtered, threadFromUrl, isMobile]);
 
   const afterFilterNav = (goList: boolean) => {
     if (isMobile) setMobilePanel(goList ? "list" : "filters");
@@ -308,9 +350,9 @@ export default function CustomerSupportPage() {
 
   const filterPanel = (
     <>
-      <FilterGroup title="Menu">
+      <FilterGroup title={t("nav.menu")}>
         <FilterItem
-          label="Inbox"
+          label={t("support.inbox")}
           active={menuFilter === "inbox"}
           count={fc.menu.inbox}
           icon={<InboxIcon size={16} />}
@@ -320,7 +362,7 @@ export default function CustomerSupportPage() {
           }}
         />
         <FilterItem
-          label="Important"
+          label={t("support.important")}
           active={menuFilter === "important"}
           count={fc.menu.important}
           icon={<StarIcon size={16} />}
@@ -330,7 +372,7 @@ export default function CustomerSupportPage() {
           }}
         />
         <FilterItem
-          label="Drafts"
+          label={t("support.drafts")}
           active={menuFilter === "drafts"}
           count={fc.menu.drafts}
           icon={<FileIcon size={16} />}
@@ -340,7 +382,7 @@ export default function CustomerSupportPage() {
           }}
         />
         <FilterItem
-          label="Trash"
+          label={t("support.trash")}
           active={menuFilter === "trash"}
           count={fc.menu.trash}
           icon={<TrashIcon size={16} />}
@@ -350,7 +392,7 @@ export default function CustomerSupportPage() {
           }}
         />
         <FilterItem
-          label="My Assigned"
+          label={t("support.myAssigned")}
           active={menuFilter === "myAssigned"}
           count={fc.menu.myAssigned}
           icon={<UsersIcon size={16} />}
@@ -360,7 +402,7 @@ export default function CustomerSupportPage() {
           }}
         />
         <FilterItem
-          label="Team Queue"
+          label={t("support.teamQueue")}
           active={menuFilter === "teamQueue"}
           count={fc.menu.teamQueue}
           icon={<UsersIcon size={16} />}
@@ -370,9 +412,9 @@ export default function CustomerSupportPage() {
           }}
         />
       </FilterGroup>
-      <FilterGroup title="All Channels">
+      <FilterGroup title={t("support.allChannels")}>
         <FilterItem
-          label="All"
+          label={t("support.all")}
           active={channelFilter === "all"}
           count={fc.status.all}
           icon={<UsersIcon size={16} />}
@@ -382,7 +424,7 @@ export default function CustomerSupportPage() {
           }}
         />
         <FilterItem
-          label="Facebook"
+          label={t("channel.facebook")}
           active={channelFilter === "facebook"}
           count={fc.channels.facebook}
           icon={
@@ -396,7 +438,7 @@ export default function CustomerSupportPage() {
           }}
         />
         <FilterItem
-          label="Instagram"
+          label={t("channel.instagram")}
           active={channelFilter === "instagram"}
           count={fc.channels.instagram}
           icon={
@@ -410,7 +452,7 @@ export default function CustomerSupportPage() {
           }}
         />
         <FilterItem
-          label="WhatsApp"
+          label={t("channel.whatsapp")}
           active={channelFilter === "whatsapp"}
           count={fc.channels.whatsapp}
           icon={
@@ -424,9 +466,9 @@ export default function CustomerSupportPage() {
           }}
         />
       </FilterGroup>
-      <FilterGroup title="Status">
+      <FilterGroup title={t("support.status")}>
         <FilterItem
-          label="All"
+          label={t("support.all")}
           active={statusFilter === "all"}
           count={fc.status.all}
           icon={<UsersIcon size={16} />}
@@ -436,7 +478,7 @@ export default function CustomerSupportPage() {
           }}
         />
         <FilterItem
-          label="Unread"
+          label={t("support.unread")}
           active={statusFilter === "unread"}
           count={fc.status.unread}
           icon={<InboxIcon size={16} />}
@@ -446,7 +488,7 @@ export default function CustomerSupportPage() {
           }}
         />
         <FilterItem
-          label="In Progress"
+          label={t("support.inProgress")}
           active={statusFilter === "in_progress"}
           count={fc.status.inProgress}
           icon={<TrendingUpIcon size={16} />}
@@ -456,7 +498,7 @@ export default function CustomerSupportPage() {
           }}
         />
         <FilterItem
-          label="Resolved"
+          label={t("support.resolved")}
           active={statusFilter === "resolved"}
           count={fc.status.resolved}
           icon={<CheckCircleIcon size={16} />}
@@ -466,7 +508,7 @@ export default function CustomerSupportPage() {
           }}
         />
         <FilterItem
-          label="Escalated"
+          label={t("support.escalated")}
           active={statusFilter === "escalated"}
           count={fc.status.escalated}
           icon={<TrendingUpIcon size={16} />}
@@ -476,9 +518,9 @@ export default function CustomerSupportPage() {
           }}
         />
       </FilterGroup>
-      <FilterGroup title="Issue Type">
+      <FilterGroup title={t("support.issueType")}>
         <FilterItem
-          label="All"
+          label={t("support.all")}
           active={issueFilter === "all"}
           count={fc.issue.all}
           icon={<UsersIcon size={16} />}
@@ -488,7 +530,7 @@ export default function CustomerSupportPage() {
           }}
         />
         <FilterItem
-          label="Complaint"
+          label={t("support.complaint")}
           active={issueFilter === "complaint"}
           count={fc.issue.complaint}
           icon={<WarningIcon size={16} />}
@@ -498,7 +540,7 @@ export default function CustomerSupportPage() {
           }}
         />
         <FilterItem
-          label="General Inquiry"
+          label={t("support.generalInquiry")}
           active={issueFilter === "general"}
           count={fc.issue.general}
           icon={<QuestionIcon size={16} />}
@@ -508,7 +550,7 @@ export default function CustomerSupportPage() {
           }}
         />
         <FilterItem
-          label="Loan Follow-up"
+          label={t("support.loanFollowUp")}
           active={issueFilter === "loan"}
           count={fc.issue.loan}
           icon={<DocumentIcon size={16} />}
@@ -518,7 +560,7 @@ export default function CustomerSupportPage() {
           }}
         />
         <FilterItem
-          label="Other"
+          label={t("support.other")}
           active={issueFilter === "other"}
           count={fc.issue.other}
           icon={<ArchiveIcon size={16} />}
@@ -544,11 +586,11 @@ export default function CustomerSupportPage() {
               setIsPanel1Visible((v) => !v);
             }
           }}
-          aria-label={isMobile ? "Open filters" : "Toggle inbox sidebar"}
+          aria-label={isMobile ? t("support.openFilters") : t("support.toggleSidebar")}
         >
           <MenuIcon size={18} />
         </button>
-        <span className={styles.convListTitle}>{listHeading(menuFilter, channelFilter, statusFilter, issueFilter)}</span>
+        <span className={styles.convListTitle}>{listHeading(menuFilter, channelFilter, statusFilter, issueFilter, t)}</span>
         <button
           type="button"
           className={`${styles.iconBtn} ${searchOpen ? styles.iconBtnActive : ""}`}
@@ -564,20 +606,20 @@ export default function CustomerSupportPage() {
           <input
             type="search"
             className={styles.convListSearchInput}
-            placeholder="Search by name or message…"
+            placeholder={t("support.searchPlaceholder")}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            aria-label="Filter conversation list"
+            aria-label={t("support.filterListAria")}
           />
         </div>
       ) : null}
       {filtered.length === 0 ? (
         <p style={{ padding: "var(--space-lg)", color: "var(--text-tertiary)", fontSize: "var(--font-size-sm)" }}>
-          No conversations match these filters.
+          {t("support.noMatches")}
         </p>
       ) : (
         filtered.map((c) => {
-          const t = threadsById[c.id];
+          const threadRow = threadsById[c.id];
           const unreadNode =
             c.readReceipt === "delivered" ? (
               <DoubleCheckIcon size={14} color="var(--brand-primary)" />
@@ -592,9 +634,9 @@ export default function CustomerSupportPage() {
               time={c.timeLabel}
               channel={platformChannelToCardChannel(c.channel)}
               active={c.id === selectedId}
-              avatarUrl={t?.avatarUrl}
+              avatarUrl={threadRow?.avatarUrl}
               unread={unreadNode}
-              issueType={c.issueType ? ISSUE_LABEL[c.issueType] : undefined}
+              issueType={c.issueType ? t(ISSUE_LABEL_KEYS[c.issueType]) : undefined}
               onClick={() => openThread(c.id)}
               contextMeta={{
                 channel: platformToInboxChannel(c.channel),
@@ -620,7 +662,7 @@ export default function CustomerSupportPage() {
             ticketId={thread.ticketId}
             onBack={isMobile ? () => setMobilePanel("list") : undefined}
           >
-            <button type="button" className={styles.iconBtn} aria-label="Search in sidebar" onClick={() => setSearchOpen(true)}>
+            <button type="button" className={styles.iconBtn} aria-label={t("support.searchInThread")} onClick={() => setSearchOpen(true)}>
               <SearchIcon size={20} />
             </button>
             <div className={styles.headerMenuWrapper} onMouseDown={(e) => e.stopPropagation()}>
@@ -646,7 +688,7 @@ export default function CustomerSupportPage() {
                       setHeaderMenuOpen(false);
                     }}
                   >
-                    Mark Important
+                    {t("support.markImportant")}
                   </button>
                   <button
                     type="button"
@@ -657,7 +699,7 @@ export default function CustomerSupportPage() {
                       setHeaderMenuOpen(false);
                     }}
                   >
-                    Move to trash
+                    {t("support.moveToTrash")}
                   </button>
                 </div>
               ) : null}
@@ -684,7 +726,7 @@ export default function CustomerSupportPage() {
         <ReplyBox onSend={(payload) => selectedId && sendReply(selectedId, payload)} disabled={!selectedId} />
       </>
     ) : (
-      <div style={{ padding: "var(--space-2xl)", color: "var(--text-tertiary)", textAlign: "center" }}>Select a conversation</div>
+      <div style={{ padding: "var(--space-2xl)", color: "var(--text-tertiary)", textAlign: "center" }}>{t("support.selectConversation")}</div>
     );
 
   return (
@@ -693,11 +735,28 @@ export default function CustomerSupportPage() {
         panel1={filterPanel}
         panel2={conversationList}
         panel3={activeChat}
-        panel1Title="Inbox"
+        panel1Title={t("support.inbox")}
         mobilePanel={mobilePanel}
         onMobilePanelChange={setMobilePanel}
         hidePanel1={!isPanel1Visible && !isMobile}
       />
     </div>
+  );
+}
+
+function LoadingInboxFallback() {
+  const { t } = useLanguage();
+  return (
+    <div style={{ padding: "var(--space-2xl)", color: "var(--text-tertiary)", textAlign: "center" }}>
+      {t("support.loadingInbox")}
+    </div>
+  );
+}
+
+export default function CustomerSupportPage() {
+  return (
+    <Suspense fallback={<LoadingInboxFallback />}>
+      <CustomerSupportPageContent />
+    </Suspense>
   );
 }

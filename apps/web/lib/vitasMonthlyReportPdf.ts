@@ -1,5 +1,11 @@
 import { jsPDF } from "jspdf";
 import {
+  createTranslator,
+  readStoredLocale,
+  type AppLocale,
+  type TranslationKey,
+} from "../app/i18n/translations";
+import {
   formatResponseDuration,
   getAgentPerformanceRows,
   getMonthlyReportSnapshot,
@@ -70,7 +76,9 @@ function pdfCell(
 }
 
 /** Two-page Vitas monthly summary — matches dashboard export template. */
-export function downloadVitasMonthlySummaryPdf(filters: ReportFilters): void {
+export function downloadVitasMonthlySummaryPdf(filters: ReportFilters, locale?: AppLocale): void {
+  const lang = locale ?? readStoredLocale();
+  const t = createTranslator(lang);
   const report = getMonthlyReportSnapshot(filters);
   const { rows: agentRows } = getAgentPerformanceRows(filters);
   const channelCards = getPdfChannelCards(filters);
@@ -100,14 +108,18 @@ export function downloadVitasMonthlySummaryPdf(filters: ReportFilters): void {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.setTextColor(210, 210, 208);
-  const meta = [`Monthly Summary Report`, `Period: ${periodShort}`, `Generated: ${generated} · ${report.filterChips}`];
+  const meta = [
+    t("export.pdf.monthlyTitle"),
+    `${lang === "ar" ? "الفترة" : "Period"}: ${periodShort}`,
+    `${lang === "ar" ? "تاريخ الإنشاء" : "Generated"}: ${generated} · ${report.filterChips}`,
+  ];
   meta.forEach((ln, i) => doc.text(ln, pageW - margin, 8 + i * 4.2, { align: "right" }));
 
   let y = 30;
   doc.setTextColor(...CHARCOAL);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(17);
-  doc.text("Executive Summary", margin, y);
+  doc.text(t("export.pdf.executiveSummary"), margin, y);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.setTextColor(...GRAY);
@@ -172,7 +184,7 @@ export function downloadVitasMonthlySummaryPdf(filters: ReportFilters): void {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.5);
   doc.setTextColor(...CHARCOAL);
-  doc.text("CONVERSATION VOLUME & CONVERSION TREND", margin, y);
+  doc.text(t("export.pdf.conversationVolume"), margin, y);
   y += 7;
 
   const chartH = 54;
@@ -247,7 +259,7 @@ export function downloadVitasMonthlySummaryPdf(filters: ReportFilters): void {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.5);
   doc.setTextColor(...CHARCOAL);
-  doc.text("AGENT PERFORMANCE SUMMARY", margin, y);
+  doc.text(t("export.pdf.agentSummary"), margin, y);
   y += 6;
 
   const tblL = margin;
@@ -352,7 +364,7 @@ export function downloadVitasMonthlySummaryPdf(filters: ReportFilters): void {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.setTextColor(...WHITE);
-  doc.text(`Vitas · Monthly Summary Report · ${periodShort}`, margin, 7);
+  doc.text(`Vitas · ${t("export.pdf.monthlyTitle")} · ${periodShort}`, margin, 7);
   doc.setTextColor(...LIME);
   doc.text("Page 2 / 2", pageW - margin, 7, { align: "right" });
 

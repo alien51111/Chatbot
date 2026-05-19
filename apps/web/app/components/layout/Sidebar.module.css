@@ -1,14 +1,14 @@
 .sidebar {
   position: fixed;
   top: 0;
-  left: 0;
+  inset-inline-start: 0;
   width: var(--sidebar-width);
   height: 100vh;
   background: var(--sidebar-bg);
   display: flex;
   flex-direction: column;
   z-index: var(--z-sidebar);
-  border-right: 1px solid var(--sidebar-border);
+  border-inline-end: 1px solid var(--sidebar-border);
   overflow-y: auto;
   overflow-x: hidden;
   transition: width var(--transition-base);
@@ -18,7 +18,7 @@
 .collapseRail {
   position: absolute;
   top: 0;
-  right: 0;
+  inset-inline-end: 0;
   width: 14px;
   height: 100%;
   padding: 0;
@@ -37,7 +37,7 @@
 .collapseChevron {
   position: absolute;
   top: 50%;
-  right: 1px;
+  inset-inline-end: 1px;
   transform: translateY(-50%);
   display: flex;
   align-items: center;

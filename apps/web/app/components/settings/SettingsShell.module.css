@@ -13,7 +13,7 @@
   flex-shrink: 0;
   padding: var(--space-2xl) var(--space-lg);
   background: var(--content-bg-elevated);
-  border-right: 1px solid var(--content-border);
+  border-inline-end: 1px solid var(--content-border);
 }
 
 .subNavTitle {
@@ -21,7 +21,7 @@
   font-weight: 700;
   color: var(--text-primary);
   margin-bottom: var(--space-xl);
-  padding-left: var(--space-sm);
+  padding-inline-start: var(--space-sm);
 }
 
 .subNavList {

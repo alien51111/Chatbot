@@ -16,6 +16,9 @@ import {
   getQualificationPreviousVolume,
   qualTrendLabel,
 } from "../../lib/platformActivity";
+import { useLanguage } from "../context/LanguageContext";
+import { QUAL_PERIOD_KEYS } from "../i18n/translations";
+import { getFlowAnswersForLead, type FlowAnswerRecord } from "../../lib/flowAnswersStore";
 
 const BRAND_GREEN = "#c2cd23";
 const NOT_QUALIFIED_RED = "#e05252";
@@ -28,12 +31,6 @@ const CHANNEL_BAR = {
 
 const STATUS_OPTIONS: Array<Status | "All"> = ["All", "Qualified", "Not Qualified", "Pending"];
 const CHANNEL_OPTIONS: Array<Channel | "All"> = ["All", "WhatsApp", "Facebook", "Instagram", "Website", "App"];
-
-const QUAL_PERIOD_LABEL: Record<Period, string> = {
-  day: "This Day",
-  week: "This Week",
-  month: "This Month",
-};
 
 const QUAL_PERIOD_ORDER: Period[] = ["day", "week", "month"];
 
@@ -138,6 +135,7 @@ function scorePercent(rows: CriterionRow[]) {
 }
 
 export default function QualificationsPage() {
+  const { t } = useLanguage();
   const [activeTime, setActiveTime] = useState<Period>("week");
   const [periodFilterOpen, setPeriodFilterOpen] = useState(false);
   const periodFilterRef = useRef<HTMLDivElement>(null);
@@ -156,7 +154,7 @@ export default function QualificationsPage() {
 
   const activeData = useMemo(() => getQualificationVolumeSeries(activeTime), [activeTime]);
   const chartLabels = activeData.labels;
-  const periodPhrase = QUAL_PERIOD_LABEL[activeTime];
+  const periodPhrase = t(QUAL_PERIOD_KEYS[activeTime]);
 
   const onPeriodFilterDocClick = useCallback((e: MouseEvent) => {
     if (!periodFilterRef.current?.contains(e.target as Node)) {
@@ -205,35 +203,35 @@ export default function QualificationsPage() {
     const tP = qualTrendLabel(latestTotals.pending, prev.p);
     return [
       {
-        label: "Total Assessed",
+        label: t("qual.stat.totalAssessed"),
         value: latestTotals.totalAssessed,
         delta: tA.delta,
         trend: tA.trend,
         tone: "dark" as const,
       },
       {
-        label: "Qualified",
+        label: t("qual.stat.qualified"),
         value: latestTotals.qualified,
         delta: tQ.delta,
         trend: tQ.trend,
         tone: "accent" as const,
       },
       {
-        label: "Not Qualified",
+        label: t("qual.stat.notQualified"),
         value: latestTotals.notQualified,
         delta: tN.delta,
         trend: tN.trend,
         tone: "neutral" as const,
       },
       {
-        label: "Pending",
+        label: t("qual.stat.pending"),
         value: latestTotals.pending,
         delta: tP.delta,
         trend: tP.trend,
         tone: "neutralLight" as const,
       },
     ];
-  }, [latestTotals, activeTime]);
+  }, [latestTotals, activeTime, t]);
 
   const chartWidth = 560;
   const chartHeight = 260;
@@ -271,9 +269,9 @@ export default function QualificationsPage() {
   const yTicks = [0, 1, 2, 3, 4].map((n) => Math.round((maxY / 4) * n));
 
   const donutData = [
-    { label: "Qualified", value: latestTotals.qualified, color: BRAND_GREEN },
-    { label: "Not Qualified", value: latestTotals.notQualified, color: NOT_QUALIFIED_RED },
-    { label: "Pending", value: latestTotals.pending, color: PENDING_GRAY },
+    { label: t("qual.stat.qualified"), value: latestTotals.qualified, color: BRAND_GREEN },
+    { label: t("qual.stat.notQualified"), value: latestTotals.notQualified, color: NOT_QUALIFIED_RED },
+    { label: t("qual.stat.pending"), value: latestTotals.pending, color: PENDING_GRAY },
   ];
   const donutTotal = donutData.reduce((sum, segment) => sum + segment.value, 0);
   const qualifiedPct = donutTotal ? Math.round((latestTotals.qualified / donutTotal) * 100) : 0;
@@ -308,7 +306,15 @@ export default function QualificationsPage() {
   });
 
   const exportCsv = () => {
-    const header = ["Name", "Phone", "Location", "Channel", "Status", "Conversation", "Time"];
+    const header = [
+      t("qual.csv.name"),
+      t("qual.csv.phone"),
+      t("qual.csv.location"),
+      t("qual.csv.channel"),
+      t("qual.csv.status"),
+      t("qual.csv.conversation"),
+      t("qual.csv.time"),
+    ];
     const rows = filteredApplicants.map((a) => [
       a.name,
       a.phone,
@@ -335,6 +341,15 @@ export default function QualificationsPage() {
 
   const selectedApplicant = APPLICANTS.find((applicant) => applicant.id === selectedApplicantId) ?? null;
   const selectedScore = selectedApplicant ? scorePercent(selectedApplicant.criteriaRows) : null;
+  const [flowAnswers, setFlowAnswers] = useState<FlowAnswerRecord[]>([]);
+
+  useEffect(() => {
+    if (!selectedApplicant) {
+      setFlowAnswers([]);
+      return;
+    }
+    setFlowAnswers(getFlowAnswersForLead(String(selectedApplicant.id)));
+  }, [selectedApplicant]);
 
   const handleCopy = async (value: string, field: "phone" | "email") => {
     try {
@@ -371,7 +386,7 @@ export default function QualificationsPage() {
   return (
     <div className={styles.page}>
       <header className={styles.pageHeader}>
-        <h1 className={styles.pageTitle}>Loan qualification assessment overview</h1>
+        <h1 className={styles.pageTitle}>{t("qual.title")}</h1>
         <div className={styles.headerActions}>
           <div className={styles.filterWrap} ref={periodFilterRef}>
             <button
@@ -412,7 +427,7 @@ export default function QualificationsPage() {
                       setPeriodFilterOpen(false);
                     }}
                   >
-                    {QUAL_PERIOD_LABEL[key]}
+                    {t(QUAL_PERIOD_KEYS[key])}
                   </button>
                 ))}
               </div>
@@ -420,7 +435,7 @@ export default function QualificationsPage() {
           </div>
           <button type="button" className={styles.headerExport} onClick={exportCsv}>
             <DownloadIcon size={16} color="#1a1a1a" />
-            Export
+            {t("qual.export")}
           </button>
         </div>
       </header>
@@ -456,18 +471,18 @@ export default function QualificationsPage() {
 
           <article className={styles.areaCard}>
             <header className={styles.cardHeader}>
-              <h2 className={styles.cardTitle}>Qualification volume</h2>
-              <p className={styles.cardSubtitle}>Trend of qualified vs not qualified assessments</p>
+              <h2 className={styles.cardTitle}>{t("qual.volumeTitle")}</h2>
+              <p className={styles.cardSubtitle}>{t("qual.volumeSubtitle")}</p>
             </header>
 
             <div className={styles.areaLegend}>
               <div className={styles.legendItem}>
                 <span className={styles.legendDot} style={{ background: BRAND_GREEN }} />
-                Qualified
+                {t("qual.stat.qualified")}
               </div>
               <div className={styles.legendItem}>
                 <span className={styles.legendDot} style={{ background: NOT_QUALIFIED_RED }} />
-                Not Qualified
+                {t("qual.stat.notQualified")}
               </div>
             </div>
 
@@ -545,8 +560,8 @@ export default function QualificationsPage() {
                     }}
                   >
                     <strong>{chartLabels[hoverIndex]}</strong>
-                    <span>Qualified: {activeData.qualified[hoverIndex] ?? 0}</span>
-                    <span>Not qualified: {activeData.notQualified[hoverIndex] ?? 0}</span>
+                    <span>{t("qual.tooltipQualified", { count: activeData.qualified[hoverIndex] ?? 0 })}</span>
+                    <span>{t("qual.tooltipNotQualified", { count: activeData.notQualified[hoverIndex] ?? 0 })}</span>
                   </div>
                 )}
               </div>
@@ -562,8 +577,8 @@ export default function QualificationsPage() {
           <div className={styles.bottomWidgets}>
             <article className={styles.donutCard}>
               <header className={styles.cardHeader}>
-                <h2 className={styles.cardTitle}>Qualification split</h2>
-                <p className={styles.cardSubtitle}>Share of outcomes in this period</p>
+                <h2 className={styles.cardTitle}>{t("qual.splitTitle")}</h2>
+                <p className={styles.cardSubtitle}>{t("qual.splitSubtitle")}</p>
               </header>
 
               <div className={styles.donutContentRow}>
@@ -631,8 +646,8 @@ export default function QualificationsPage() {
 
             <article className={styles.channelCard}>
               <header className={styles.cardHeader}>
-                <h2 className={styles.cardTitle}>Leads by channel</h2>
-                <p className={styles.cardSubtitle}>Where conversations started</p>
+                <h2 className={styles.cardTitle}>{t("qual.channelTitle")}</h2>
+                <p className={styles.cardSubtitle}>{t("qual.channelSubtitle")}</p>
               </header>
               <ul className={styles.channelList}>
                 {leadsByChannel.map((row) => (
@@ -664,8 +679,8 @@ export default function QualificationsPage() {
           <section className={styles.listCard}>
             <div className={styles.listCardStatic}>
               <header className={styles.applicantHeader}>
-                <h2 className={styles.cardTitle}>Applicants</h2>
-                <p className={styles.cardSubtitle}>Latest assessments</p>
+                <h2 className={styles.cardTitle}>{t("qual.applicantsTitle")}</h2>
+                <p className={styles.cardSubtitle}>{t("qual.applicantsSubtitle")}</p>
               </header>
 
               <div className={styles.applicantToolbar} ref={applicantFilterRef}>
@@ -692,7 +707,7 @@ export default function QualificationsPage() {
                   {applicantFiltersOpen ? (
                     <div id="applicant-filters-panel" className={styles.applicantFilterPopover} role="group" aria-label="Applicant filters">
                       <label className={styles.applicantFilterField}>
-                        <span className={styles.applicantFilterLabel}>Status</span>
+                        <span className={styles.applicantFilterLabel}>{t("qual.filterStatus")}</span>
                         <select
                           value={statusFilter}
                           onChange={(event) => setStatusFilter(event.target.value as Status | "All")}
@@ -701,13 +716,13 @@ export default function QualificationsPage() {
                         >
                           {STATUS_OPTIONS.map((option) => (
                             <option value={option} key={option}>
-                              {option === "All" ? "All statuses" : option}
+                              {option === "All" ? t("qual.allStatuses") : option}
                             </option>
                           ))}
                         </select>
                       </label>
                       <label className={styles.applicantFilterField}>
-                        <span className={styles.applicantFilterLabel}>Channel</span>
+                        <span className={styles.applicantFilterLabel}>{t("qual.filterChannel")}</span>
                         <select
                           value={channelFilter}
                           onChange={(event) => setChannelFilter(event.target.value as Channel | "All")}
@@ -716,7 +731,7 @@ export default function QualificationsPage() {
                         >
                           {CHANNEL_OPTIONS.map((option) => (
                             <option value={option} key={option}>
-                              {option === "All" ? "All channels" : option}
+                              {option === "All" ? t("qual.allChannels") : option}
                             </option>
                           ))}
                         </select>
@@ -729,7 +744,7 @@ export default function QualificationsPage() {
                   <input
                     type="search"
                     value={searchQuery}
-                    placeholder="Search by name or phone"
+                    placeholder={t("qual.searchPlaceholder")}
                     onChange={(event) => setSearchQuery(event.target.value)}
                     className={styles.applicantSearchInput}
                     aria-label="Search applicants"
@@ -779,7 +794,7 @@ export default function QualificationsPage() {
               ))}
 
               {filteredApplicants.length === 0 && (
-                <div className={styles.emptyState}>No applicants match your current filters.</div>
+                <div className={styles.emptyState}>{t("qual.noMatches")}</div>
               )}
               </div>
             </div>
@@ -878,6 +893,48 @@ export default function QualificationsPage() {
                   <dd>{selectedApplicant.branch}</dd>
                 </div>
               </dl>
+            </section>
+
+            <section className={styles.flowAnswersSection}>
+              <h3 className={styles.panelSectionTitle}>Answers from Automated Flows</h3>
+              {flowAnswers.length === 0 ? (
+                <p className={styles.flowAnswersEmpty}>
+                  No automated flow answers collected yet for this applicant.
+                </p>
+              ) : (
+                <table className={styles.flowAnswersTable}>
+                  <thead>
+                    <tr>
+                      <th>Question</th>
+                      <th>Answer</th>
+                      <th>Flow</th>
+                      <th>Date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {flowAnswers.map((record, i) => (
+                      <tr key={i}>
+                        <td>{record.questionText}</td>
+                        <td>
+                          {typeof record.answer === "boolean" ? (
+                            <span
+                              className={
+                                record.answer ? styles.flowAnswerYes : styles.flowAnswerNo
+                              }
+                            >
+                              {record.answer ? "Yes" : "No"}
+                            </span>
+                          ) : (
+                            String(record.answer ?? "—")
+                          )}
+                        </td>
+                        <td>{record.flowName}</td>
+                        <td>{new Date(record.answeredAt).toLocaleDateString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </section>
 
             <div className={styles.panelActions}>

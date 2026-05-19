@@ -14,6 +14,7 @@ import {
 } from "../icons";
 import type { SupportIssueType } from "../../../lib/platformConversations";
 import type { InboxChannelFilter, SupportIssueFilter, SupportStatusFilter } from "../../../lib/inboxFilters";
+import { useLanguage } from "../../context/LanguageContext";
 
 export type ChatMobilePanel = "filters" | "list" | "chat";
 
@@ -512,6 +513,7 @@ export function ChatHeader({
   ticketId?: string;
   onBack?: () => void;
 }) {
+  const { t } = useLanguage();
   return (
     <div className={styles.chatHeader}>
       <div className={styles.chatHeaderLeft}>
@@ -531,7 +533,7 @@ export function ChatHeader({
         </div>
       </div>
       <div className={styles.chatHeaderActions}>
-        {ticketId && <span className={styles.chatHeaderTicketId}>Ticket ID= {ticketId}</span>}
+        {ticketId && <span className={styles.chatHeaderTicketId}>{t("chat.ticketId", { id: ticketId })}</span>}
         {children}
       </div>
     </div>
@@ -544,6 +546,7 @@ export function MessageBubble({
   time,
   isAgent = false,
   agentName = "Noor",
+  agentLabel,
   avatarUrl,
   attachmentUrl,
   attachmentKind,
@@ -554,11 +557,14 @@ export function MessageBubble({
   time: string;
   isAgent?: boolean;
   agentName?: string;
+  /** When set, shown instead of `Agent {agentName}` (e.g. "AI"). */
+  agentLabel?: string;
   avatarUrl?: string;
   attachmentUrl?: string;
   attachmentKind?: "image" | "file";
   attachmentName?: string;
 }) {
+  const { t } = useLanguage();
   const [aiSummary, setAiSummary] = React.useState<string | null>(null);
   const [aiLoading, setAiLoading] = React.useState(false);
   const aiSource = text.trim() || attachmentName || "";
@@ -594,7 +600,7 @@ export function MessageBubble({
       )}
       {isAgent && (
         <div className={styles.msgHeaderAgent}>
-          <span className={styles.msgSender}>Agent {agentName}</span>
+          <span className={styles.msgSender}>{agentLabel ?? `Agent ${agentName}`}</span>
         </div>
       )}
       <div className={styles.msgBubbleRow}>
@@ -625,7 +631,7 @@ export function MessageBubble({
       </div>
       {aiLoading && (
         <div className={`${styles.msgAiSummary} ${isAgent ? styles.msgAiSummaryAgent : ""}`}>
-          <span className={styles.aiLoadingDots}>Analyzing…</span>
+          <span className={styles.aiLoadingDots}>{t("chat.analyzing")}</span>
         </div>
       )}
       {aiSummary && (
@@ -646,6 +652,7 @@ export function ReplyBox({
   disabled?: boolean;
   placeholder?: string;
 }) {
+  const { t } = useLanguage();
   const [text, setText] = React.useState("");
   const [emojiOpen, setEmojiOpen] = React.useState(false);
   const [qualMenuOpen, setQualMenuOpen] = React.useState(false);
@@ -895,7 +902,7 @@ export function ReplyBox({
           {savedOpen ? (
             <div className={styles.replySavedPopover} role="dialog" aria-label="Saved replies">
               <div className={styles.replySavedHeader}>
-                <span className={styles.replySavedHeading}>Saved replies</span>
+                <span className={styles.replySavedHeading}>{t("chat.savedReplies")}</span>
                 <button
                   type="button"
                   className={styles.replySavedPlusBtn}
@@ -941,7 +948,7 @@ export function ReplyBox({
               ) : null}
               <div className={styles.replySavedList}>
                 {savedReplies.length === 0 ? (
-                  <p className={styles.replySavedEmpty}>No saved replies yet. Tap + to add one.</p>
+                  <p className={styles.replySavedEmpty}>{t("chat.noSavedReplies")}</p>
                 ) : (
                   savedReplies.map((r) => (
                     <div key={r.id} className={styles.replySavedRow}>

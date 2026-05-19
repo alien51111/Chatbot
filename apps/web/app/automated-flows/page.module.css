@@ -92,6 +92,32 @@
   color: var(--text-primary);
 }
 
+.flowsPaneActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-shrink: 0;
+}
+
+.testFlowsBtn {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--flows-divider);
+  background: var(--flows-column-bg);
+  color: var(--text-primary);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  white-space: nowrap;
+  font-family: inherit;
+}
+
+.testFlowsBtn:hover {
+  border-color: var(--brand-primary);
+  background: rgba(194, 205, 35, 0.1);
+}
+
 .newFlowBtn {
   display: inline-flex;
   align-items: center;
@@ -103,9 +129,189 @@
   font-size: var(--font-size-xs);
   font-weight: 700;
   white-space: nowrap;
+  font-family: inherit;
 }
 
 .newFlowBtn:hover {
+  background: var(--brand-primary-dark);
+}
+
+.greetingCard {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  margin-bottom: var(--space-xs);
+  border-radius: var(--radius-lg);
+  background: var(--flows-column-bg);
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.greetingCardOn {
+  border: 1px solid rgba(194, 205, 35, 0.65);
+  box-shadow:
+    inset 0 0 0 1px rgba(194, 205, 35, 0.12),
+    0 4px 14px rgba(194, 205, 35, 0.1);
+}
+
+.greetingCardOff {
+  border: 1px solid var(--flows-divider);
+  box-shadow: none;
+}
+
+.greetingHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.greetingTitle {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.greetingMuted {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+  line-height: 1.45;
+}
+
+.greetingHint {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.greetingChoicesBlock {
+  margin-top: var(--space-xs);
+  padding-top: var(--space-sm);
+  border-top: 1px dashed var(--flows-divider);
+}
+
+.greetingChoicesLabel {
+  margin: 0 0 var(--space-xs);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.greetingChoicesEmpty {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+  line-height: 1.4;
+}
+
+.greetingChoicesList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.greetingChoiceChip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--flows-divider);
+  background: var(--flows-column-bg);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+  font-family: inherit;
+  line-height: 1.3;
+}
+
+.greetingChoiceChip:hover {
+  border-color: var(--brand-primary);
+}
+
+.greetingChoiceChipSelected {
+  border-color: var(--brand-primary);
+  background: rgba(194, 205, 35, 0.14);
+}
+
+.canvasSwitchOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: rgba(249, 249, 249, 0.55);
+  pointer-events: none;
+}
+
+[data-theme="dark"] .canvasSwitchOverlay {
+  background: rgba(20, 20, 20, 0.45);
+}
+
+.greetingTa,
+.greetingTaDisabledField {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: var(--radius-md);
+  padding: var(--space-sm) var(--space-md);
+  font-size: var(--font-size-sm);
+  font-family: inherit;
+  color: var(--text-primary);
+  line-height: 1.45;
+  resize: vertical;
+  field-sizing: content;
+  min-height: calc(4 * 1.45rem + var(--space-md));
+}
+
+.greetingTa {
+  border: 1px solid var(--flows-divider);
+  background: var(--flows-column-bg);
+}
+
+.greetingTa:focus {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 1px;
+}
+
+.greetingTaDisabledField {
+  border: 1px dashed var(--flows-divider);
+  background: rgba(0, 0, 0, 0.02);
+  color: var(--text-tertiary);
+  opacity: 0.85;
+  cursor: not-allowed;
+}
+
+[data-theme="dark"] .greetingTaDisabledField {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.greetingSaveRow {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.greetingSave {
+  padding: var(--space-xs) var(--space-lg);
+  border-radius: var(--radius-full);
+  border: none;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  background: var(--brand-primary);
+  color: #1a1a1a;
+  cursor: pointer;
+}
+
+.greetingSave:hover {
   background: var(--brand-primary-dark);
 }
 
@@ -153,6 +359,18 @@
     border-color var(--transition-fast);
 }
 
+.flowRowClickable {
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  font-family: inherit;
+}
+
+.flowRowClickable:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
 .flowRow:last-child {
   border-bottom-color: transparent;
 }
@@ -182,13 +400,9 @@
   gap: var(--space-sm);
 }
 
-.flowRowSelect {
-  flex: 1;
-  text-align: left;
-  min-width: 0;
-}
-
 .flowRowName {
+  flex: 1;
+  min-width: 0;
   font-size: var(--font-size-md);
   font-weight: 700;
   color: var(--text-primary);
@@ -508,7 +722,7 @@
   background: var(--brand-primary-dark);
 }
 
-/* Canvas stage: scroll/zoom inside .canvasViewport; palette strip at bottom */
+/* Canvas stage: React Flow pans/zooms inside .canvasViewport; add nodes via FAB on canvas */
 .canvasStage {
   flex: 1;
   min-height: 0;
@@ -531,93 +745,14 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-}
-
-.canvasStageFooter {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-sm);
-  padding: var(--space-md) var(--space-md) var(--space-lg);
-  background: var(--flows-column-bg);
-  border-top: 1px solid var(--flows-divider);
-}
-
-.paletteDock {
-  position: relative;
-  z-index: 5;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-  justify-content: center;
-  align-self: center;
-  width: 100%;
-  max-width: 100%;
-  padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-2xl);
-  background: var(--flows-column-bg);
-  border: 1px solid var(--flows-divider);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
-  flex-shrink: 0;
-}
-
-[data-theme="dark"] .paletteDock {
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  /* overlay for deferred flow switch */
+  isolation: isolate;
 }
 
 @media (max-width: 960px) {
   .canvasStage {
     min-height: min(52vh, 520px);
   }
-}
-
-.paletteBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-full);
-  border: 1px solid transparent;
-  background: transparent;
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  color: var(--text-secondary);
-  max-width: 100%;
-}
-
-.paletteBtn:hover {
-  border-color: rgba(194, 205, 35, 0.45);
-  background: rgba(194, 205, 35, 0.06);
-  color: var(--text-primary);
-}
-
-.paletteDot {
-  width: 10px;
-  height: 10px;
-  border-radius: var(--radius-full);
-  flex-shrink: 0;
-}
-
-.paletteTrigger {
-  background: var(--brand-primary);
-}
-
-.paletteCondition {
-  background: var(--status-in-progress);
-}
-
-.paletteAction {
-  background: var(--status-escalated);
-}
-
-.paletteEnd {
-  background: var(--brand-secondary);
-}
-
-.paletteLabel {
-  text-align: left;
-  line-height: 1.3;
 }
 
 .emptyBuilder {
@@ -663,4 +798,123 @@
   background: var(--brand-primary);
   color: #1a1a1a;
   font-weight: 700;
+}
+
+/* Right-click flow context menu */
+.flowContextMenu {
+  position: fixed;
+  z-index: calc(var(--z-tooltip) + 2);
+  min-width: 9.5rem;
+  padding: var(--space-xs);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--content-border);
+  background: var(--content-bg-elevated);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.flowContextMenuItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  padding: var(--space-sm) var(--space-md);
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.flowContextMenuItem:hover,
+.flowContextMenuItem:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.flowContextMenuItemDanger {
+  color: #c53030;
+}
+
+.flowContextMenuItemDanger:hover,
+.flowContextMenuItemDanger:focus-visible {
+  background: rgba(226, 75, 74, 0.1);
+}
+
+/* Deleted-flow undo panel (5s countdown) */
+.undoDeletePanel {
+  pointer-events: auto;
+  width: min(90vw, 22rem);
+  padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--content-border);
+  background: var(--content-bg-elevated);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.undoDeleteHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.undoDeleteTitle {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.undoDeleteName {
+  margin: 2px 0 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+  line-height: 1.35;
+}
+
+.undoDeleteBtn {
+  flex-shrink: 0;
+  padding: var(--space-xs) var(--space-md);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--brand-primary);
+  background: var(--brand-primary);
+  color: #1a1a1a;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.undoDeleteBtn:hover {
+  background: var(--brand-primary-dark);
+}
+
+.undoDeleteCountdown {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.undoDeleteProgress {
+  height: 3px;
+  border-radius: var(--radius-full);
+  background: var(--flows-divider);
+  overflow: hidden;
+}
+
+.undoDeleteProgressBar {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand-primary);
+  transition: width 1s linear;
 }

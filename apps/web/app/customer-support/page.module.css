@@ -175,7 +175,7 @@
 .headerMenu {
   position: absolute;
   top: 100%;
-  right: 0;
+  inset-inline-end: 0;
   margin-top: var(--space-xs);
   background: var(--content-bg-card);
   border: 1px solid var(--content-border);
@@ -198,7 +198,7 @@
   background: transparent;
   color: var(--text-secondary);
   transition: all var(--transition-fast);
-  text-align: left;
+  text-align: start;
 }
 
 .headerMenuItem:hover {

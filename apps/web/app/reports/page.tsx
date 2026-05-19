@@ -13,38 +13,15 @@ import {
 } from "../../lib/reportPanelData";
 import { downloadVitasMonthlySummaryPdf } from "../../lib/vitasMonthlyReportPdf";
 import { ReportDetailPanel } from "./ReportDetailPanel";
+import { useLanguage } from "../context/LanguageContext";
+import { REPORT_CARD_KEYS } from "../i18n/translations";
 
-const reports = [
-  {
-    title: "Monthly Summary Report",
-    desc: "Auto-compiled report — qualified, not qualified, accepted, response times",
-    icon: "📊",
-  },
-  {
-    title: "Channel Breakdown",
-    desc: "Volume and qualification rate per channel",
-    icon: "📡",
-  },
-  {
-    title: "Agent Performance",
-    desc: "Avg. response time · tickets resolved · escalation rate per agent",
-    icon: "👤",
-  },
-  {
-    title: "Conversation Volume",
-    desc: "Daily / weekly / monthly line chart",
-    icon: "📈",
-  },
-  {
-    title: "Geographic Distribution",
-    desc: "Qualified users by branch / region",
-    icon: "🗺️",
-  },
-];
+const REPORT_ICONS = ["📊", "📡", "👤", "📈", "🗺️"];
 
 const CHANNEL_OPTIONS: ReportChannelFilter[] = ["All", "WhatsApp", "Facebook", "Instagram", "Website", "App"];
 
 export default function ReportsPage() {
+  const { t, formatNumber, locale } = useLanguage();
   const [filters, setFilters] = useState<ReportFilters>(() => defaultReportFilters());
   const [panelOpen, setPanelOpen] = useState(false);
   const [panelTab, setPanelTab] = useState<ReportTabId>("overview");
@@ -66,23 +43,30 @@ export default function ReportsPage() {
   }, []);
 
   const handleExportPdf = useCallback(() => {
-    downloadVitasMonthlySummaryPdf(filters);
-  }, [filters]);
+    downloadVitasMonthlySummaryPdf(filters, locale);
+  }, [filters, locale]);
+
+  const channelLabel = (ch: ReportChannelFilter) => {
+    if (ch === "All") return t("reports.allChannels");
+    if (ch === "WhatsApp") return t("channel.whatsapp");
+    if (ch === "Facebook") return t("channel.facebook");
+    if (ch === "Instagram") return t("channel.instagram");
+    return ch;
+  };
 
   return (
     <div className={styles.reports} id="reports-page">
       <div className={styles.pageHeader}>
         <div>
-          <h1 className={styles.pageTitle}>Reports & Analytics</h1>
-          <p className={styles.pageSubtitle}>Generate reports and track KPIs — figures sync with Vitas inbox & qualifications</p>
+          <h1 className={styles.pageTitle}>{t("reports.title")}</h1>
+          <p className={styles.pageSubtitle}>{t("reports.subtitle")}</p>
         </div>
       </div>
 
-      {/* Export Controls */}
       <section className={styles.exportControls} id="export-controls">
         <div className={styles.controlGroup}>
           <label className={styles.controlLabel} htmlFor="reports-start">
-            Date Range
+            {t("reports.dateRange")}
           </label>
           <div className={styles.dateRange}>
             <input
@@ -92,7 +76,7 @@ export default function ReportsPage() {
               value={filters.startISO}
               onChange={(e) => setFilters((f) => ({ ...f, startISO: e.target.value }))}
             />
-            <span className={styles.dateSep}>to</span>
+            <span className={styles.dateSep}>{t("reports.dateTo")}</span>
             <input
               id="reports-end"
               type="date"
@@ -104,7 +88,7 @@ export default function ReportsPage() {
         </div>
         <div className={styles.controlGroup}>
           <label className={styles.controlLabel} htmlFor="reports-channel">
-            Channel
+            {t("reports.channel")}
           </label>
           <select
             id="reports-channel"
@@ -114,14 +98,14 @@ export default function ReportsPage() {
           >
             {CHANNEL_OPTIONS.map((ch) => (
               <option key={ch} value={ch}>
-                {ch === "All" ? "All Channels" : ch}
+                {channelLabel(ch)}
               </option>
             ))}
           </select>
         </div>
         <div className={styles.controlGroup}>
           <label className={styles.controlLabel} htmlFor="reports-role">
-            Role
+            {t("reports.role")}
           </label>
           <select
             id="reports-role"
@@ -129,37 +113,33 @@ export default function ReportsPage() {
             value={filters.role}
             onChange={(e) => setFilters((f) => ({ ...f, role: e.target.value }))}
           >
-            <option>All Roles</option>
-            <option>Admin</option>
-            <option>Loan Officer</option>
-            <option>Customer Support</option>
+            <option value="All Roles">{t("reports.allRoles")}</option>
+            <option value="Admin">{t("reports.role.admin")}</option>
+            <option value="Loan Officer">{t("reports.role.loanOfficer")}</option>
+            <option value="Customer Support">{t("reports.role.customerSupport")}</option>
           </select>
         </div>
         <div className={styles.exportBtns}>
           <button type="button" className={styles.exportBtn} id="export-pdf" onClick={handleExportPdf}>
-            <DownloadIcon size={16} /> Export PDF
+            <DownloadIcon size={16} /> {t("reports.exportPdf")}
           </button>
         </div>
       </section>
 
       <p className={styles.liveStrip} aria-live="polite">
-        Current selection:{" "}
-        <strong>
-          {livePreview.kpi.totalConversations.toLocaleString("en-US")} conversations
-        </strong>
-        ,{" "}
-        <strong>{livePreview.kpi.qualifiedLeads.toLocaleString("en-US")} qualified</strong>,{" "}
-        <strong>{livePreview.kpi.acceptedLoans.toLocaleString("en-US")} accepted loans</strong>
+        {t("reports.liveStrip")}{" "}
+        <strong>{t("reports.conversations", { count: formatNumber(livePreview.kpi.totalConversations) })}</strong>,{" "}
+        <strong>{t("reports.qualified", { count: formatNumber(livePreview.kpi.qualifiedLeads) })}</strong>,{" "}
+        <strong>{t("reports.acceptedLoans", { count: formatNumber(livePreview.kpi.acceptedLoans) })}</strong>
       </p>
 
-      {/* Report Widgets Grid */}
       <section className={styles.reportsGrid} id="reports-grid">
-        {reports.map((report, i) => (
+        {REPORT_CARD_KEYS.map((report, i) => (
           <div key={report.title} className={styles.reportCard}>
-            <div className={styles.reportIcon}>{report.icon}</div>
+            <div className={styles.reportIcon}>{REPORT_ICONS[i]}</div>
             <div className={styles.reportInfo}>
-              <h3 className={styles.reportTitle}>{report.title}</h3>
-              <p className={styles.reportDesc}>{report.desc}</p>
+              <h3 className={styles.reportTitle}>{t(report.title)}</h3>
+              <p className={styles.reportDesc}>{t(report.desc)}</p>
             </div>
             <div className={styles.reportPlaceholder}>
               <div className={styles.placeholderChart}>
@@ -172,7 +152,7 @@ export default function ReportsPage() {
               </div>
             </div>
             <button type="button" className={styles.viewReportBtn} onClick={() => openReport(i)}>
-              View Full Report
+              {t("reports.viewFull")}
             </button>
           </div>
         ))}

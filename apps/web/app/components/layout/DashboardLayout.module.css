@@ -10,9 +10,9 @@
 }
 
 .mainContent {
-  margin-left: var(--sidebar-width);
+  margin-inline-start: var(--sidebar-width);
   margin-top: var(--header-height);
-  transition: margin-left var(--transition-base);
+  transition: margin-inline-start var(--transition-base);
   /* flex-basis 0 + min-width 0 lets the column shrink correctly at any zoom level */
   flex: 1 1 0%;
   min-width: 0;

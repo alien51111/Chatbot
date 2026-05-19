@@ -2,15 +2,18 @@
 
 import React, { useState } from "react";
 import styles from "./page.module.css";
+import { useLanguage } from "../../../context/LanguageContext";
+import type { TranslationKey } from "../../../i18n/translations";
 
-const ROWS = [
-  { key: "leads", label: "New lead notifications", defaultOn: true },
-  { key: "escalation", label: "Escalation alerts", defaultOn: true },
-  { key: "daily", label: "Daily summary reports", defaultOn: true },
-  { key: "weekly", label: "Weekly analytics digest", defaultOn: false },
-] as const;
+const ROWS: { key: string; labelKey: TranslationKey; defaultOn: boolean }[] = [
+  { key: "leads", labelKey: "notifications.leads", defaultOn: true },
+  { key: "escalation", labelKey: "notifications.escalation", defaultOn: true },
+  { key: "daily", labelKey: "notifications.daily", defaultOn: true },
+  { key: "weekly", labelKey: "notifications.weekly", defaultOn: false },
+];
 
 export default function NotificationSettingsPage() {
+  const { t } = useLanguage();
   const [state, setState] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(ROWS.map((r) => [r.key, r.defaultOn]))
   );
@@ -22,18 +25,18 @@ export default function NotificationSettingsPage() {
   return (
     <div className={styles.page}>
       <header className={styles.pageHeader}>
-        <h1 className={styles.pageTitle}>Notifications</h1>
-        <p className={styles.pageSubtitle}>Manage your notification preferences</p>
+        <h1 className={styles.pageTitle}>{t("notifications.title")}</h1>
+        <p className={styles.pageSubtitle}>{t("notifications.subtitle")}</p>
       </header>
 
       <section className={styles.card}>
-        <h2 className={styles.cardSectionTitle}>Email Notifications</h2>
+        <h2 className={styles.cardSectionTitle}>{t("notifications.emailSection")}</h2>
         <ul className={styles.list}>
           {ROWS.map((row) => {
             const on = state[row.key] ?? false;
             return (
               <li key={row.key} className={styles.row}>
-                <span className={styles.rowLabel}>{row.label}</span>
+                <span className={styles.rowLabel}>{t(row.labelKey)}</span>
                 <button
                   type="button"
                   role="switch"
@@ -51,7 +54,7 @@ export default function NotificationSettingsPage() {
 
       <div className={styles.footerActions}>
         <button type="button" className={styles.saveBtn}>
-          Save Changes
+          {t("general.saveChanges")}
         </button>
       </div>
     </div>

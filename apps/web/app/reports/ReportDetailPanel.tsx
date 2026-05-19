@@ -10,14 +10,12 @@ import {
 } from "../../lib/reportPanelData";
 import { downloadExcelCompatibleCsv } from "../../lib/exportTableExcel";
 import { DownloadIcon } from "../components/icons";
+import { useLanguage } from "../context/LanguageContext";
+import { REPORT_TAB_KEYS } from "../i18n/translations";
 import styles from "./reportPanel.module.css";
 
 const LIME = "#c9d63c";
 const NOT_QUALIFIED_GRAY = "#9ca3af";
-
-function formatInt(n: number): string {
-  return n.toLocaleString("en-US");
-}
 
 function exportFileSuffix(filters: ReportFilters): string {
   return `${filters.startISO}_${filters.endISO}`;
@@ -91,14 +89,11 @@ type Props = {
   onTabChange: (t: ReportTabId) => void;
 };
 
-const TABS: { id: ReportTabId; label: string }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "channel", label: "Channel Performance" },
-  { id: "geographic", label: "Geographic Distribution" },
-  { id: "agent", label: "Agent Performance" },
-];
+const TAB_IDS: ReportTabId[] = ["overview", "channel", "geographic", "agent"];
 
 export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChange }: Props) {
+  const { t, formatNumber } = useLanguage();
+  const formatInt = formatNumber;
   const report = useMemo(() => getMonthlyReportSnapshot(filters), [filters]);
   const { rows: agentRows } = useMemo(() => getAgentPerformanceRows(filters), [filters]);
   const geographic = useMemo(() => getGeographicDistribution(filters), [filters]);
@@ -124,6 +119,8 @@ export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChan
   const plotInnerW = barVb.w - 2 * barPadX;
   const groupW = plotInnerW / nBar;
   const innerW = 14;
+  const barGap = 4;
+  const pairW = innerW * 2 + barGap;
   const legendCenterX = barVb.w / 2;
 
   const lineVb = { w: 500, h: 248 };
@@ -200,12 +197,12 @@ export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChan
 
   return (
     <div className={styles.layer} role="dialog" aria-modal="true" aria-labelledby="report-panel-title">
-      <button type="button" className={styles.backdrop} onClick={onClose} aria-label="Close report" />
+      <button type="button" className={styles.backdrop} onClick={onClose} aria-label={t("reports.panel.close")} />
       <div className={styles.shell}>
         <header className={styles.hero}>
           <div className={styles.heroMain}>
             <h2 id="report-panel-title" className={styles.heroTitle}>
-              Monthly Summary Report
+              {t("reports.panel.title")}
             </h2>
             <p className={styles.heroMeta}>
               <span className={styles.heroDates}>{report.rangeLabel}</span>
@@ -217,15 +214,15 @@ export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChan
           </div>
         </header>
 
-        <nav className={styles.tabs} aria-label="Report sections">
-          {TABS.map((t) => (
+        <nav className={styles.tabs} aria-label={t("reports.panel.sections")}>
+          {TAB_IDS.map((tabId) => (
             <button
-              key={t.id}
+              key={tabId}
               type="button"
-              className={`${styles.tab} ${activeTab === t.id ? styles.tabActive : ""}`}
-              onClick={() => onTabChange(t.id)}
+              className={`${styles.tab} ${activeTab === tabId ? styles.tabActive : ""}`}
+              onClick={() => onTabChange(tabId)}
             >
-              {t.label}
+              {t(REPORT_TAB_KEYS[tabId])}
             </button>
           ))}
         </nav>
@@ -235,7 +232,7 @@ export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChan
             <>
               <div className={styles.kpiGrid}>
                 <div className={styles.kpiCard}>
-                  <p className={styles.kpiLab}>Total conversations</p>
+                  <p className={styles.kpiLab}>{t("reports.kpi.totalConversations")}</p>
                   <p className={styles.kpiVal}>{formatInt(report.kpi.totalConversations)}</p>
                   <p
                     className={`${styles.kpiTrend} ${
@@ -246,7 +243,7 @@ export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChan
                   </p>
                 </div>
                 <div className={styles.kpiCard}>
-                  <p className={styles.kpiLab}>Qualified leads</p>
+                  <p className={styles.kpiLab}>{t("reports.kpi.qualifiedLeads")}</p>
                   <p className={styles.kpiVal}>{formatInt(report.kpi.qualifiedLeads)}</p>
                   <p
                     className={`${styles.kpiTrend} ${
@@ -259,7 +256,7 @@ export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChan
                   </p>
                 </div>
                 <div className={styles.kpiCard}>
-                  <p className={styles.kpiLab}>Accepted loans</p>
+                  <p className={styles.kpiLab}>{t("reports.kpi.acceptedLoans")}</p>
                   <p className={styles.kpiVal}>{formatInt(report.kpi.acceptedLoans)}</p>
                   <p
                     className={`${styles.kpiTrend} ${
@@ -272,7 +269,7 @@ export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChan
                   </p>
                 </div>
                 <div className={styles.kpiCard}>
-                  <p className={styles.kpiLab}>Avg. response time</p>
+                  <p className={styles.kpiLab}>{t("reports.kpi.avgResponse")}</p>
                   <p className={styles.kpiVal}>{report.kpi.avgResponseLabel}</p>
                   <p
                     className={`${styles.kpiTrend} ${
@@ -286,8 +283,8 @@ export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChan
 
               <div className={styles.chartRow}>
                 <div className={styles.chartCard}>
-                  <h3 className={styles.chartTitle}>Conversations per month</h3>
-                  <p className={styles.chartCaption}>Qualification volume by month (hover a month for counts).</p>
+                  <h3 className={styles.chartTitle}>{t("reports.chart.conversationsMonth")}</h3>
+                  <p className={styles.chartCaption}>{t("reports.chart.conversationsMonthCaption")}</p>
                   <div
                     ref={barWrapRef}
                     className={styles.chartInteractive}
@@ -296,15 +293,17 @@ export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChan
                     <svg
                       className={styles.chartSvg}
                       viewBox={`0 0 ${barVb.w} ${barChartH}`}
+                      preserveAspectRatio="xMidYMid meet"
                       role="img"
                       aria-label="Qualified and not qualified assessments by month"
                     >
                       {report.conversationBars.map((b, i) => {
-                        const x0 = barPadX + i * groupW + groupW * 0.18;
+                        const groupCenterX = barPadX + i * groupW + groupW / 2;
+                        const x0 = groupCenterX - pairW / 2;
                         const qh = (b.qualified / maxBar) * barMaxPlotH;
                         const nqh = (b.notQualified / maxBar) * barMaxPlotH;
-                        const hitX = x0 - 6;
-                        const hitW = innerW * 2 + 16;
+                        const hitX = groupCenterX - pairW / 2 - 6;
+                        const hitW = pairW + 12;
                         const hitH = base - barPlotTop;
                         return (
                           <g key={b.label + i}>
@@ -327,28 +326,32 @@ export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChan
                               fill={LIME}
                             />
                             <rect
-                              x={x0 + innerW + 4}
+                              x={x0 + innerW + barGap}
                               y={base - nqh}
                               width={innerW}
                               height={Math.max(nqh, 0)}
                               rx={3}
                               fill={NOT_QUALIFIED_GRAY}
                             />
-                            <text x={x0 + innerW} y={monthLabelY} textAnchor="middle" className={styles.chartAxis}>
+                            <text x={groupCenterX} y={monthLabelY} textAnchor="middle" className={styles.chartAxis}>
                               {b.label}
                             </text>
                           </g>
                         );
                       })}
-                      <g transform={`translate(${legendCenterX - 108}, ${legendY})`}>
-                        <rect x={0} y={0} width={10} height={10} fill={LIME} rx={2} />
-                        <text x={16} y={9} className={styles.chartLegend}>
-                          Qualified
-                        </text>
-                        <rect x={108} y={0} width={10} height={10} fill={NOT_QUALIFIED_GRAY} rx={2} />
-                        <text x={124} y={9} className={styles.chartLegend}>
-                          Not qualified
-                        </text>
+                      <g transform={`translate(${legendCenterX}, ${legendY})`}>
+                        <g transform="translate(-72, 0)">
+                          <rect x={-5} y={-1} width={10} height={10} fill={LIME} rx={2} />
+                          <text x={10} y={8} textAnchor="start" className={styles.chartLegend}>
+                            {t("reports.chart.qualified")}
+                          </text>
+                        </g>
+                        <g transform="translate(24, 0)">
+                          <rect x={-5} y={-1} width={10} height={10} fill={NOT_QUALIFIED_GRAY} rx={2} />
+                          <text x={10} y={8} textAnchor="start" className={styles.chartLegend}>
+                            {t("reports.chart.notQualified")}
+                          </text>
+                        </g>
                       </g>
                     </svg>
                     {barTip && (
@@ -364,8 +367,8 @@ export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChan
                 </div>
 
                 <div className={styles.chartCard}>
-                  <h3 className={styles.chartTitle}>Conversion rate trend</h3>
-                  <p className={styles.chartCaption}>Share of assessed leads that qualified (hover the chart).</p>
+                  <h3 className={styles.chartTitle}>{t("reports.chart.conversion")}</h3>
+                  <p className={styles.chartCaption}>{t("reports.chart.conversionCaption")}</p>
                   <div
                     ref={lineOvRef}
                     className={styles.chartInteractive}
@@ -374,6 +377,7 @@ export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChan
                     <svg
                       className={styles.chartSvg}
                       viewBox={`0 0 ${lineVb.w} ${lineVb.h}`}
+                      preserveAspectRatio="xMidYMid meet"
                       role="img"
                       aria-label="Conversion rate by month"
                       onMouseMove={(e) => moveLineTip(e, lineGeoOv.pts, lineOvRef, setLineTipOv)}

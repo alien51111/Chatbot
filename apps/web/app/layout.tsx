@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import DashboardLayout from "./components/layout/DashboardLayout";
 import { CompanySettingsProvider } from "./context/CompanySettingsContext";
+import { LanguageProvider } from "./context/LanguageContext";
 
 export const metadata: Metadata = {
   title: "Vitas Dashboard — Unified Chatbot Platform",
@@ -15,11 +16,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body suppressHydrationWarning>
-        <CompanySettingsProvider>
-          <DashboardLayout>{children}</DashboardLayout>
-        </CompanySettingsProvider>
+        <LanguageProvider>
+          <CompanySettingsProvider>
+            <DashboardLayout>{children}</DashboardLayout>
+          </CompanySettingsProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

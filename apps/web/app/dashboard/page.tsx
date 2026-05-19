@@ -6,10 +6,11 @@ import styles from "./page.module.css";
 import StatusPill from "../components/shared/StatusPill";
 import {
   getDashboardMetrics,
-  PERIOD_LABEL,
   PERIOD_ORDER,
   type DashboardPeriod,
 } from "../../lib/platformActivity";
+import { useLanguage } from "../context/LanguageContext";
+import { PERIOD_KEYS, type TranslationKey } from "../i18n/translations";
 
 /* Arrow link icon used in card corners */
 function ArrowUpRight() {
@@ -31,21 +32,28 @@ function FilterChevron({ open }: { open: boolean }) {
   );
 }
 
-function formatInt(n: number) {
-  return n.toLocaleString("en-US");
-}
-
 const DONUT_R = 48;
 const DONUT_C = 2 * Math.PI * DONUT_R;
 
 export default function DashboardPage() {
+  const { t, formatNumber } = useLanguage();
   const [tooltip, setTooltip] = useState<{ x: number; y: number; content: React.ReactNode } | null>(null);
   const [period, setPeriod] = useState<DashboardPeriod>("today");
   const [filterOpen, setFilterOpen] = useState(false);
   const filterRef = useRef<HTMLDivElement>(null);
 
   const m = getDashboardMetrics(period);
-  const periodPhrase = PERIOD_LABEL[period];
+  const periodPhrase = t(PERIOD_KEYS[period]);
+  const formatInt = formatNumber;
+  const channelLabel = (key: string): string => {
+    const map: Record<string, TranslationKey> = {
+      Instagram: "channel.instagram",
+      Facebook: "channel.facebook",
+      Whatsapp: "channel.whatsapp",
+      WhatsApp: "channel.whatsapp",
+    };
+    return map[key] ? t(map[key]!) : key;
+  };
 
   const { channelBars, barYTicks } = useMemo(() => {
     const maxVal = Math.max(...m.channels.map((c) => c.val), 1);
@@ -61,14 +69,14 @@ export default function DashboardPage() {
 
   const donutSegments = useMemo(() => {
     const { qualified, notQualified, pending } = m;
-    const t = qualified + notQualified + pending;
-    if (t <= 0) {
+    const total = qualified + notQualified + pending;
+    if (total <= 0) {
       return { qLen: 0, nqLen: 0, pLen: 0, pct: 0 };
     }
-    const qLen = (qualified / t) * DONUT_C;
-    const nqLen = (notQualified / t) * DONUT_C;
-    const pLen = (pending / t) * DONUT_C;
-    const pct = Math.round((qualified / t) * 100);
+    const qLen = (qualified / total) * DONUT_C;
+    const nqLen = (notQualified / total) * DONUT_C;
+    const pLen = (pending / total) * DONUT_C;
+    const pct = Math.round((qualified / total) * 100);
     return { qLen, nqLen, pLen, pct };
   }, [m.qualified, m.notQualified, m.pending]);
 
@@ -142,7 +150,7 @@ export default function DashboardPage() {
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2xl)", paddingBottom: "var(--space-2xl)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <h1 style={{ fontSize: "var(--font-size-3xl)", fontWeight: "bold", color: "var(--text-primary)", margin: 0 }}>
-          Dashboard
+          {t("dashboard.title")}
         </h1>
         <div className={styles.headerActions}>
           <div className={styles.filterWrap} ref={filterRef}>
@@ -174,7 +182,7 @@ export default function DashboardPage() {
                       setFilterOpen(false);
                     }}
                   >
-                    {PERIOD_LABEL[key]}
+                    {t(PERIOD_KEYS[key])}
                   </button>
                 ))}
               </div>
@@ -186,7 +194,7 @@ export default function DashboardPage() {
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
-            Export Report
+            {t("dashboard.exportReport")}
           </button>
         </div>
       </div>
@@ -195,65 +203,65 @@ export default function DashboardPage() {
         {/* ─── ROW 1 — 4 top KPI cards ─── */}
         <Link href="/customer-support" className={`${styles.card} ${styles.cardHighlight} ${styles.r1c1} ${styles.cardLink}`}>
           <div className={styles.cardHead}>
-            <span className={styles.cardTitle}>Total conversations</span>
+            <span className={styles.cardTitle}>{t("dashboard.totalConversations")}</span>
             <span className={styles.arrow}><ArrowUpRight /></span>
           </div>
           <span className={styles.bigNum}>{formatInt(m.conversations)}</span>
-          <span className={styles.sub}>{periodPhrase} · Customer support + AI review threads</span>
+          <span className={styles.sub}>{t("dashboard.totalConversationsSub", { period: periodPhrase })}</span>
         </Link>
 
         <Link href="/qualifications" className={`${styles.card} ${styles.r1c2} ${styles.cardLink}`}>
           <div className={styles.cardHead}>
-            <span className={styles.cardTitle}>Qualified leads</span>
+            <span className={styles.cardTitle}>{t("dashboard.qualifiedLeads")}</span>
             <span className={styles.arrow}><ArrowUpRight /></span>
           </div>
           <span className={styles.bigNum}>{formatInt(m.qualified)}</span>
-          <span className={styles.sub}>Passed all criteria · {periodPhrase}</span>
+          <span className={styles.sub}>{t("dashboard.passedCriteria", { period: periodPhrase })}</span>
         </Link>
 
         <Link href="/qualifications" className={`${styles.card} ${styles.r1c3} ${styles.cardLink}`}>
           <div className={styles.cardHead}>
-            <span className={styles.cardTitle}>Not qualified</span>
+            <span className={styles.cardTitle}>{t("dashboard.notQualified")}</span>
             <span className={styles.arrow}><ArrowUpRight /></span>
           </div>
           <span className={styles.bigNum}>{formatInt(m.notQualified)}</span>
-          <span className={styles.sub}>Failed one or more · {periodPhrase}</span>
+          <span className={styles.sub}>{t("dashboard.failedCriteria", { period: periodPhrase })}</span>
         </Link>
 
         <Link href="/qualifications" className={`${styles.card} ${styles.r1c4} ${styles.cardLink}`}>
           <div className={styles.cardHead}>
-            <span className={styles.cardTitle}>Pending / in progress</span>
+            <span className={styles.cardTitle}>{t("dashboard.pendingInProgress")}</span>
             <span className={styles.arrow}><ArrowUpRight /></span>
           </div>
           <span className={styles.bigNum}>{formatInt(m.pending)}</span>
-          <span className={styles.sub}>Awaiting officer · {periodPhrase}</span>
+          <span className={styles.sub}>{t("dashboard.awaitingOfficer", { period: periodPhrase })}</span>
         </Link>
 
         {/* ─── ROW 2–3 — Middle section ─── */}
         <Link href="/ai-responses" className={`${styles.card} ${styles.r2c1} ${styles.cardLink}`}>
           <div className={styles.cardHead}>
-            <span className={styles.cardTitle}>Avg. response time</span>
+            <span className={styles.cardTitle}>{t("dashboard.avgResponseTime")}</span>
             <span className={styles.arrow}><ArrowUpRight /></span>
           </div>
           <span className={styles.bigNum}>{m.avgResponseMin.toFixed(1)}</span>
-          <span className={styles.sub}>Minutes · {periodPhrase}</span>
+          <span className={styles.sub}>{t("dashboard.minutes", { period: periodPhrase })}</span>
         </Link>
 
         <Link href="/customer-support" className={`${styles.card} ${styles.r2c2} ${styles.cardLink}`}>
           <div className={styles.cardHead}>
-            <span className={styles.cardTitle}>Open complaints</span>
+            <span className={styles.cardTitle}>{t("dashboard.openComplaints")}</span>
             <span className={styles.arrow}><ArrowUpRight /></span>
           </div>
           <span className={styles.bigNum}>{formatInt(m.openComplaints)}</span>
-          <span className={styles.sub}>Escalated to support · {periodPhrase}</span>
+          <span className={styles.sub}>{t("dashboard.escalatedSupport", { period: periodPhrase })}</span>
         </Link>
 
         <Link href="/customer-support" className={`${styles.card} ${styles.r2c3} ${styles.cardLink}`}>
           <div className={styles.cardHead}>
-            <span className={styles.cardTitle}>Conversations by channel</span>
+            <span className={styles.cardTitle}>{t("dashboard.conversationsByChannel")}</span>
             <span className={styles.arrow}><ArrowUpRight /></span>
           </div>
-          <span className={styles.sub}>{periodPhrase} — all inboxes</span>
+          <span className={styles.sub}>{t("dashboard.allInboxes", { period: periodPhrase })}</span>
           <div className={styles.barChart}>
             <div className={styles.barY}>
               {barYTicks.map((v) => (
@@ -265,13 +273,13 @@ export default function DashboardPage() {
                 <div
                   key={b.label}
                   className={styles.barCol}
-                  onMouseMove={(e) => handleMouseMove(e, <div><strong>{b.label}</strong><br />{formatInt(b.val)} conversations</div>)}
+                  onMouseMove={(e) => handleMouseMove(e, <div><strong>{channelLabel(b.label)}</strong><br />{t("dashboard.conversationsCount", { count: formatInt(b.val) })}</div>)}
                   onMouseLeave={handleMouseLeave}
                 >
                   <div className={styles.barTrack}>
                     <div className={styles.barFill} style={{ height: `${b.h}%` }} />
                   </div>
-                  <span className={styles.barLbl}>{b.label}</span>
+                  <span className={styles.barLbl}>{channelLabel(b.label)}</span>
                 </div>
               ))}
             </div>
@@ -282,8 +290,8 @@ export default function DashboardPage() {
         <Link href="/qualifications" className={`${styles.card} ${styles.r3c1} ${styles.cardLink}`}>
           <div className={styles.cardHead}>
             <div>
-              <span className={styles.cardTitle}>Qualified vs. not qualified</span>
-              <span className={styles.sub}>Lead distribution · {periodPhrase}</span>
+              <span className={styles.cardTitle}>{t("dashboard.qualifiedVsNot")}</span>
+              <span className={styles.sub}>{t("dashboard.leadDistribution", { period: periodPhrase })}</span>
             </div>
             <span className={styles.arrow}><ArrowUpRight /></span>
           </div>
@@ -301,7 +309,7 @@ export default function DashboardPage() {
                   strokeDasharray={`${donutSegments.qLen} ${DONUT_C - donutSegments.qLen}`}
                   strokeDashoffset="0"
                   transform="rotate(-90 60 60)"
-                  onMouseMove={(e) => handleMouseMove(e, <div><strong>Qualified</strong><br />{formatInt(m.qualified)} leads</div>)}
+                  onMouseMove={(e) => handleMouseMove(e, <div><strong>{t("dashboard.qualified")}</strong><br />{t("dashboard.leadsCount", { count: formatInt(m.qualified) })}</div>)}
                   onMouseLeave={handleMouseLeave}
                   style={{ cursor: "crosshair" }}
                 />
@@ -315,7 +323,7 @@ export default function DashboardPage() {
                   strokeDasharray={`${donutSegments.nqLen} ${DONUT_C - donutSegments.nqLen}`}
                   strokeDashoffset={-donutSegments.qLen}
                   transform="rotate(-90 60 60)"
-                  onMouseMove={(e) => handleMouseMove(e, <div><strong>Not qualified</strong><br />{formatInt(m.notQualified)} leads</div>)}
+                  onMouseMove={(e) => handleMouseMove(e, <div><strong>{t("dashboard.notQualified")}</strong><br />{t("dashboard.leadsCount", { count: formatInt(m.notQualified) })}</div>)}
                   onMouseLeave={handleMouseLeave}
                   style={{ cursor: "crosshair" }}
                 />
@@ -329,7 +337,7 @@ export default function DashboardPage() {
                   strokeDasharray={`${donutSegments.pLen} ${DONUT_C - donutSegments.pLen}`}
                   strokeDashoffset={-(donutSegments.qLen + donutSegments.nqLen)}
                   transform="rotate(-90 60 60)"
-                  onMouseMove={(e) => handleMouseMove(e, <div><strong>Pending</strong><br />{formatInt(m.pending)} leads</div>)}
+                  onMouseMove={(e) => handleMouseMove(e, <div><strong>{t("dashboard.pending")}</strong><br />{t("dashboard.leadsCount", { count: formatInt(m.pending) })}</div>)}
                   onMouseLeave={handleMouseLeave}
                   style={{ cursor: "crosshair" }}
                 />
@@ -339,17 +347,17 @@ export default function DashboardPage() {
             <div className={styles.legend}>
               <div className={styles.legendRow}>
                 <span className={styles.dot} style={{ background: "var(--brand-primary)" }} />
-                <span className={styles.legendLbl}>Qualified</span>
+                <span className={styles.legendLbl}>{t("dashboard.qualified")}</span>
                 <span className={styles.legendVal}>{formatInt(m.qualified)}</span>
               </div>
               <div className={styles.legendRow}>
                 <span className={styles.dot} style={{ background: "var(--brand-secondary)" }} />
-                <span className={styles.legendLbl}>Not qualified</span>
+                <span className={styles.legendLbl}>{t("dashboard.notQualified")}</span>
                 <span className={styles.legendVal}>{formatInt(m.notQualified)}</span>
               </div>
               <div className={styles.legendRow}>
                 <span className={styles.dot} style={{ background: "var(--text-muted)" }} />
-                <span className={styles.legendLbl}>Pending</span>
+                <span className={styles.legendLbl}>{t("dashboard.pending")}</span>
                 <span className={styles.legendVal}>{formatInt(m.pending)}</span>
               </div>
             </div>
@@ -360,8 +368,8 @@ export default function DashboardPage() {
         <Link href="/customer-support" className={`${styles.card} ${styles.r4c1} ${styles.cardLink}`}>
           <div className={styles.cardHead}>
             <div>
-              <span className={styles.cardTitle}>Recent activity</span>
-              <span className={styles.sub}>Latest conversations</span>
+              <span className={styles.cardTitle}>{t("dashboard.recentActivity")}</span>
+              <span className={styles.sub}>{t("dashboard.latestConversations")}</span>
             </div>
             <span className={styles.arrow}><ArrowUpRight /></span>
           </div>
@@ -389,8 +397,8 @@ export default function DashboardPage() {
         <Link href="/reports" className={`${styles.card} ${styles.r4c2} ${styles.cardLink}`}>
           <div className={styles.cardHead}>
             <div>
-              <span className={styles.cardTitle}>Daily conversation volume</span>
-              <span className={styles.sub}>By channel · 7 segments across {periodPhrase.toLowerCase()}</span>
+              <span className={styles.cardTitle}>{t("dashboard.dailyVolume")}</span>
+              <span className={styles.sub}>{t("dashboard.byChannelSegments", { period: periodPhrase })}</span>
             </div>
             <span className={styles.arrow}><ArrowUpRight /></span>
           </div>
@@ -402,7 +410,7 @@ export default function DashboardPage() {
             ].map((ch) => (
               <div key={ch.n} className={styles.chItem}>
                 <span className={styles.chDot} style={{ background: ch.c }} />
-                <span>{ch.n}</span>
+                <span>{channelLabel(ch.n)}</span>
               </div>
             ))}
           </div>
@@ -444,11 +452,11 @@ export default function DashboardPage() {
                       <div>
                         <strong>{d.day}</strong>
                         <br />
-                        Whatsapp: {formatInt(d.wa)}
+                        {channelLabel("Whatsapp")}: {formatInt(d.wa)}
                         <br />
-                        Facebook: {formatInt(d.fb)}
+                        {channelLabel("Facebook")}: {formatInt(d.fb)}
                         <br />
-                        Instagram: {formatInt(d.insta)}
+                        {channelLabel("Instagram")}: {formatInt(d.insta)}
                       </div>
                     ))}
                     onMouseLeave={handleMouseLeave}

@@ -55,17 +55,18 @@ export function FlowNodeGlyph({ kind }: { kind: FlowNodeKind }) {
     case "condition":
       return (
         <svg {...common} aria-hidden>
+          <circle cx="6" cy="6" r="2" stroke={stroke} strokeWidth="1.75" />
+          <circle cx="18" cy="6" r="2" stroke={stroke} strokeWidth="1.75" />
+          <circle cx="12" cy="18" r="2" stroke={stroke} strokeWidth="1.75" />
           <path
-            d="M12 4v6M8 10h8M8 10c-2 2.5-2 7 0 10h8c2-3 2-7.5 0-10"
+            d="M6 8v2a4 4 0 0 0 4 4h6M18 12v6M12 14v6"
             stroke={stroke}
             strokeWidth="1.75"
             strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
           />
         </svg>
       );
-    case "action":
+    case "sendMessage":
       return (
         <svg {...common} aria-hidden>
           <path
@@ -76,18 +77,6 @@ export function FlowNodeGlyph({ kind }: { kind: FlowNodeKind }) {
             fill="none"
           />
           <path d="M7.5 9h7M7.5 12h4" stroke={stroke} strokeWidth="1.65" strokeLinecap="round" />
-        </svg>
-      );
-    case "transferCs":
-      return (
-        <svg {...common} aria-hidden>
-          <path
-            d="M5 12h11M13 9l3 3-3 3"
-            stroke={stroke}
-            strokeWidth="1.75"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
         </svg>
       );
     case "endQualified":

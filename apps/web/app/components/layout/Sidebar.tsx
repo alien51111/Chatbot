@@ -7,6 +7,8 @@ import Image from "next/image";
 import styles from "./Sidebar.module.css";
 import { useSidebarLayout } from "./DashboardLayout";
 import { firstGraphicLetter, useCompanySettings } from "../../context/CompanySettingsContext";
+import { useLanguage } from "../../context/LanguageContext";
+import type { TranslationKey } from "../../i18n/translations";
 import {
   DashboardIcon,
   QualificationsIcon,
@@ -18,13 +20,13 @@ import {
   LogoutIcon,
 } from "../icons";
 
-const menuItems = [
-  { label: "Dashboard", href: "/dashboard", icon: DashboardIcon },
-  { label: "Customer Support", href: "/customer-support", icon: CustomerSupportIcon },
-  { label: "AI-Powered Responses", href: "/ai-responses", icon: AIResponsesIcon },
-  { label: "Qualifications", href: "/qualifications", icon: QualificationsIcon },
-  { label: "Automated Flows", href: "/automated-flows", icon: AutomatedFlowsIcon },
-  { label: "Reports", href: "/reports", icon: ReportsIcon },
+const menuItems: { labelKey: TranslationKey; href: string; icon: typeof DashboardIcon }[] = [
+  { labelKey: "nav.dashboard", href: "/dashboard", icon: DashboardIcon },
+  { labelKey: "nav.customerSupport", href: "/customer-support", icon: CustomerSupportIcon },
+  { labelKey: "nav.aiResponses", href: "/ai-responses", icon: AIResponsesIcon },
+  { labelKey: "nav.qualifications", href: "/qualifications", icon: QualificationsIcon },
+  { labelKey: "nav.automatedFlows", href: "/automated-flows", icon: AutomatedFlowsIcon },
+  { labelKey: "nav.reports", href: "/reports", icon: ReportsIcon },
 ];
 
 const settingsSubAppPaths = [
@@ -36,29 +38,18 @@ const settingsSubAppPaths = [
 ];
 
 const settingsItems = [
-  { label: "General", href: "/settings/general", icon: SettingsIcon, match: "subapp" as const },
+  { labelKey: "nav.general" as const, href: "/settings/general", icon: SettingsIcon, match: "subapp" as const },
 ];
 
-function CollapseChevron({ collapsed }: { collapsed: boolean }) {
+function CollapseChevron({ collapsed, isRtl }: { collapsed: boolean; isRtl: boolean }) {
   const size = 18;
-  if (collapsed) {
-    return (
-      <svg
-        className={styles.collapseChevronIcon}
-        width={size}
-        height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden
-      >
-        <path d="m9 18 6-6-6-6" />
-      </svg>
-    );
-  }
+  const points = collapsed
+    ? isRtl
+      ? "m15 18-6-6 6-6"
+      : "m9 18 6-6-6-6"
+    : isRtl
+      ? "m9 18 6-6-6-6"
+      : "m15 18-6-6 6-6";
   return (
     <svg
       className={styles.collapseChevronIcon}
@@ -72,7 +63,7 @@ function CollapseChevron({ collapsed }: { collapsed: boolean }) {
       strokeLinejoin="round"
       aria-hidden
     >
-      <path d="m15 18-6-6 6-6" />
+      <path d={points} />
     </svg>
   );
 }
@@ -81,6 +72,7 @@ export default function Sidebar() {
   const pathname = usePathname();
   const { sidebarCollapsed, toggleSidebar } = useSidebarLayout();
   const { companyName, companyLogo } = useCompanySettings();
+  const { t, isRtl } = useLanguage();
 
   const brandLetter = useMemo(() => firstGraphicLetter(companyName), [companyName]);
   const hasLogoGraphic = companyLogo.trim() !== "";
@@ -95,19 +87,15 @@ export default function Sidebar() {
         className={styles.collapseRail}
         onClick={toggleSidebar}
         aria-expanded={!sidebarCollapsed}
-        aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+        aria-label={sidebarCollapsed ? t("nav.expandSidebar") : t("nav.collapseSidebar")}
       >
         <span className={styles.collapseChevron}>
-          <CollapseChevron collapsed={sidebarCollapsed} />
+          <CollapseChevron collapsed={sidebarCollapsed} isRtl={isRtl} />
         </span>
       </button>
 
-      {/* Logo */}
       <div className={styles.logo}>
-        <div
-          className={styles.logoBrand}
-          title={sidebarCollapsed ? companyName : undefined}
-        >
+        <div className={styles.logoBrand} title={sidebarCollapsed ? companyName : undefined}>
           {hasLogoGraphic ? (
             <Image
               src={companyLogo}
@@ -124,30 +112,27 @@ export default function Sidebar() {
             </div>
           )}
 
-          {!sidebarCollapsed ? (
-            <span className={styles.logoCompanyName}>{companyName}</span>
-          ) : null}
+          {!sidebarCollapsed ? <span className={styles.logoCompanyName}>{companyName}</span> : null}
         </div>
       </div>
 
-      {/* Navigation */}
       <nav className={styles.nav}>
-        {/* Menu Section */}
         <div className={styles.section}>
-          <span className={styles.sectionLabel}>Menu</span>
+          <span className={styles.sectionLabel}>{t("nav.menu")}</span>
           <ul className={styles.navList}>
             {menuItems.map((item) => {
               const isActive = pathname.startsWith(item.href);
+              const label = t(item.labelKey);
               return (
                 <li key={item.href}>
                   <Link
                     href={item.href}
                     className={`${styles.navLink} ${isActive ? styles.navLinkActive : ""}`}
                     id={`nav-${item.href.replace(/\//g, "-").slice(1)}`}
-                    title={sidebarCollapsed ? item.label : undefined}
+                    title={sidebarCollapsed ? label : undefined}
                   >
                     <item.icon size={17} />
-                    <span className={styles.navLinkLabel}>{item.label}</span>
+                    <span className={styles.navLinkLabel}>{label}</span>
                   </Link>
                 </li>
               );
@@ -155,25 +140,25 @@ export default function Sidebar() {
           </ul>
         </div>
 
-        {/* Settings Section */}
         <div className={styles.section}>
-          <span className={styles.sectionLabel}>Settings</span>
+          <span className={styles.sectionLabel}>{t("nav.settings")}</span>
           <ul className={styles.navList}>
             {settingsItems.map((item) => {
               const isActive =
                 item.match === "subapp"
                   ? settingsSubAppPaths.some((p) => pathname === p)
                   : pathname.startsWith(item.href);
+              const label = t(item.labelKey);
               return (
                 <li key={item.href}>
                   <Link
                     href={item.href}
                     className={`${styles.navLink} ${isActive ? styles.navLinkActive : ""}`}
                     id={`nav-${item.href.replace(/\//g, "-").slice(1)}`}
-                    title={sidebarCollapsed ? item.label : undefined}
+                    title={sidebarCollapsed ? label : undefined}
                   >
                     <item.icon size={17} />
-                    <span className={styles.navLinkLabel}>{item.label}</span>
+                    <span className={styles.navLinkLabel}>{label}</span>
                   </Link>
                 </li>
               );
@@ -182,15 +167,15 @@ export default function Sidebar() {
         </div>
       </nav>
 
-      {/* Logout at Bottom */}
       <div className={styles.userSection}>
         <button
           className={styles.logoutBtn}
           id="logout-button"
-          title={sidebarCollapsed ? "Log Out" : undefined}
+          type="button"
+          title={sidebarCollapsed ? t("nav.logout") : undefined}
         >
           <LogoutIcon size={17} />
-          <span className={styles.logoutLabel}>Log Out</span>
+          <span className={styles.logoutLabel}>{t("nav.logout")}</span>
         </button>
       </div>
     </aside>

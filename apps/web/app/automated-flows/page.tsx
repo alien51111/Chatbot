@@ -1,74 +1,116 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import FlowCanvas from "./FlowCanvas";
+import FlowsClientPreview from "./FlowsClientPreview";
 import FlowTestPanel from "./FlowTestPanel";
 import styles from "./page.module.css";
 import { PencilIcon, PlusIcon, SearchIcon } from "../components/icons";
-import type { FlowDocument, FlowNodeKind } from "./flowTypes";
+import type { FlowDocument, GreetingMessage } from "./flowTypes";
+import { useLanguage } from "../context/LanguageContext";
 import {
   STORAGE_KEY,
-  defaultNodeCopy,
-  flowHasTrigger,
+  LEGACY_STORAGE_KEY,
+  DEFAULT_GREETING_TEXT,
+  defaultGreetingMessage,
   formatEditedNow,
+  loadPlatformGreeting,
+  migrateLegacyFlowDocument,
   normalizeFlowNode,
+  getTriggerClientMessage,
+  rfNode,
+  savePlatformGreeting,
   uid,
+  serializeFlow,
+  validateFlowGraph,
 } from "./flowTypes";
 
-const PALETTE: { kind: FlowNodeKind; label: string }[] = [
-  { kind: "trigger", label: "Trigger" },
-  { kind: "condition", label: "Condition" },
-  { kind: "action", label: "Action" },
-  { kind: "questionYesNo", label: "Question (Yes/No)" },
-  { kind: "questionFreeText", label: "Question (Free Text)" },
-  { kind: "questionMultipleChoice", label: "Question (Multiple Choice)" },
-  { kind: "transferCs", label: "Transferred to Customer Service" },
-  { kind: "endQualified", label: "End (Qualified)" },
-  { kind: "endNotQualified", label: "End (Not Qualified)" },
-];
-
 function demoFlow(): FlowDocument {
-  const n1 = uid("n");
-  const n2 = uid("n");
-  const n3 = uid("n");
-  const n4 = uid("n");
-  const n5 = uid("n");
+  const n1 = rfNode("trigger", { x: 120, y: 48 });
+  (n1.data as { clientMessage?: string }).clientMessage = "New Lead Qualification";
+  const n2 = rfNode("questionYesNo", { x: 120, y: 220 });
+  const n3 = rfNode("sendMessage", { x: 380, y: 160 });
+  const n4 = rfNode("endQualified", { x: 620, y: 160 });
+  const n5 = rfNode("endNotQualified", { x: 120, y: 400 });
+  const eid = () => uid("e");
   return {
     id: uid("flow"),
     name: "New Lead Qualification",
     description: "Route new leads through qualification before routing to an agent.",
     active: true,
     lastEdited: formatEditedNow(),
-    nodes: [
-      { id: n1, kind: "trigger", x: 120, y: 48, ...defaultNodeCopy("trigger") },
-      { id: n2, kind: "questionYesNo", x: 120, y: 210, ...defaultNodeCopy("questionYesNo") },
-      { id: n3, kind: "action", x: 400, y: 160, ...defaultNodeCopy("action") },
-      { id: n4, kind: "endQualified", x: 640, y: 160, ...defaultNodeCopy("endQualified") },
-      { id: n5, kind: "endNotQualified", x: 120, y: 400, ...defaultNodeCopy("endNotQualified") },
-    ],
+    greeting: { enabled: true, text: DEFAULT_GREETING_TEXT },
+    nodes: [n1, n2, n3, n4, n5],
     edges: [
-      { id: uid("e"), fromId: n1, fromHandle: "out", toId: n2 },
-      { id: uid("e"), fromId: n2, fromHandle: "yes", toId: n3 },
-      { id: uid("e"), fromId: n3, fromHandle: "out", toId: n4 },
-      { id: uid("e"), fromId: n2, fromHandle: "no", toId: n5 },
+      { id: eid(), source: n1.id, sourceHandle: "out", target: n2.id },
+      { id: eid(), source: n2.id, sourceHandle: "yes", target: n3.id },
+      { id: eid(), source: n3.id, sourceHandle: "out", target: n4.id },
+      { id: eid(), source: n2.id, sourceHandle: "no", target: n5.id },
     ],
   };
 }
 
 function blankFlow(): FlowDocument {
-  const n1 = uid("n");
+  const t = rfNode("trigger", { x: 160, y: 96 });
   return {
     id: uid("flow"),
     name: "Untitled flow",
     description: "Describe what this flow does for your team.",
     active: false,
     lastEdited: formatEditedNow(),
-    nodes: [{ id: n1, kind: "trigger", x: 160, y: 96, ...defaultNodeCopy("trigger") }],
+    greeting: { enabled: false, text: DEFAULT_GREETING_TEXT },
+    nodes: [t],
     edges: [],
   };
 }
 
+const DELETE_UNDO_SECONDS = 5;
+
+type FlowContextMenuState = {
+  flowId: string;
+  x: number;
+  y: number;
+};
+
+type PendingFlowDelete = {
+  flow: FlowDocument;
+  insertIndex: number;
+  secondsLeft: number;
+};
+
+function syncFlowsGreeting(flows: FlowDocument[], greeting: GreetingMessage): FlowDocument[] {
+  return flows.map((f) => ({ ...f, greeting: { ...greeting } }));
+}
+
+function writeFlowsToStorage(next: FlowDocument[], greeting: GreetingMessage): void {
+  try {
+    const synced = syncFlowsGreeting(next, greeting);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(synced));
+    savePlatformGreeting(greeting);
+  } catch {
+    /* ignore quota */
+  }
+}
+
+function hydrateDoc(rawDoc: FlowDocument): FlowDocument {
+  const migrated = migrateLegacyFlowDocument(rawDoc);
+  const base = migrated ?? rawDoc;
+  return {
+    ...base,
+    greeting: base.greeting ?? { enabled: false, text: DEFAULT_GREETING_TEXT },
+    nodes: base.nodes.map((n) => normalizeFlowNode(n)),
+  };
+}
+
 export default function AutomatedFlowsPage() {
+  const { t } = useLanguage();
   const [flows, setFlows] = useState<FlowDocument[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -81,47 +123,121 @@ export default function AutomatedFlowsPage() {
   const [headerDraftDesc, setHeaderDraftDesc] = useState("");
   const [savedFlash, setSavedFlash] = useState(false);
   const [testPanelOpen, setTestPanelOpen] = useState(false);
+  const [clientPreviewOpen, setClientPreviewOpen] = useState(false);
+  const [platformGreeting, setPlatformGreeting] = useState<GreetingMessage>(defaultGreetingMessage);
+  const [greetingDraft, setGreetingDraft] = useState(DEFAULT_GREETING_TEXT);
+  const [contextMenu, setContextMenu] = useState<FlowContextMenuState | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<PendingFlowDelete | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement | null>(null);
+  const selectedIdRef = useRef<string | null>(null);
+  const platformGreetingRef = useRef(platformGreeting);
+  const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingPersistRef = useRef<FlowDocument[] | null>(null);
 
-  const patchFlow = useCallback((flowId: string, updater: (f: FlowDocument) => FlowDocument) => {
-    setFlows((prev) => {
-      const next = prev.map((f) => (f.id === flowId ? updater({ ...f, lastEdited: formatEditedNow() }) : f));
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        /* ignore quota */
-      }
-      return next;
-    });
+  platformGreetingRef.current = platformGreeting;
+  selectedIdRef.current = selectedId;
+
+  const flushPersist = useCallback(() => {
+    if (persistTimerRef.current) {
+      clearTimeout(persistTimerRef.current);
+      persistTimerRef.current = null;
+    }
+    if (pendingPersistRef.current) {
+      writeFlowsToStorage(pendingPersistRef.current, platformGreetingRef.current);
+      pendingPersistRef.current = null;
+    }
   }, []);
+
+  const schedulePersist = useCallback(
+    (next: FlowDocument[]) => {
+      pendingPersistRef.current = next;
+      if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
+      persistTimerRef.current = setTimeout(() => {
+        persistTimerRef.current = null;
+        if (pendingPersistRef.current) {
+          writeFlowsToStorage(pendingPersistRef.current, platformGreetingRef.current);
+          pendingPersistRef.current = null;
+        }
+      }, 200);
+    },
+    [],
+  );
+
+  useEffect(() => () => flushPersist(), [flushPersist]);
+
+  const patchFlow = useCallback(
+    (flowId: string, updater: (f: FlowDocument) => FlowDocument) => {
+      setFlows((prev) => {
+        const next = prev.map((f) =>
+          f.id === flowId ? updater({ ...f, lastEdited: formatEditedNow() }) : f,
+        );
+        schedulePersist(next);
+        return next;
+      });
+    },
+    [schedulePersist],
+  );
+
+  const replaceFlows = useCallback(
+    (next: FlowDocument[]) => {
+      flushPersist();
+      writeFlowsToStorage(next, platformGreetingRef.current);
+      setFlows(syncFlowsGreeting(next, platformGreetingRef.current));
+    },
+    [flushPersist],
+  );
+
+  const updatePlatformGreeting = useCallback(
+    (patch: Partial<GreetingMessage>) => {
+      setPlatformGreeting((prev) => {
+        const next = { ...prev, ...patch };
+        setFlows((flowList) => {
+          const synced = syncFlowsGreeting(flowList, next);
+          schedulePersist(synced);
+          return synced;
+        });
+        savePlatformGreeting(next);
+        return next;
+      });
+    },
+    [schedulePersist],
+  );
 
   /* eslint-disable react-hooks/set-state-in-effect -- one-time client hydration from localStorage */
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as FlowDocument[];
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const normalized = parsed.map((f) => {
-            const { notes: _n, ...rest } = f as FlowDocument & { notes?: string };
-            const doc = rest as FlowDocument;
-            return { ...doc, nodes: doc.nodes.map(normalizeFlowNode) };
-          });
-          setFlows(normalized);
-          setSelectedId(normalized[0]!.id);
-          return;
-        }
-      }
+      const rawExisting = localStorage.getItem(STORAGE_KEY);
+      const rawLegacy = rawExisting ?? localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (!rawLegacy) throw new Error("no-storage");
+      const parsed = JSON.parse(rawLegacy) as unknown;
+      if (!Array.isArray(parsed) || parsed.length === 0) throw new Error("empty-array");
+      const normalized = (parsed as FlowDocument[])
+        .map((f) => hydrateDoc(f))
+        .filter((d) => Array.isArray(d.nodes) && d.nodes.length > 0);
+      if (normalized.length === 0) throw new Error("no-docs");
+      const storedGreeting = loadPlatformGreeting();
+      const greeting =
+        storedGreeting ??
+        normalized.find((f) => f.greeting?.enabled)?.greeting ??
+        normalized[0]?.greeting ??
+        defaultGreetingMessage();
+      setPlatformGreeting(greeting);
+      setGreetingDraft(greeting.text || DEFAULT_GREETING_TEXT);
+      setFlows(syncFlowsGreeting(normalized, greeting));
+      setSelectedId(normalized[0]!.id);
+      savePlatformGreeting(greeting);
+      return;
     } catch {
-      /* fall through */
+      /* fallthrough */
     }
-    const seed = [demoFlow(), blankFlow()].map((f) => ({ ...f, nodes: f.nodes.map(normalizeFlowNode) }));
-    setFlows(seed);
-    setSelectedId(seed[0]!.id);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
-    } catch {
-      /* ignore */
-    }
+    const seed = [demoFlow(), blankFlow()].map(hydrateDoc);
+    const greeting = seed.find((f) => f.greeting.enabled)?.greeting ?? defaultGreetingMessage();
+    setPlatformGreeting(greeting);
+    setGreetingDraft(greeting.text || DEFAULT_GREETING_TEXT);
+    const synced = syncFlowsGreeting(seed, greeting);
+    setFlows(synced);
+    setSelectedId(synced[0]!.id);
+    writeFlowsToStorage(synced, greeting);
   }, []);
   /* eslint-enable react-hooks/set-state-in-effect */
 
@@ -131,14 +247,81 @@ export default function AutomatedFlowsPage() {
     return () => window.clearTimeout(t);
   }, [connectMsg]);
 
+  useEffect(() => {
+    if (!contextMenu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setContextMenu(null);
+    };
+    const onPointer = (e: Event) => {
+      if (contextMenuRef.current?.contains(e.target as Node)) return;
+      setContextMenu(null);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onPointer);
+    window.addEventListener("scroll", onPointer, true);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onPointer);
+      window.removeEventListener("scroll", onPointer, true);
+    };
+  }, [contextMenu]);
+
+  useEffect(() => {
+    if (!pendingDelete) return;
+    if (pendingDelete.secondsLeft <= 0) {
+      setPendingDelete(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setPendingDelete((prev) => (prev ? { ...prev, secondsLeft: prev.secondsLeft - 1 } : null));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [pendingDelete]);
+
   const selected = useMemo(() => flows.find((f) => f.id === selectedId) ?? null, [flows, selectedId]);
+  const deferredSelectedId = useDeferredValue(selectedId);
+  const canvasFlow = useMemo(
+    () => flows.find((f) => f.id === deferredSelectedId) ?? null,
+    [flows, deferredSelectedId],
+  );
+
+  const activeFlows = useMemo(() => flows.filter((f) => f.active), [flows]);
 
   const selectFlow = useCallback((id: string) => {
+    if (id === selectedIdRef.current) return;
     setListEditingId(null);
     setHeaderEditing(false);
     setTestPanelOpen(false);
     setSelectedId(id);
   }, []);
+
+  const isCanvasSwitching = selectedId !== deferredSelectedId;
+
+  const handleNodesChange = useCallback(
+    (nodes: FlowDocument["nodes"]) => {
+      const id = selectedIdRef.current;
+      if (!id) return;
+      patchFlow(id, (f) => ({
+        ...f,
+        nodes: nodes.map((n) => normalizeFlowNode(n)),
+      }));
+    },
+    [patchFlow],
+  );
+
+  const handleEdgesChange = useCallback(
+    (edges: FlowDocument["edges"]) => {
+      const id = selectedIdRef.current;
+      if (!id) return;
+      patchFlow(id, (f) => ({ ...f, edges }));
+    },
+    [patchFlow],
+  );
+
+  const flowForTest = useMemo(
+    () => (selected ? { ...selected, greeting: platformGreeting } : null),
+    [selected, platformGreeting],
+  );
 
   const filteredFlows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -184,47 +367,104 @@ export default function AutomatedFlowsPage() {
   };
 
   const addFlow = () => {
-    const next = blankFlow();
+    const next = { ...blankFlow(), greeting: { ...platformGreetingRef.current } };
+    const trig = next.nodes.find((n) => n.type === "trigger");
+    if (trig) {
+      const d = trig.data as { clientMessage?: string };
+      d.clientMessage = next.name;
+    }
     setFlows((prev) => {
-      const merged = [next, ...prev];
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
-      } catch {
-        /* ignore */
-      }
+      const merged = syncFlowsGreeting([next, ...prev], platformGreetingRef.current);
+      schedulePersist(merged);
       return merged;
     });
     selectFlow(next.id);
+  };
+
+  const openFlowContextMenu = (e: React.MouseEvent, flowId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const pad = 8;
+    const menuW = 152;
+    const menuH = 88;
+    const x = Math.min(e.clientX, window.innerWidth - menuW - pad);
+    const y = Math.min(e.clientY, window.innerHeight - menuH - pad);
+    setContextMenu({ flowId, x: Math.max(pad, x), y: Math.max(pad, y) });
+  };
+
+  const contextMenuFlow = contextMenu ? flows.find((f) => f.id === contextMenu.flowId) : null;
+
+  const handleContextEdit = () => {
+    if (!contextMenuFlow) return;
+    setContextMenu(null);
+    selectFlow(contextMenuFlow.id);
+    beginListEdit(contextMenuFlow);
+  };
+
+  const handleContextDelete = () => {
+    if (!contextMenuFlow) return;
+    setContextMenu(null);
+    setListEditingId(null);
+    setHeaderEditing(false);
+    setTestPanelOpen(false);
+    setPendingDelete(null);
+
+    const insertIndex = flows.findIndex((f) => f.id === contextMenuFlow.id);
+    if (insertIndex < 0) return;
+
+    const next = flows.filter((f) => f.id !== contextMenuFlow.id);
+    replaceFlows(next);
+
+    if (selectedId === contextMenuFlow.id) {
+      const fallback = next[Math.min(insertIndex, next.length - 1)] ?? next[0];
+      setSelectedId(fallback?.id ?? null);
+    }
+
+    setPendingDelete({
+      flow: contextMenuFlow,
+      insertIndex,
+      secondsLeft: DELETE_UNDO_SECONDS,
+    });
+  };
+
+  const undoFlowDelete = () => {
+    if (!pendingDelete) return;
+    setFlows((prev) => {
+      if (prev.some((f) => f.id === pendingDelete.flow.id)) {
+        return prev;
+      }
+      const next = [...prev];
+      const at = Math.min(Math.max(0, pendingDelete.insertIndex), next.length);
+      next.splice(at, 0, pendingDelete.flow);
+      const synced = syncFlowsGreeting(next, platformGreetingRef.current);
+      schedulePersist(synced);
+      return synced;
+    });
+    setSelectedId(pendingDelete.flow.id);
+    setPendingDelete(null);
   };
 
   const toggleFlowActive = (flowId: string, active: boolean) => {
     patchFlow(flowId, (f) => ({ ...f, active }));
   };
 
-  const paletteCategoryClass = (kind: FlowNodeKind) => {
-    if (kind === "trigger") return styles.paletteTrigger;
-    if (kind === "condition" || kind === "questionYesNo" || kind === "transferCs") return styles.paletteCondition;
-    if (kind === "endQualified" || kind === "endNotQualified") return styles.paletteEnd;
-    return styles.paletteAction;
-  };
-
-  const addNode = (kind: FlowNodeKind) => {
+  const saveFlow = () => {
     if (!selectedId || !selected) return;
-    if (kind === "trigger" && flowHasTrigger(selected.nodes)) {
-      setConnectMsg("Only one Trigger is allowed per flow.");
+    const validation = validateFlowGraph(selected.nodes, selected.edges);
+    if (validation) {
+      setConnectMsg(validation);
       return;
     }
-    const copy = defaultNodeCopy(kind);
-    const nx = 140 + selected.nodes.length * 36;
-    const ny = 72 + selected.nodes.length * 28;
-    patchFlow(selectedId, (f) => ({
-      ...f,
-      nodes: [...f.nodes, { id: uid("n"), kind, x: nx, y: ny, ...copy }],
-    }));
-  };
-
-  const saveFlow = () => {
-    if (!selectedId) return;
+    const serialized = serializeFlow(
+      selected.id,
+      selected.name,
+      selected.active,
+      platformGreeting,
+      selected.nodes,
+      selected.edges,
+    );
+    // eslint-disable-next-line no-console -- contract snapshot until API wiring
+    console.log("[serializeFlow]", serialized);
     patchFlow(selectedId, (f) => ({ ...f }));
     setSavedFlash(true);
     window.setTimeout(() => setSavedFlash(false), 1800);
@@ -233,18 +473,111 @@ export default function AutomatedFlowsPage() {
   return (
     <div className={styles.pageRoot} id="automated-flows-page">
       <div className={styles.workspace}>
-        <aside className={styles.flowsPane} aria-label="Flows list">
+        <aside className={styles.flowsPane} aria-label={t("flows.listAria")}>
           <div className={styles.flowsPaneHead}>
-            <h1 className={styles.flowsTitle}>Flows</h1>
-            <button type="button" className={styles.newFlowBtn} onClick={addFlow}>
-              <PlusIcon size={16} color="#1a1a1a" /> New Flow
-            </button>
+            <h1 className={styles.flowsTitle}>{t("flows.title")}</h1>
+            <div className={styles.flowsPaneActions}>
+              <button
+                type="button"
+                className={styles.testFlowsBtn}
+                onClick={() => setClientPreviewOpen(true)}
+              >
+                {t("flows.testFlows")}
+              </button>
+              <button type="button" className={styles.newFlowBtn} onClick={addFlow}>
+                <PlusIcon size={16} color="#1a1a1a" /> {t("flows.newFlow")}
+              </button>
+            </div>
           </div>
+
+          {flows.length > 0 ? (
+            <article
+              className={`${styles.greetingCard} ${platformGreeting.enabled ? styles.greetingCardOn : styles.greetingCardOff}`}
+              aria-labelledby="greeting-heading"
+            >
+              <div className={styles.greetingHead}>
+                <h2 id="greeting-heading" className={styles.greetingTitle}>
+                  {t("flows.greetingMessage")}
+                </h2>
+                <label className={styles.switch}>
+                  <input
+                    type="checkbox"
+                    checked={platformGreeting.enabled}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      if (on && !greetingDraft.trim()) {
+                        setGreetingDraft(DEFAULT_GREETING_TEXT);
+                        updatePlatformGreeting({ enabled: true, text: DEFAULT_GREETING_TEXT });
+                      } else {
+                        updatePlatformGreeting({ enabled: on });
+                      }
+                    }}
+                  />
+                  <span className={styles.switchSlider} />
+                </label>
+              </div>
+              <p className={styles.greetingHint}>{t("flows.greetingHint")}</p>
+              {!platformGreeting.enabled ? (
+                <>
+                  <p className={styles.greetingMuted}>{t("flows.greetingDisabled")}</p>
+                  <textarea
+                    dir="auto"
+                    className={styles.greetingTaDisabledField}
+                    readOnly
+                    tabIndex={-1}
+                    value={platformGreeting.text || DEFAULT_GREETING_TEXT}
+                    rows={3}
+                  />
+                </>
+              ) : (
+                <>
+                  <textarea
+                    dir="auto"
+                    className={styles.greetingTa}
+                    value={greetingDraft}
+                    onChange={(e) => setGreetingDraft(e.target.value)}
+                    placeholder={DEFAULT_GREETING_TEXT}
+                    rows={3}
+                  />
+                  <div className={styles.greetingSaveRow}>
+                    <button
+                      type="button"
+                      className={styles.greetingSave}
+                      onClick={() => updatePlatformGreeting({ text: greetingDraft.trim() || DEFAULT_GREETING_TEXT })}
+                    >
+                      {t("flows.save")}
+                    </button>
+                  </div>
+                </>
+              )}
+              <div className={styles.greetingChoicesBlock}>
+                <p className={styles.greetingChoicesLabel}>{t("flows.clientChoices")}</p>
+                {activeFlows.length === 0 ? (
+                  <p className={styles.greetingChoicesEmpty}>{t("flows.noActiveFlows")}</p>
+                ) : (
+                  <ul className={styles.greetingChoicesList}>
+                    {activeFlows.map((f) => (
+                      <li key={f.id}>
+                        <button
+                          type="button"
+                          className={`${styles.greetingChoiceChip} ${f.id === selectedId ? styles.greetingChoiceChipSelected : ""}`}
+                          onClick={() => selectFlow(f.id)}
+                        >
+                          {getTriggerClientMessage(f.nodes) || f.name}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </article>
+          ) : null}
+
           <label className={styles.searchBox}>
             <SearchIcon size={16} />
             <input
               type="search"
-              placeholder="Search flows..."
+              placeholder={t("flows.searchPlaceholder")}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className={styles.searchInput}
@@ -255,7 +588,21 @@ export default function AutomatedFlowsPage() {
             {filteredFlows.map((f) => (
               <article
                 key={f.id}
-                className={`${styles.flowRow} ${f.id === selectedId ? styles.flowRowSelected : ""}`}
+                role="button"
+                tabIndex={listEditingId === f.id ? -1 : 0}
+                className={`${styles.flowRow} ${styles.flowRowClickable} ${f.id === selectedId ? styles.flowRowSelected : ""}`}
+                onClick={() => {
+                  if (listEditingId === f.id) return;
+                  selectFlow(f.id);
+                }}
+                onKeyDown={(e) => {
+                  if (listEditingId === f.id) return;
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    selectFlow(f.id);
+                  }
+                }}
+                onContextMenu={(e) => openFlowContextMenu(e, f.id)}
               >
                 {listEditingId === f.id ? (
                   <div className={styles.flowRowEdit}>
@@ -263,39 +610,37 @@ export default function AutomatedFlowsPage() {
                       className={styles.flowRowInput}
                       value={listDraftName}
                       onChange={(e) => setListDraftName(e.target.value)}
-                      aria-label="Flow name"
+                      aria-label={t("flows.flowNameAria")}
                     />
                     <textarea
                       className={styles.flowRowTextarea}
                       value={listDraftDesc}
                       onChange={(e) => setListDraftDesc(e.target.value)}
                       rows={2}
-                      aria-label="Flow description"
+                      aria-label={t("flows.flowDescAria")}
                     />
                     <div className={styles.flowRowEditActions}>
                       <button type="button" className={styles.flowRowSave} onClick={commitListEdit}>
-                        Save
+                        {t("flows.save")}
                       </button>
                       <button type="button" className={styles.flowRowCancel} onClick={() => setListEditingId(null)}>
-                        Cancel
+                        {t("flows.cancel")}
                       </button>
                     </div>
                   </div>
                 ) : (
                   <>
                     <div className={styles.flowRowTop}>
-                      <button
-                        type="button"
-                        className={styles.flowRowSelect}
-                        onClick={() => selectFlow(f.id)}
+                      <span className={styles.flowRowName}>{f.name}</span>
+                      <div
+                        className={styles.flowRowTopRight}
+                        onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => e.stopPropagation()}
                       >
-                        <span className={styles.flowRowName}>{f.name}</span>
-                      </button>
-                      <div className={styles.flowRowTopRight}>
                         <button
                           type="button"
                           className={styles.flowRowPencil}
-                          aria-label="Edit flow name and description"
+                          aria-label={t("flows.editFlowMetaAria")}
                           onClick={(e) => {
                             e.stopPropagation();
                             beginListEdit(f);
@@ -303,7 +648,7 @@ export default function AutomatedFlowsPage() {
                         >
                           <PencilIcon size={14} />
                         </button>
-                        <label className={styles.switch}>
+                        <label className={styles.switch} onClick={(e) => e.stopPropagation()}>
                           <input
                             type="checkbox"
                             checked={f.active}
@@ -314,7 +659,7 @@ export default function AutomatedFlowsPage() {
                       </div>
                     </div>
                     <p className={styles.flowRowDesc}>{f.description}</p>
-                    <p className={styles.flowRowMeta}>Last edited: {f.lastEdited}</p>
+                    <p className={styles.flowRowMeta}>{t("flows.lastEdited", { date: f.lastEdited })}</p>
                   </>
                 )}
               </article>
@@ -322,7 +667,7 @@ export default function AutomatedFlowsPage() {
           </div>
         </aside>
 
-        <section className={styles.builderPane} aria-label="Flow builder">
+        <section className={styles.builderPane} aria-label={t("flows.builderAria")}>
           {selected ? (
             <>
               <header className={styles.builderHeader}>
@@ -333,21 +678,21 @@ export default function AutomatedFlowsPage() {
                         className={styles.headerNameInput}
                         value={headerDraftName}
                         onChange={(e) => setHeaderDraftName(e.target.value)}
-                        aria-label="Flow name"
+                        aria-label={t("flows.flowNameAria")}
                       />
                       <textarea
                         className={styles.headerDescInput}
                         value={headerDraftDesc}
                         onChange={(e) => setHeaderDraftDesc(e.target.value)}
                         rows={2}
-                        aria-label="Flow description"
+                        aria-label={t("flows.flowDescAria")}
                       />
                       <div className={styles.headerEditActions}>
                         <button type="button" className={styles.headerSave} onClick={commitHeaderEdit}>
-                          Done
+                          {t("flows.done")}
                         </button>
                         <button type="button" className={styles.headerCancel} onClick={() => setHeaderEditing(false)}>
-                          Cancel
+                          {t("flows.cancel")}
                         </button>
                       </div>
                     </div>
@@ -356,13 +701,13 @@ export default function AutomatedFlowsPage() {
                       <div className={styles.builderTitleLine}>
                         <h2 className={styles.builderFlowName}>{selected.name}</h2>
                         <span className={selected.active ? styles.statusPillOn : styles.statusPillOff}>
-                          {selected.active ? "Active" : "Inactive"}
+                          {selected.active ? t("flows.active") : t("flows.inactive")}
                         </span>
                         <button
                           type="button"
                           className={styles.headerPencil}
                           onClick={beginHeaderEdit}
-                          aria-label="Edit flow details"
+                          aria-label={t("flows.editDetailsAria")}
                         >
                           <PencilIcon size={15} />
                         </button>
@@ -373,59 +718,103 @@ export default function AutomatedFlowsPage() {
                 </div>
                 <div className={styles.builderActions}>
                   <button type="button" className={styles.btnOutline} onClick={saveFlow}>
-                    Save Flow
+                    {t("flows.saveFlow")}
                   </button>
                   <button
                     type="button"
                     className={styles.btnOutline}
                     onClick={() => setTestPanelOpen(true)}
                   >
-                    Test Flow
+                    {t("flows.testFlow")}
                   </button>
                 </div>
               </header>
 
               <div className={styles.canvasStage}>
                 <div className={styles.canvasViewport}>
-                  {testPanelOpen && selected ? (
-                    <FlowTestPanel flow={selected} onClose={() => setTestPanelOpen(false)} />
+                  {testPanelOpen && flowForTest ? (
+                    <FlowTestPanel
+                      flow={flowForTest}
+                      platformGreeting={platformGreeting}
+                      onClose={() => setTestPanelOpen(false)}
+                    />
                   ) : null}
                   <div className={styles.canvasShell}>
-                    <FlowCanvas
-                      nodes={selected.nodes}
-                      edges={selected.edges}
-                      onNodesChange={(nodes) => selectedId && patchFlow(selectedId, (f) => ({ ...f, nodes }))}
-                      onEdgesChange={(edges) => selectedId && patchFlow(selectedId, (f) => ({ ...f, edges }))}
-                      onConnectRejected={(msg) => setConnectMsg(msg)}
-                    />
-                  </div>
-                </div>
-                <div className={styles.canvasStageFooter}>
-                  <div className={styles.paletteDock} role="toolbar" aria-label="Add flow nodes">
-                    {PALETTE.map((p) => (
-                      <button
-                        key={p.kind}
-                        type="button"
-                        className={styles.paletteBtn}
-                        onClick={() => addNode(p.kind)}
-                      >
-                        <span className={`${styles.paletteDot} ${paletteCategoryClass(p.kind)}`} aria-hidden />
-                        <span className={styles.paletteLabel}>{p.label}</span>
-                      </button>
-                    ))}
+                    {canvasFlow ? (
+                      <FlowCanvas
+                        nodes={canvasFlow.nodes}
+                        edges={canvasFlow.edges}
+                        onNodesChange={handleNodesChange}
+                        onEdgesChange={handleEdgesChange}
+                        onConnectRejected={(msg) => setConnectMsg(msg)}
+                      />
+                    ) : null}
+                    {isCanvasSwitching ? <div className={styles.canvasSwitchOverlay} aria-hidden /> : null}
                   </div>
                 </div>
               </div>
             </>
           ) : (
-            <div className={styles.emptyBuilder}>Select or create a flow to start editing.</div>
+            <div className={styles.emptyBuilder}>{t("flows.emptyBuilder")}</div>
           )}
         </section>
       </div>
 
+      {contextMenu && contextMenuFlow ? (
+        <div
+          ref={contextMenuRef}
+          className={styles.flowContextMenu}
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          role="menu"
+          aria-label={t("flows.contextMenuAria")}
+        >
+          <button type="button" className={styles.flowContextMenuItem} role="menuitem" onClick={handleContextEdit}>
+            {t("flows.contextEdit")}
+          </button>
+          <button
+            type="button"
+            className={`${styles.flowContextMenuItem} ${styles.flowContextMenuItemDanger}`}
+            role="menuitem"
+            onClick={handleContextDelete}
+          >
+            {t("flows.contextDelete")}
+          </button>
+        </div>
+      ) : null}
+
+      {clientPreviewOpen ? (
+        <FlowsClientPreview
+          activeFlows={activeFlows}
+          platformGreeting={platformGreeting}
+          onClose={() => setClientPreviewOpen(false)}
+        />
+      ) : null}
+
       <div className={styles.toasts} aria-live="polite">
         {connectMsg && <div className={styles.toast}>{connectMsg}</div>}
-        {savedFlash && <div className={styles.toastOk}>Flow saved.</div>}
+        {savedFlash && <div className={styles.toastOk}>{t("flows.saved")}</div>}
+        {pendingDelete ? (
+          <div className={styles.undoDeletePanel} role="status">
+            <div className={styles.undoDeleteHead}>
+              <div>
+                <p className={styles.undoDeleteTitle}>{t("flows.deletedTitle")}</p>
+                <p className={styles.undoDeleteName}>{pendingDelete.flow.name}</p>
+              </div>
+              <button type="button" className={styles.undoDeleteBtn} onClick={undoFlowDelete}>
+                {t("flows.deletedUndo")}
+              </button>
+            </div>
+            <p className={styles.undoDeleteCountdown}>
+              {t("flows.deletedCountdown", { seconds: String(pendingDelete.secondsLeft) })}
+            </p>
+            <div className={styles.undoDeleteProgress} aria-hidden>
+              <div
+                className={styles.undoDeleteProgressBar}
+                style={{ width: `${(pendingDelete.secondsLeft / DELETE_UNDO_SECONDS) * 100}%` }}
+              />
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );

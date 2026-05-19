@@ -185,8 +185,9 @@
 
 .chartSvg {
   width: 100%;
-  height: auto;
+  height: 100%;
   display: block;
+  vertical-align: top;
 }
 
 .chartCaption {
@@ -198,6 +199,11 @@
 
 .chartInteractive {
   position: relative;
+  width: 100%;
+  aspect-ratio: 520 / 232;
+  min-height: 180px;
+  max-height: 280px;
+  overflow: hidden;
 }
 
 .chartTooltip {

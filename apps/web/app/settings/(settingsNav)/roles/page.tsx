@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import styles from "./page.module.css";
 import { SearchIcon, ChevronDownIcon, FilterIcon } from "../../../components/icons";
+import { useLanguage } from "../../../context/LanguageContext";
 
 /* ── Permission model (matches UI labels in design) ── */
 
@@ -439,6 +440,7 @@ function TeamMembersFilterControl({
 /* ── Page ── */
 
 export default function RolesPage() {
+  const { t } = useLanguage();
   const titleId = useId();
   const [memberSearch, setMemberSearch] = useState("");
   const [memberRoleFilter, setMemberRoleFilter] = useState<MemberRoleFilter>("all");
@@ -691,13 +693,13 @@ export default function RolesPage() {
       <header className={styles.pageHeader}>
         <div className={styles.pageHeaderText}>
           <h1 className={styles.pageTitle} id={titleId}>
-            Role &amp; Permissions
+            {t("roles.title")}
           </h1>
-          <p className={styles.pageSubtitle}>Manage team members and their access levels</p>
+          <p className={styles.pageSubtitle}>{t("roles.subtitle")}</p>
         </div>
         <button type="button" className={styles.inviteBtn} onClick={openInvite}>
           <UserPlusIcon size={18} />
-          <span>Invite Member</span>
+          <span>{t("roles.invite")}</span>
         </button>
       </header>
 
@@ -705,7 +707,7 @@ export default function RolesPage() {
       <section className={styles.card} aria-labelledby="team-members-heading">
         <div className={styles.cardTop}>
           <h2 className={styles.cardHeading} id="team-members-heading">
-            Team Members{" "}
+            {t("roles.teamMembers")}{" "}
             <span className={styles.cardHeadingCount}>({memberCount})</span>
           </h2>
           <div className={styles.memberToolbar}>
@@ -722,7 +724,7 @@ export default function RolesPage() {
               <input
                 type="search"
                 className={styles.memberSearchInput}
-                placeholder="Search members…"
+                placeholder={t("roles.searchPlaceholder")}
                 value={memberSearch}
                 onChange={(e) => setMemberSearch(e.target.value)}
                 aria-label="Search members"
@@ -735,10 +737,10 @@ export default function RolesPage() {
           <table className={styles.table}>
             <thead>
               <tr>
-                <th scope="col">Member</th>
-                <th scope="col">Email</th>
-                <th scope="col">Role</th>
-                <th scope="col">Status</th>
+                <th scope="col">{t("roles.col.member")}</th>
+                <th scope="col">{t("roles.col.email")}</th>
+                <th scope="col">{t("roles.col.role")}</th>
+                <th scope="col">{t("roles.col.status")}</th>
                 <th scope="col" className={styles.colActions}>
                   <span className={styles.visuallyHidden}>Actions</span>
                 </th>
@@ -787,7 +789,7 @@ export default function RolesPage() {
                         >
                           <span className={styles.toggleKnob} />
                         </button>
-                        <span className={m.active ? styles.statusActive : styles.statusInactive}>{m.active ? "Active" : "Inactive"}</span>
+                        <span className={m.active ? styles.statusActive : styles.statusInactive}>{m.active ? t("roles.active") : t("roles.inactive")}</span>
                       </div>
                     </td>
                     <td className={styles.actionsCol}>

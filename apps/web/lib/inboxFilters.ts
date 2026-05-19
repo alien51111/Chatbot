@@ -1,5 +1,4 @@
 import type { PlatformConversation, PlatformChannel } from "./platformConversations";
-import { AI_REVIEW_CONVERSATIONS } from "./platformConversations";
 
 export type SupportMenuFilter = "inbox" | "important" | "drafts" | "trash" | "myAssigned" | "teamQueue";
 export type InboxChannelFilter = "all" | "facebook" | "instagram" | "whatsapp";
@@ -124,8 +123,12 @@ function matchesAiMenu(c: PlatformConversation, menu: AiMenuFilter): boolean {
   }
 }
 
-export function filterAiInbox(menu: AiMenuFilter, channel: InboxChannelFilter): PlatformConversation[] {
-  return AI_REVIEW_CONVERSATIONS.filter((c) => {
+export function filterAiInbox(
+  conversations: PlatformConversation[],
+  menu: AiMenuFilter,
+  channel: InboxChannelFilter
+): PlatformConversation[] {
+  return conversations.filter((c) => {
     if (!matchesAiMenu(c, menu)) return false;
     if (channel !== "all") {
       const want = inboxChannelToPlatformChannel(channel);
@@ -135,11 +138,10 @@ export function filterAiInbox(menu: AiMenuFilter, channel: InboxChannelFilter): 
   });
 }
 
-function countAi(predicate: (c: PlatformConversation) => boolean): number {
-  return AI_REVIEW_CONVERSATIONS.filter(predicate).length;
-}
+export function getAiInboxFilterCounts(conversations: PlatformConversation[]) {
+  const countAi = (predicate: (c: PlatformConversation) => boolean) =>
+    conversations.filter(predicate).length;
 
-export function getAiInboxFilterCounts() {
   return {
     menu: {
       all: countAi((c) => matchesAiMenu(c, "all")),

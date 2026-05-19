@@ -172,7 +172,7 @@ export const AI_THREAD_BY_ID: Record<string, AiReviewThread> = {
     phone: "+964 770 123 4567",
     avatarUrl: "https://i.pravatar.cc/150?u=ah1",
     summary:
-      "Ahmed (customer) inquired about microloan requirements for his small tailoring business. Layla (AI) verified his age, business tenure, and location. The customer meets all primary criteria and agreed to provide a guarantor. The next step is for an agent to formally review and confirm qualification.",
+      "Ahmed (customer) inquired about microloan requirements for his small tailoring business. The AI verified his age, business tenure, and location. The customer meets all primary criteria and agreed to provide a guarantor. The next step is for an agent to formally review and confirm qualification.",
     messages: [
       {
         sender: "Ahmed",
@@ -181,7 +181,7 @@ export const AI_THREAD_BY_ID: Record<string, AiReviewThread> = {
         avatarUrl: "https://i.pravatar.cc/150?u=ah1",
       },
       {
-        sender: "Layla (AI)",
+        sender: "AI Assistant",
         text: "مرحباً أحمد! يسعدني مساعدتك. لدينا عدة برامج تمويلية لأصحاب المشاريع الصغيرة. هل تريد معرفة المزيد عن شروط التأهل للقرض؟",
         time: "10:24 AM",
         isAgent: true,
@@ -193,7 +193,7 @@ export const AI_THREAD_BY_ID: Record<string, AiReviewThread> = {
         avatarUrl: "https://i.pravatar.cc/150?u=ah1",
       },
       {
-        sender: "Layla (AI)",
+        sender: "AI Assistant",
         text: "للتأهل للقرض، تحتاج إلى: 1) أن يكون عمرك 21 سنة فأكثر 2) أن يكون مشروعك قائماً منذ سنتين على الأقل 3) وجود كفيل 4) أن تكون ضمن المنطقة الجغرافية المعتمدة. هل تريد التقديم الآن؟",
         time: "10:25 AM",
         isAgent: true,
@@ -204,7 +204,7 @@ export const AI_THREAD_BY_ID: Record<string, AiReviewThread> = {
     phone: "+964 781 111 2200",
     avatarUrl: "https://i.pravatar.cc/150?u=sj",
     summary:
-      "Sara asked for written loan requirements. Layla (AI) outlined age, income, and guarantor rules and offered to start an application.",
+      "Sara asked for written loan requirements. The AI outlined age, income, and guarantor rules and offered to start an application.",
     messages: [
       {
         sender: "Sara Al-Jabouri",
@@ -213,7 +213,7 @@ export const AI_THREAD_BY_ID: Record<string, AiReviewThread> = {
         avatarUrl: "https://i.pravatar.cc/150?u=sj",
       },
       {
-        sender: "Layla (AI)",
+        sender: "AI Assistant",
         text: "Typically we look at age (21+), stable income, and a guarantor. Would you like a checklist by email?",
         time: "9:51 AM",
         isAgent: true,
@@ -233,7 +233,7 @@ export const AI_THREAD_BY_ID: Record<string, AiReviewThread> = {
         avatarUrl: "https://i.pravatar.cc/150?u=oi",
       },
       {
-        sender: "Layla (AI)",
+        sender: "AI Assistant",
         text: "Yes — you can start online and upload ID and income proof. A specialist will verify within 1–2 days.",
         time: "9:13 AM",
         isAgent: true,
@@ -252,7 +252,7 @@ export const AI_THREAD_BY_ID: Record<string, AiReviewThread> = {
         avatarUrl: "https://i.pravatar.cc/150?u=fn",
       },
       {
-        sender: "Layla (AI)",
+        sender: "AI Assistant",
         text: "The nearest branch to your area is listed in your profile city — I can share directions and working hours.",
         time: "8:41 AM",
         isAgent: true,
@@ -272,7 +272,7 @@ export const AI_THREAD_BY_ID: Record<string, AiReviewThread> = {
         avatarUrl: "https://i.pravatar.cc/150?u=ak2",
       },
       {
-        sender: "Layla (AI)",
+        sender: "AI Assistant",
         text: "Microloans here start at smaller ticket sizes with lighter documentation. If income is near the threshold, a human review is required.",
         time: "7:56 AM",
         isAgent: true,

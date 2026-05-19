@@ -155,6 +155,21 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+html[dir="rtl"] {
+  font-family: var(--font-family), "Segoe UI", Tahoma, sans-serif;
+}
+
+html[dir="rtl"] input,
+html[dir="rtl"] textarea,
+html[dir="rtl"] select {
+  text-align: start;
+}
+
+html[dir="rtl"] input::placeholder,
+html[dir="rtl"] textarea::placeholder {
+  text-align: start;
+}
+
 a {
   color: inherit;
   text-decoration: none;

@@ -4,8 +4,8 @@ import React from "react";
 import styles from "./TopHeader.module.css";
 import { SearchIcon, BellIcon, ChevronDownIcon } from "../icons";
 import { useTheme } from "./DashboardLayout";
+import { useLanguage } from "../../context/LanguageContext";
 
-/* Professional Globe-Translation icon */
 function TranslateGlobeIcon({ size = 20, color = "currentColor" }: { size?: number; color?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -16,7 +16,6 @@ function TranslateGlobeIcon({ size = 20, color = "currentColor" }: { size?: numb
   );
 }
 
-/* Sun/Moon toggle icon */
 function SunMoonIcon({ isDark, size = 20 }: { isDark: boolean; size?: number }) {
   if (isDark) {
     return (
@@ -42,41 +41,60 @@ function SunMoonIcon({ isDark, size = 20 }: { isDark: boolean; size?: number }) 
 
 export default function TopHeader() {
   const { theme, toggleTheme } = useTheme();
+  const { locale, toggleLocale, t } = useLanguage();
+  const languageBadge = locale === "ar" ? "EN" : "AR";
 
   return (
     <header className={styles.header} id="top-header">
-      {/* Search Bar */}
       <div className={styles.searchArea}>
         <div className={styles.searchBox} id="global-search">
           <SearchIcon size={15} color="#6b6b6d" />
           <input
             type="text"
-            placeholder="Search..."
+            placeholder={t("header.search")}
             className={styles.searchInput}
             id="global-search-input"
           />
         </div>
       </div>
 
-      {/* Right Actions */}
       <div className={styles.actions}>
-        {/* Language Toggle */}
-        <button className={styles.iconBtn} id="language-toggle" title="Toggle Language (AR/EN)">
+        <button
+          className={styles.iconBtn}
+          id="language-toggle"
+          type="button"
+          title={t("header.toggleLanguage")}
+          aria-label={t("header.toggleLanguage")}
+          onClick={toggleLocale}
+        >
           <TranslateGlobeIcon size={19} />
+          <span className={styles.langBadge} aria-hidden>
+            {languageBadge}
+          </span>
         </button>
 
-        {/* Dark/light Mode Toggle */}
-        <button className={styles.iconBtn} id="dark-mode-toggle" title="Toggle Theme" onClick={toggleTheme}>
+        <button
+          className={styles.iconBtn}
+          id="dark-mode-toggle"
+          type="button"
+          title={t("header.toggleTheme")}
+          aria-label={t("header.toggleTheme")}
+          onClick={toggleTheme}
+        >
           <SunMoonIcon isDark={theme === "dark"} size={19} />
         </button>
 
-        {/* Notifications */}
-        <button className={styles.iconBtn} id="notifications-bell" title="Notifications">
+        <button
+          className={styles.iconBtn}
+          id="notifications-bell"
+          type="button"
+          title={t("header.notifications")}
+          aria-label={t("header.notifications")}
+        >
           <BellIcon size={19} />
           <span className={styles.notifBadge}>3</span>
         </button>
 
-        {/* User Profile */}
         <div className={styles.userProfile} id="user-profile-dropdown">
           <div className={styles.avatar}>
             <div className={styles.avatarPlaceholder}>NS</div>

@@ -1,705 +1,717 @@
 "use client";
 
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
+
+import {
+  ReactFlow,
+  ReactFlowProvider,
+  Background,
+  applyEdgeChanges,
+  applyNodeChanges,
+  Handle,
+  Position,
+  MarkerType,
+  type Connection,
+  type Edge,
+  type Node,
+  type NodeProps,
+  useReactFlow,
+  useViewport,
+} from "@xyflow/react";
+
+import "@xyflow/react/dist/style.css";
+import { useLanguage } from "../context/LanguageContext";
+
 import styles from "./FlowCanvas.module.css";
 import FlowNodeEditPanel from "./FlowNodeEditPanel";
-import { PencilIcon } from "../components/icons";
-import type { FlowCanvasEdge, FlowCanvasNode, FlowNodeKind } from "./flowTypes";
+import { PlusIcon } from "../components/icons";
+import type {
+  ConditionNodeData,
+  EndQualifiedNodeData,
+  FlowGraphEdge,
+  FlowGraphNode,
+  FlowNodeKind,
+  QuestionMultipleChoiceNodeData,
+  QuestionYesNoNodeData,
+  SendMessageNodeData,
+  TriggerNodeData,
+} from "./flowTypes";
 import {
-  canConnect,
-  DEFAULT_MC_LABELS,
-  EdgeBranchStyle,
+  choiceHandleId,
+  appendFlowConnection,
+  canConnectFlow,
+  collectUpstreamVariableNames,
   edgeBranchStyle,
-  getOutputHandles,
-  hasInput,
+  flowHasTriggerNode,
   kindLabel,
-  normalizeFlowNode,
-  outputHandleLabel,
+  rfNode,
+  slugifyVariableFromLabel,
   uid,
 } from "./flowTypes";
 import { FlowNodeGlyph } from "./flowNodeGlyphs";
 
 interface FlowCanvasProps {
-  nodes: FlowCanvasNode[];
-  edges: FlowCanvasEdge[];
-  onNodesChange: (next: FlowCanvasNode[]) => void;
-  onEdgesChange: (next: FlowCanvasEdge[]) => void;
+  nodes: FlowGraphNode[];
+  edges: FlowGraphEdge[];
+  onNodesChange: (next: FlowGraphNode[]) => void;
+  onEdgesChange: (next: FlowGraphEdge[]) => void;
   onConnectRejected: (msg: string) => void;
 }
 
-interface LayoutSize {
-  w: number;
-  h: number;
-}
+const NODE_PALETTE = [
+  { kind: "trigger" as const, color: "#C2CD23" },
+  { kind: "sendMessage" as const, color: "#378ADD" },
+  { kind: "questionYesNo" as const, color: "#EF9F27" },
+  { kind: "questionFreeText" as const, color: "#7F77DD" },
+  { kind: "questionMultipleChoice" as const, color: "#1D9E75" },
+  { kind: "condition" as const, color: "#4D4D4F" },
+  { kind: "endQualified" as const, color: "#639922" },
+  { kind: "endNotQualified" as const, color: "#E24B4A" },
+];
 
-const MARKER_FILL: Record<EdgeBranchStyle, string> = {
-  yes: "#22c55e",
-  no: "#ef4444",
-  choice: "#a855f7",
-  neutral: "#9ca3af",
-};
+type ChromeProps = { children: React.ReactNode; accent: string; kind: FlowNodeKind; subtitle: string };
 
-function nodeKindWrapClass(kind: FlowNodeKind): string {
-  switch (kind) {
-    case "trigger":
-      return styles.kTrigger!;
-    case "condition":
-      return styles.kCondition!;
-    case "action":
-      return styles.kAction!;
-    case "questionYesNo":
-      return styles.kQuestionYesNo!;
-    case "questionFreeText":
-      return styles.kQuestionFreeText!;
-    case "questionMultipleChoice":
-      return styles.kQuestionMc!;
-    case "transferCs":
-      return styles.kTransferCs!;
-    case "endQualified":
-      return styles.kEndQualified!;
-    case "endNotQualified":
-      return styles.kEndNotQualified!;
-  }
-}
-
-function handleOutVariant(node: FlowCanvasNode, h: string, outs: string[]): string {
-  if (outs.length === 2 && (node.kind === "questionYesNo" || node.kind === "condition")) {
-    return h === "yes" ? styles.handleYes! : styles.handleNo!;
-  }
-  if (outs.length === 4) return styles.handleMc!;
-  return styles.handleNeutral!;
-}
-
-function choiceLabelClass(node: FlowCanvasNode, h: string, outs: string[]): string {
-  if (outs.length === 2 && (node.kind === "questionYesNo" || node.kind === "condition")) {
-    if (h === "yes") return `${styles.choiceLbl} ${styles.choiceLblAffirm!}`;
-    if (h === "no") return `${styles.choiceLbl} ${styles.choiceLblNeg!}`;
-  }
-  if (outs.length === 4) return `${styles.choiceLbl} ${styles.choiceLblMc!}`;
-  return styles.choiceLbl!;
-}
-
-function bezierPath(x1: number, y1: number, x2: number, y2: number): string {
-  const mid = (y1 + y2) / 2;
-  return `M ${x1} ${y1} C ${x1} ${mid}, ${x2} ${mid}, ${x2} ${y2}`;
-}
-
-function defaultLayout(): LayoutSize {
-  return { w: 272, h: 120 };
-}
-
-function outputXY(node: FlowCanvasNode, layout: LayoutSize, handle: string): { x: number; y: number } {
-  const w = layout.w;
-  const h = layout.h;
-  const y = node.y + h + 6;
-  const outs = getOutputHandles(node.kind);
-  if (outs.length <= 1) return { x: node.x + w / 2, y };
-  if (outs.length === 2) {
-    const idx = outs.indexOf(handle);
-    const x = idx === 0 ? node.x + w * 0.28 : node.x + w * 0.72;
-    return { x, y };
-  }
-  const idx = outs.indexOf(handle);
-  const t = (idx + 1) / (outs.length + 1);
-  return { x: node.x + w * t, y };
-}
-
-function inputXY(node: FlowCanvasNode, layout: LayoutSize): { x: number; y: number } {
-  return { x: node.x + layout.w / 2, y: node.y - 6 };
-}
-
-const MIN_ZOOM = 0.2;
-const MAX_ZOOM = 2.5;
-const ZOOM_STEP = 0.15;
-
-/** Scrollable world size in flow coordinates — grows with node positions so tall/wide graphs stay reachable. */
-function computeWorldSize(
-  nodes: FlowCanvasNode[],
-  layoutFor: (id: string) => LayoutSize,
-): { width: number; height: number } {
-  const PAD_X = 96;
-  const PAD_TOP = 72;
-  const PAD_BOTTOM = 200;
-  const PAD_RIGHT = 96;
-
-  if (nodes.length === 0) {
-    return { width: 960, height: 720 };
-  }
-
-  let maxX = PAD_X;
-  let maxY = PAD_TOP + 400;
-  for (const n of nodes) {
-    const { w, h } = layoutFor(n.id);
-    const outs = getOutputHandles(n.kind);
-    const bottomExtra = outs.length >= 4 ? 56 : outs.length >= 2 ? 44 : 24;
-    maxX = Math.max(maxX, n.x + w + PAD_RIGHT);
-    maxY = Math.max(maxY, n.y + h + bottomExtra + PAD_BOTTOM);
-  }
-
-  return {
-    width: Math.max(800, maxX),
-    height: Math.max(600, maxY),
-  };
-}
-
-function FlowNodeShell({
-  node,
-  selectedForEdit,
-  onEditClick,
-  onDragStart,
-  onBeginConnect,
-  recordLayout,
-}: {
-  node: FlowCanvasNode;
-  selectedForEdit: boolean;
-  onEditClick: () => void;
-  onDragStart: (e: React.MouseEvent) => void;
-  onBeginConnect: (e: React.MouseEvent, handle: string) => void;
-  recordLayout: (id: string, size: LayoutSize) => void;
-}) {
-  const rootRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const el = rootRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => {
-      recordLayout(node.id, { w: el.offsetWidth, h: el.offsetHeight });
-    });
-    ro.observe(el);
-    recordLayout(node.id, { w: el.offsetWidth, h: el.offsetHeight });
-    return () => ro.disconnect();
-  }, [node.id, recordLayout]);
-
-  const outs = getOutputHandles(node.kind);
-  const showChoiceRow =
-    outs.length === 4 || (outs.length === 2 && (node.kind === "questionYesNo" || node.kind === "condition"));
-
+function NodeCardChrome({ accent, kind, subtitle, children }: ChromeProps) {
   return (
-    <div
-      className={`${styles.nodeWrap} ${nodeKindWrapClass(node.kind)} ${showChoiceRow ? styles.nodeWrapChoices : ""} ${selectedForEdit ? styles.nodeWrapSelected : ""}`}
-      style={{ left: node.x, top: node.y }}
-      onMouseDown={onDragStart}
-    >
-      <div ref={rootRef} className={styles.nodeCard}>
-        <div className={styles.nodeHead}>
-          <span className={styles.nodeKindBadge} aria-hidden>
-            <FlowNodeGlyph kind={node.kind} />
-          </span>
-          <span className={styles.nodeKindLabel}>{kindLabel(node.kind)}</span>
-          <button
-            type="button"
-            className={styles.nodeEditBtn}
-            aria-label="Edit node"
-            onClick={(e) => {
-              e.stopPropagation();
-              onEditClick();
-            }}
-          >
-            <PencilIcon size={14} />
-          </button>
+    <div className={`${styles.rfCard} ${styles.rfCorner}`}>
+      <div className={styles.rfCardHead}>
+        <div className={styles.rfBadge} style={{ background: accent }}>
+          <FlowNodeGlyph kind={kind} />
         </div>
-        <div className={styles.nodeBody}>
-          <div className={styles.nodeTitle}>{node.title}</div>
-          <div className={styles.nodeDesc}>{node.description}</div>
+        <div className={styles.rfCardHeadTxt}>
+          <div className={styles.rfKind}>{kindLabel(kind)}</div>
+          <div className={styles.rfSub}>{subtitle}</div>
         </div>
       </div>
-
-      {hasInput(node.kind) && (
-        <button
-          type="button"
-          className={`${styles.handle} ${styles.handleIn}`}
-          aria-label="Incoming connection lands here"
-          tabIndex={-1}
-          onMouseDown={(e) => e.stopPropagation()}
-        />
-      )}
-
-      {outs.map((h, i) => {
-        const hl = outputHandleLabel(node, h);
-        const branchGlyph =
-          outs.length === 2 && (node.kind === "questionYesNo" || node.kind === "condition") ? (
-            <span className={styles.handleBranchMark} aria-hidden>
-              {h === "yes" ? "✓" : "✕"}
-            </span>
-          ) : outs.length === 4 ? (
-            <span className={styles.handleMcMark} aria-hidden>
-              {i + 1}
-            </span>
-          ) : null;
-        return (
-          <button
-            key={h}
-            type="button"
-            className={`${styles.handle} ${styles.handleOut} ${handleOutVariant(node, h, outs)}`}
-            style={
-              outs.length === 4
-                ? { left: `${((i + 1) / (outs.length + 1)) * 100}%`, transform: "translateX(-50%)" }
-                : outs.length === 2
-                  ? { left: `${h === "yes" ? 28 : 72}%`, transform: "translateX(-50%)" }
-                  : { left: "50%", transform: "translateX(-50%)" }
-            }
-            aria-label={hl ? `Connect from ${hl}` : "Connect from output"}
-            onMouseDown={(e) => onBeginConnect(e, h)}
-          >
-            {branchGlyph}
-          </button>
-        );
-      })}
-      {showChoiceRow && (
-        <div className={styles.choiceLabels}>
-          {outs.map((h) => (
-            <span key={h} className={choiceLabelClass(node, h, outs)}>
-              {outputHandleLabel(node, h) || "—"}
-            </span>
-          ))}
-        </div>
-      )}
+      {children}
     </div>
   );
 }
 
-export default function FlowCanvas({
-  nodes,
-  edges,
-  onNodesChange,
-  onEdgesChange,
-  onConnectRejected,
-}: FlowCanvasProps) {
-  const arrowId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const innerRef = useRef<HTMLDivElement>(null);
-  const [layouts, setLayouts] = useState<Record<string, LayoutSize>>({});
-  const [drag, setDrag] = useState<{ id: string; ox: number; oy: number } | null>(null);
-  const [connecting, setConnecting] = useState<{ fromId: string; fromHandle: string; x: number; y: number } | null>(
-    null,
+function TriggerNode({ data, selected }: NodeProps<FlowGraphNode>) {
+  const d = data as unknown as TriggerNodeData;
+  const clientMsg = (d.clientMessage ?? "").trim();
+  const sub = clientMsg ? "Client menu choice" : "Set the message clients tap to start";
+  return (
+    <>
+      <NodeCardChrome accent="#C2CD23" kind="trigger" subtitle={sub}>
+        <div className={styles.rfBody}>
+          <div className={styles.rfLbl}>{d.label}</div>
+          <div className={styles.rfPreview} dir="auto">
+            {clientMsg || "—"}
+          </div>
+        </div>
+      </NodeCardChrome>
+      <Handle type="source" position={Position.Bottom} id="out" className={`${styles.rfHandle} ${styles.rfSrc}`} />
+      {selected ? <div className={styles.rfSelectRing} aria-hidden /> : null}
+    </>
   );
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [draftTitle, setDraftTitle] = useState("");
-  const [draftDesc, setDraftDesc] = useState("");
-  const [draftClientPrompt, setDraftClientPrompt] = useState("");
-  const [draftChoiceLabels, setDraftChoiceLabels] = useState<[string, string, string, string]>(["", "", "", ""]);
-  const [zoom, setZoom] = useState(1);
+}
 
-  const nodesRef = useRef(nodes);
-  const edgesRef = useRef(edges);
-  const zoomRef = useRef(zoom);
-
-  const editingNode = useMemo(
-    () => (editingId ? (nodes.find((n) => n.id === editingId) ?? null) : null),
-    [editingId, nodes],
+function SendMessageNode({ data, selected }: NodeProps<FlowGraphNode>) {
+  const d = data as unknown as SendMessageNodeData;
+  const msg = (d.message ?? "").trim() || "(empty)";
+  const sub =
+    `${d.messageType === "template" ? "Template" : d.messageType === "image" ? "Image" : "Text"} message`;
+  return (
+    <>
+      <Handle type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
+      <NodeCardChrome accent="#378ADD" kind="sendMessage" subtitle={sub}>
+        <div className={styles.rfBody}>
+          <div className={styles.rfLbl}>{d.label}</div>
+          <div className={styles.rfPreview} dir="auto">
+            {msg}
+          </div>
+        </div>
+      </NodeCardChrome>
+      <Handle type="source" position={Position.Bottom} id="out" className={`${styles.rfHandle} ${styles.rfSrc}`} />
+      {selected ? <div className={styles.rfSelectRing} aria-hidden /> : null}
+    </>
   );
+}
 
-  useEffect(() => {
-    if (editingId && !nodes.some((n) => n.id === editingId)) setEditingId(null);
-  }, [editingId, nodes]);
-
-  useEffect(() => {
-    nodesRef.current = nodes;
-    edgesRef.current = edges;
-  }, [nodes, edges]);
-
-  useEffect(() => {
-    zoomRef.current = zoom;
-  }, [zoom]);
-
-  const layoutFor = useCallback(
-    (id: string) => layouts[id] ?? defaultLayout(),
-    [layouts],
+function QuestionYesNoNode({ data, selected }: NodeProps<FlowGraphNode>) {
+  const { t } = useLanguage();
+  const d = data as unknown as QuestionYesNoNodeData;
+  const q = (d.questionText ?? "").trim();
+  const sub = "Yes / No / Continue paths";
+  return (
+    <>
+      <Handle type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
+      <NodeCardChrome accent="#EF9F27" kind="questionYesNo" subtitle={sub}>
+        <div className={styles.rfBody}>
+          <div className={styles.rfLbl}>{d.label}</div>
+          <div className={styles.rfPreview} dir="auto">
+            {q || "—"}
+          </div>
+        </div>
+      </NodeCardChrome>
+      <div className={styles.rfLblRowTri}>
+        <span className={`${styles.rfLblTag} ${styles.rfLblYes}`}>{t("flows.yes")}</span>
+        <span className={`${styles.rfLblTag} ${styles.choiceLblContinue}`}>{t("flows.continue")}</span>
+        <span className={`${styles.rfLblTag} ${styles.rfLblNo}`}>{t("flows.no")}</span>
+      </div>
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        id="yes"
+        className={`${styles.rfHandle} ${styles.rfSrcYes}`}
+        style={{ left: "22%", transform: "translateX(-50%)" }}
+      />
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        id="continue"
+        className={`${styles.rfHandle} ${styles.rfHandleContinue}`}
+        style={{ left: "50%", transform: "translateX(-50%)" }}
+      />
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        id="no"
+        className={`${styles.rfHandle} ${styles.rfSrcNo}`}
+        style={{ left: "78%", transform: "translateX(-50%)" }}
+      />
+      {selected ? <div className={styles.rfSelectRing} aria-hidden /> : null}
+    </>
   );
+}
 
-  const setLayoutFor = useCallback((id: string, size: LayoutSize) => {
-    setLayouts((prev) => {
-      const cur = prev[id];
-      if (cur && cur.w === size.w && cur.h === size.h) return prev;
-      return { ...prev, [id]: size };
-    });
-  }, []);
+function QuestionFreeTextNode({ data, selected }: NodeProps<FlowGraphNode>) {
+  const d = data as { questionText?: string; label: string };
+  const q = (d.questionText ?? "").trim();
+  return (
+    <>
+      <Handle type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
+      <NodeCardChrome accent="#7F77DD" kind="questionFreeText" subtitle="Collects reply">
+        <div className={styles.rfBody}>
+          <div className={styles.rfLbl}>{d.label}</div>
+          <div className={styles.rfPreview} dir="auto">
+            {q || "—"}
+          </div>
+        </div>
+      </NodeCardChrome>
+      <Handle type="source" position={Position.Bottom} id="out" className={`${styles.rfHandle} ${styles.rfSrc}`} />
+      {selected ? <div className={styles.rfSelectRing} aria-hidden /> : null}
+    </>
+  );
+}
 
-  const worldSize = useMemo(() => computeWorldSize(nodes, layoutFor), [nodes, layoutFor]);
-
-  const editPanelPos = useMemo(() => {
-    if (!editingNode) return null;
-    const w = layoutFor(editingNode.id).w;
-    const PANEL = 340;
-    const GAP = 14;
-    const PAD = 12;
-    let left = editingNode.x + w + GAP;
-    if (left + PANEL > worldSize.width - PAD) {
-      left = editingNode.x - PANEL - GAP;
-    }
-    left = Math.max(PAD, Math.min(left, worldSize.width - PANEL - PAD));
-    let top = editingNode.y;
-    const maxTop = worldSize.height - PAD - 120;
-    if (top > maxTop) top = Math.max(PAD, maxTop);
-    top = Math.max(PAD, top);
-    return { left, top };
-  }, [editingNode, layoutFor, worldSize.height, worldSize.width]);
-
-  /** Map viewport / client coords to unscaled flow coordinates (used for drag + connections). */
-  const clientToInner = useCallback((clientX: number, clientY: number) => {
-    const scroll = scrollRef.current;
-    if (!scroll) return { x: 0, y: 0 };
-    const r = scroll.getBoundingClientRect();
-    const relX = clientX - r.left + scroll.scrollLeft;
-    const relY = clientY - r.top + scroll.scrollTop;
-    const z = zoomRef.current;
-    return { x: relX / z, y: relY / z };
-  }, []);
-
-  const adjustZoomAtPoint = useCallback((clientX: number, clientY: number, nextZoom: number) => {
-    const scroll = scrollRef.current;
-    if (!scroll) return;
-    const rect = scroll.getBoundingClientRect();
-    const oldZ = zoomRef.current;
-    const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom));
-    if (z === oldZ) return;
-    const ox = clientX - rect.left + scroll.scrollLeft;
-    const oy = clientY - rect.top + scroll.scrollTop;
-    const wx = ox / oldZ;
-    const wy = oy / oldZ;
-    zoomRef.current = z;
-    setZoom(z);
-    requestAnimationFrame(() => {
-      scroll.scrollLeft = wx * z - (clientX - rect.left);
-      scroll.scrollTop = wy * z - (clientY - rect.top);
-    });
-  }, []);
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return;
-      e.preventDefault();
-      const delta = -e.deltaY * 0.0025;
-      adjustZoomAtPoint(e.clientX, e.clientY, zoomRef.current + delta);
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, [adjustZoomAtPoint]);
-
-  const zoomIn = () => {
-    const scroll = scrollRef.current;
-    if (!scroll) return;
-    const rect = scroll.getBoundingClientRect();
-    adjustZoomAtPoint(rect.left + rect.width / 2, rect.top + rect.height / 2, zoomRef.current + ZOOM_STEP);
-  };
-
-  const zoomOut = () => {
-    const scroll = scrollRef.current;
-    if (!scroll) return;
-    const rect = scroll.getBoundingClientRect();
-    adjustZoomAtPoint(rect.left + rect.width / 2, rect.top + rect.height / 2, zoomRef.current - ZOOM_STEP);
-  };
-
-  const zoomReset = () => {
-    const scroll = scrollRef.current;
-    if (!scroll) return;
-    const rect = scroll.getBoundingClientRect();
-    adjustZoomAtPoint(rect.left + rect.width / 2, rect.top + rect.height / 2, 1);
-  };
-
-  const fitView = useCallback(() => {
-    const scroll = scrollRef.current;
-    if (!scroll || nodes.length === 0) return;
-
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = 0;
-    let maxY = 0;
-    for (const n of nodes) {
-      const { w, h } = layoutFor(n.id);
-      const outs = getOutputHandles(n.kind);
-      const bottomExtra = outs.length >= 4 ? 56 : outs.length >= 2 ? 44 : 24;
-      minX = Math.min(minX, n.x);
-      minY = Math.min(minY, n.y);
-      maxX = Math.max(maxX, n.x + w);
-      maxY = Math.max(maxY, n.y + h + bottomExtra);
-    }
-    if (!Number.isFinite(minX)) return;
-
-    const pad = 80;
-    const bw = maxX - minX + pad * 2;
-    const bh = maxY - minY + pad * 2;
-    const vw = scroll.clientWidth;
-    const vh = scroll.clientHeight;
-    const scale = Math.min(vw / bw, vh / bh, MAX_ZOOM) * 0.94;
-    const nextZ = Math.max(MIN_ZOOM, scale);
-
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
-
-    zoomRef.current = nextZ;
-    setZoom(nextZ);
-    requestAnimationFrame(() => {
-      scroll.scrollLeft = cx * nextZ - vw / 2;
-      scroll.scrollTop = cy * nextZ - vh / 2;
-    });
-  }, [nodes, layoutFor]);
-
-  useEffect(() => {
-    if (!drag && !connecting) return;
-    const onMove = (e: MouseEvent) => {
-      const { x, y } = clientToInner(e.clientX, e.clientY);
-      if (connecting) setConnecting((c) => (c ? { ...c, x, y } : null));
-      if (drag) {
-        const cur = nodesRef.current;
-        onNodesChange(
-          cur.map((n) =>
-            n.id === drag.id
-              ? {
-                  ...n,
-                  x: Math.max(0, x - drag.ox),
-                  y: Math.max(0, y - drag.oy),
-                }
-              : n,
-          ),
+function QuestionMultipleChoiceNode({ id, data, selected }: NodeProps<FlowGraphNode>) {
+  const d = data as unknown as QuestionMultipleChoiceNodeData;
+  const choices = d.choices?.length ? d.choices : [{ label: "", value: "" }];
+  const n = choices.length;
+  const q = (d.questionText ?? "").trim();
+  return (
+    <>
+      <Handle type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
+      <NodeCardChrome accent="#1D9E75" kind="questionMultipleChoice" subtitle={`${n} paths`}>
+        <div className={styles.rfBody}>
+          <div className={styles.rfLbl}>{d.label}</div>
+          <div className={styles.rfPreview} dir="auto">
+            {q || "—"}
+          </div>
+          <ul className={styles.rfChoicesList}>
+            {choices.slice(0, 8).map((c, idx) => (
+              <li key={`${id}-c-${idx}`} dir="auto">
+                {idx + 1}. {c.label?.trim() || `Choice ${idx + 1}`}
+              </li>
+            ))}
+            {choices.length > 8 ? <li>…</li> : null}
+          </ul>
+        </div>
+      </NodeCardChrome>
+      {choices.map((_, idx) => {
+        const pct = ((idx + 1) / (n + 1)) * 100;
+        const hid = choiceHandleId(idx);
+        return (
+          <Handle
+            key={hid}
+            type="source"
+            position={Position.Bottom}
+            id={hid}
+            className={`${styles.rfHandle} ${styles.rfSrcMc}`}
+            style={{ left: `${pct}%`, transform: "translateX(-50%)" }}
+          />
         );
-      }
-    };
-    const onUp = (e: MouseEvent) => {
-      if (connecting) {
-        const { x, y } = clientToInner(e.clientX, e.clientY);
-        let hitNodeId: string | null = null;
-        const z = zoomRef.current;
-        let best = Math.max(20, 32 / z);
-        const nodesNow = nodesRef.current;
-        const edgesNow = edgesRef.current;
-        for (const n of nodesNow) {
-          if (!hasInput(n.kind)) continue;
-          const p = inputXY(n, layoutFor(n.id));
-          const d = Math.hypot(p.x - x, p.y - y);
-          if (d < best) {
-            best = d;
-            hitNodeId = n.id;
-          }
-        }
-        if (hitNodeId) {
-          const err = canConnect({
-            nodes: nodesNow,
-            edges: edgesNow,
-            fromId: connecting.fromId,
-            fromHandle: connecting.fromHandle,
-            toId: hitNodeId,
-          });
-          if (err) onConnectRejected(err);
-          else {
-            onEdgesChange([
-              ...edgesNow,
-              {
-                id: uid("e"),
-                fromId: connecting.fromId,
-                fromHandle: connecting.fromHandle,
-                toId: hitNodeId,
-              },
-            ]);
-          }
-        }
-        setConnecting(null);
-      }
-      setDrag(null);
-    };
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-    return () => {
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-    };
-  }, [
-    drag,
-    connecting,
-    clientToInner,
-    onNodesChange,
-    onEdgesChange,
-    onConnectRejected,
-    layoutFor,
-  ]);
+      })}
+      {selected ? <div className={styles.rfSelectRing} aria-hidden /> : null}
+    </>
+  );
+}
 
-  const startDrag = (e: React.MouseEvent, nodeId: string) => {
-    if (editingId) return;
-    if ((e.target as HTMLElement).closest("button,input,textarea,a")) return;
-    const n = nodes.find((x) => x.id === nodeId);
-    if (!n) return;
-    const { x, y } = clientToInner(e.clientX, e.clientY);
-    setDrag({ id: nodeId, ox: x - n.x, oy: y - n.y });
-    e.preventDefault();
-  };
+function ConditionNode({ data, selected }: NodeProps<FlowGraphNode>) {
+  const { t } = useLanguage();
+  const d = data as unknown as ConditionNodeData;
+  const th = d.qualifyThreshold ?? 1;
+  const n = Math.min(20, Math.max(1, Math.floor(th)));
+  const sub = `Qualifies if ≥ ${n} Yes answer${n === 1 ? "" : "s"}`;
+  return (
+    <>
+      <Handle type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
+      <NodeCardChrome accent="#4D4D4F" kind="condition" subtitle={sub}>
+        <div className={styles.rfBody}>
+          <div className={styles.rfLbl}>{d.label}</div>
+          <div className={styles.rfPreview}>Qualified ✓ / Not Qualified ✗</div>
+        </div>
+      </NodeCardChrome>
+      <div className={styles.rfLblRow}>
+        <span className={`${styles.rfLblTag} ${styles.rfLblYes}`}>{t("flows.qualified")}</span>
+        <span className={`${styles.rfLblTag} ${styles.rfLblNo}`}>{t("flows.notQualified")}</span>
+      </div>
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        id="yes"
+        className={`${styles.rfHandle} ${styles.rfSrcYes}`}
+        style={{ left: "28%", transform: "translateX(-50%)" }}
+      />
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        id="no"
+        className={`${styles.rfHandle} ${styles.rfSrcNo}`}
+        style={{ left: "72%", transform: "translateX(-50%)" }}
+      />
+      {selected ? <div className={styles.rfSelectRing} aria-hidden /> : null}
+    </>
+  );
+}
 
-  const beginConnect = (e: React.MouseEvent, fromId: string, fromHandle: string) => {
-    if (editingId) return;
-    const { x, y } = clientToInner(e.clientX, e.clientY);
-    setConnecting({ fromId, fromHandle, x, y });
-    e.stopPropagation();
-    e.preventDefault();
-  };
+function EndQualifiedNode({ data, selected }: NodeProps<FlowGraphNode>) {
+  const d = data as unknown as EndQualifiedNodeData;
+  const branches = d.branchOptions ?? [];
+  return (
+    <>
+      <Handle type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
+      <NodeCardChrome accent="#639922" kind="endQualified" subtitle="Branches & WhatsApp">
+        <div className={styles.rfBody}>
+          <div className={styles.rfLbl}>{d.label}</div>
+          <ul className={styles.rfBranchList}>
+            {branches.slice(0, 10).map((b, i) => (
+              <li key={`br-${i}`} dir="auto">
+                · {b.branchName?.trim() || `Branch ${i + 1}`}
+              </li>
+            ))}
+            {branches.length === 0 ? <li className={styles.rfMuted}>(configure branches)</li> : null}
+          </ul>
+        </div>
+      </NodeCardChrome>
+      {selected ? <div className={styles.rfSelectRing} aria-hidden /> : null}
+    </>
+  );
+}
 
-  const openEdit = (node: FlowCanvasNode) => {
-    setEditingId(node.id);
-    setDraftTitle(node.title);
-    setDraftDesc(node.description);
-    setDraftClientPrompt(node.clientPrompt ?? "");
-    const mc = node.kind === "questionMultipleChoice" ? normalizeFlowNode(node) : null;
-    const cl = mc?.choiceLabels;
-    setDraftChoiceLabels(
-      Array.isArray(cl) && cl.length === 4
-        ? [...cl] as [string, string, string, string]
-        : [...DEFAULT_MC_LABELS],
-    );
-  };
+function EndNotQualifiedNode({ data, selected }: NodeProps<FlowGraphNode>) {
+  const d = data as { label: string; message?: string; transferToSupport?: boolean };
+  const sub = d.transferToSupport ? "Transfers to Customer Support" : "Final message";
+  return (
+    <>
+      <Handle type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
+      <NodeCardChrome accent="#E24B4A" kind="endNotQualified" subtitle={sub}>
+        <div className={styles.rfBody}>
+          <div className={styles.rfLbl}>{d.label}</div>
+          <div className={styles.rfPreview} dir="auto">
+            {(d.message ?? "").trim() || "—"}
+          </div>
+        </div>
+      </NodeCardChrome>
+      {selected ? <div className={styles.rfSelectRing} aria-hidden /> : null}
+    </>
+  );
+}
 
-  const commitEdit = () => {
-    if (!editingId) return;
-    onNodesChange(
-      nodes.map((n) => {
-        if (n.id !== editingId) return n;
-        let next: FlowCanvasNode = { ...n, title: draftTitle.trim() || n.title, description: draftDesc };
-        if (n.kind === "questionYesNo" || n.kind === "questionFreeText" || n.kind === "questionMultipleChoice") {
-          const cp = draftClientPrompt.trim();
-          next = { ...next, clientPrompt: cp || undefined };
-        }
-        if (n.kind === "questionMultipleChoice") {
-          const labels = draftChoiceLabels.map(
-            (s, i) => s.trim() || DEFAULT_MC_LABELS[i as 0 | 1 | 2 | 3],
-          );
-          next = { ...next, choiceLabels: labels };
-        }
-        return next;
-      }),
-    );
-    setEditingId(null);
-  };
+const nodeTypes = {
+  trigger: TriggerNode,
+  sendMessage: SendMessageNode,
+  questionYesNo: QuestionYesNoNode,
+  questionFreeText: QuestionFreeTextNode,
+  questionMultipleChoice: QuestionMultipleChoiceNode,
+  condition: ConditionNode,
+  endQualified: EndQualifiedNode,
+  endNotQualified: EndNotQualifiedNode,
+};
 
-  const cancelEdit = useCallback(() => setEditingId(null), []);
+function strokeFromBranch(branch: ReturnType<typeof edgeBranchStyle>): string {
+  switch (branch) {
+    case "yes":
+      return "#22c55e";
+    case "no":
+      return "#ef4444";
+    case "choice":
+      return "#a855f7";
+    default:
+      return "#9ca3af";
+  }
+}
+
+type HudProps = {
+  nodesNorm: FlowGraphNode[];
+  edges: FlowGraphEdge[];
+  onNodesOuter: FlowCanvasProps["onNodesChange"];
+  onEdgesOuter: FlowCanvasProps["onEdgesChange"];
+  onConnectRejected: FlowCanvasProps["onConnectRejected"];
+  selectedId: string | null;
+  onSelectNode: (id: string | null) => void;
+  onConnectionMade: () => void;
+  addMenuOpen: boolean;
+  setAddMenuOpen: Dispatch<SetStateAction<boolean>>;
+  onFabAddKind: (
+    kind: FlowNodeKind,
+    screenToFlowPosition: (p: { x: number; y: number }) => { x: number; y: number },
+  ) => void;
+};
+
+function FlowOverlays(props: HudProps) {
+  const { addMenuOpen, setAddMenuOpen, onFabAddKind } = props;
+
+  const { zoom } = useViewport();
+  const { fitView, zoomIn, zoomOut, zoomTo, screenToFlowPosition } = useReactFlow();
+  const zoomPct = Math.round(zoom * 100);
+
+  const zoomInHud = () => zoomIn({ duration: 120 });
+  const zoomOutHud = () => zoomOut({ duration: 120 });
+  const zoomResetHud = () => zoomTo(1, { duration: 150 });
+  const fitHud = () => fitView({ padding: 0.22, duration: 240 });
 
   return (
-    <div className={styles.scrollWrap} ref={scrollRef}>
-      <div className={styles.zoomHud} role="toolbar" aria-label="Canvas zoom">
-        <button type="button" className={styles.zoomBtn} onClick={zoomOut} aria-label="Zoom out">
+    <>
+      <div className={styles.zoomHudRf} role="toolbar" aria-label="Canvas zoom">
+        <button type="button" className={styles.zoomBtn} onClick={zoomOutHud} aria-label="Zoom out">
           −
         </button>
-        <button type="button" className={styles.zoomPct} onClick={zoomReset} aria-label="Reset zoom to 100%">
-          {Math.round(zoom * 100)}%
+        <button type="button" className={styles.zoomPct} onClick={zoomResetHud} aria-label="Reset zoom to 100%">
+          {zoomPct}%
         </button>
-        <button type="button" className={styles.zoomBtn} onClick={zoomIn} aria-label="Zoom in">
+        <button type="button" className={styles.zoomBtn} onClick={zoomInHud} aria-label="Zoom in">
           +
         </button>
-        <button type="button" className={styles.zoomFit} onClick={fitView} aria-label="Fit entire flow in view">
+        <button type="button" className={styles.zoomFit} onClick={fitHud} aria-label="Fit entire flow in view">
           Fit
         </button>
       </div>
-      <p className={styles.zoomHint}>
-        Scroll or trackpad to pan · Ctrl/⌘ + scroll to zoom · − / + / Fit buttons
+
+      <p className={styles.zoomHintRf}>
+        Drag between handles to connect · Drag an arrow tip to rewire · Select a line and press Delete to remove
       </p>
 
-      <div
-        className={styles.zoomSizer}
-        style={{
-          width: worldSize.width * zoom,
-          height: worldSize.height * zoom,
-        }}
-      >
-        <div
-          ref={innerRef}
-          className={styles.world}
-          style={{
-            width: worldSize.width,
-            height: worldSize.height,
-            transform: `scale(${zoom})`,
-            transformOrigin: "0 0",
+      <div className={styles.fabWrap}>
+        <button
+          type="button"
+          className={styles.addNodeFab}
+          onClick={(e) => {
+            e.stopPropagation();
+            setAddMenuOpen((v) => !v);
           }}
         >
-        <svg className={styles.edgeSvg} width={worldSize.width} height={worldSize.height} aria-hidden>
-          <defs>
-            {(Object.keys(MARKER_FILL) as EdgeBranchStyle[]).map((branch) => (
-              <marker
-                key={branch}
-                id={`${arrowId}-${branch}`}
-                markerWidth="8"
-                markerHeight="8"
-                refX="7"
-                refY="4"
-                orient="auto"
+          <PlusIcon size={18} color="#0D1B14" aria-hidden /> Add Node
+        </button>
+        {addMenuOpen ? (
+          <div className={styles.addNodeMenu}>
+            {NODE_PALETTE.map((p) => (
+              <button
+                key={p.kind}
+                type="button"
+                className={styles.addMenuItem}
+                onClick={() => {
+                  onFabAddKind(p.kind, screenToFlowPosition);
+                  setAddMenuOpen(false);
+                }}
               >
-                <path d="M0,0 L8,4 L0,8 z" fill={MARKER_FILL[branch]} />
-              </marker>
+                <span className={styles.menuDot} style={{ background: p.color }} aria-hidden />
+                {kindLabel(p.kind)}
+              </button>
             ))}
-          </defs>
-          {edges.map((edge) => {
-            const from = nodes.find((n) => n.id === edge.fromId);
-            const to = nodes.find((n) => n.id === edge.toId);
-            if (!from || !to) return null;
-            const p1 = outputXY(from, layoutFor(from.id), edge.fromHandle);
-            const p2 = inputXY(to, layoutFor(to.id));
-            const branch = edgeBranchStyle(from.kind, edge.fromHandle);
-            return (
-              <path
-                key={edge.id}
-                d={bezierPath(p1.x, p1.y, p2.x, p2.y)}
-                className={`${styles.edgePath} ${styles[`edgeBranch_${branch}` as keyof typeof styles] as string}`}
-                fill="none"
-                markerEnd={`url(#${arrowId}-${branch})`}
-              />
-            );
-          })}
-          {connecting &&
-            (() => {
-              const from = nodes.find((n) => n.id === connecting.fromId);
-              if (!from) return null;
-              const p1 = outputXY(from, layoutFor(from.id), connecting.fromHandle);
-              return (
-                <path
-                  d={bezierPath(p1.x, p1.y, connecting.x, connecting.y)}
-                  className={styles.edgeGhost}
-                  fill="none"
-                />
-              );
-            })()}
-        </svg>
-
-        {nodes.map((node) => (
-          <FlowNodeShell
-            key={node.id}
-            node={node}
-            selectedForEdit={editingId === node.id}
-            onEditClick={() => openEdit(node)}
-            onDragStart={(e) => startDrag(e, node.id)}
-            onBeginConnect={(e, h) => beginConnect(e, node.id, h)}
-            recordLayout={setLayoutFor}
-          />
-        ))}
-        {editingNode && editPanelPos ? (
-          <div
-            className={styles.nodeEditAnchor}
-            style={{
-              left: editPanelPos.left,
-              top: editPanelPos.top,
-              transform: `scale(${1 / zoom})`,
-              transformOrigin: "0 0",
-            }}
-          >
-            <FlowNodeEditPanel
-              node={editingNode}
-              draftTitle={draftTitle}
-              draftDesc={draftDesc}
-              draftClientPrompt={draftClientPrompt}
-              draftChoiceLabels={draftChoiceLabels}
-              onDraftTitle={setDraftTitle}
-              onDraftDesc={setDraftDesc}
-              onDraftClientPrompt={setDraftClientPrompt}
-              onDraftChoice={(idx, v) =>
-                setDraftChoiceLabels((prev) => {
-                  const copy: [string, string, string, string] = [...prev];
-                  copy[idx] = v;
-                  return copy;
-                })
-              }
-              onSave={commitEdit}
-              onCancel={cancelEdit}
-            />
           </div>
         ) : null}
-        </div>
       </div>
+    </>
+  );
+}
+
+function FlowCanvasRf(props: HudProps) {
+  const {
+    nodesNorm,
+    edges,
+    onNodesOuter,
+    onEdgesOuter,
+    onConnectRejected,
+    selectedId,
+    onSelectNode,
+    onConnectionMade,
+    setAddMenuOpen,
+  } = props;
+
+  const decoratedEdges: Edge[] = useMemo(() => {
+    const byId = new Map(nodesNorm.map((n) => [n.id, n] as const));
+    return edges.map((e) => {
+      const src = byId.get(e.source);
+      const branch = src ? edgeBranchStyle(src.type, e.sourceHandle ?? null) : "neutral";
+      const stroke = strokeFromBranch(branch);
+      return {
+        ...e,
+        style: { stroke, strokeWidth: 2 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: stroke, width: 18, height: 18 },
+        selectable: true,
+        reconnectable: true,
+        focusable: true,
+      };
+    });
+  }, [edges, nodesNorm]);
+
+  const rfNodes: Node[] = useMemo(
+    () => nodesNorm.map((n) => ({ ...n, selected: selectedId === n.id })),
+    [nodesNorm, selectedId],
+  );
+
+  const onNodesRf = useCallback(
+    (chs: Parameters<typeof applyNodeChanges>[0]) => {
+      onNodesOuter(
+        applyNodeChanges(chs as never, nodesNorm as never) as FlowGraphNode[],
+      );
+    },
+    [nodesNorm, onNodesOuter],
+  );
+
+  const onEdgesRf = useCallback(
+    (chs: Parameters<typeof applyEdgeChanges>[0]) => {
+      const nextEdges = applyEdgeChanges(chs, edges) as FlowGraphEdge[];
+      onEdgesOuter(nextEdges);
+    },
+    [edges, onEdgesOuter],
+  );
+
+  const isValidConn = useCallback(
+    (c: Connection | Edge) => {
+      if (!c.source || !c.target) return false;
+      const sh = "sourceHandle" in c ? c.sourceHandle : null;
+      if (!sh) return false;
+      return (
+        canConnectFlow({
+          nodes: nodesNorm,
+          edges,
+          source: c.source,
+          sourceHandle: sh,
+          target: c.target,
+        }) === null
+      );
+    },
+    [nodesNorm, edges],
+  );
+
+  const onConnectRf = useCallback(
+    (c: Connection) => {
+      if (!c.source || !c.target || !c.sourceHandle) return;
+      const err = canConnectFlow({
+        nodes: nodesNorm,
+        edges,
+        source: c.source,
+        sourceHandle: c.sourceHandle ?? null,
+        target: c.target,
+      });
+      if (err) {
+        onConnectRejected(err);
+        return;
+      }
+      onEdgesOuter(
+        appendFlowConnection(
+          edges,
+          {
+            source: c.source,
+            sourceHandle: c.sourceHandle ?? null,
+            target: c.target,
+            targetHandle: c.targetHandle ?? null,
+            id: uid("e"),
+          },
+        ),
+      );
+      onConnectionMade();
+    },
+    [nodesNorm, edges, onEdgesOuter, onConnectRejected, onConnectionMade],
+  );
+
+  const onReconnectRf = useCallback(
+    (oldEdge: Edge, newConnection: Connection) => {
+      if (!newConnection.source || !newConnection.target || !newConnection.sourceHandle) return;
+      const err = canConnectFlow({
+        nodes: nodesNorm,
+        edges,
+        source: newConnection.source,
+        sourceHandle: newConnection.sourceHandle ?? null,
+        target: newConnection.target,
+      });
+      if (err) {
+        onConnectRejected(err);
+        return;
+      }
+      onEdgesOuter(
+        appendFlowConnection(
+          edges,
+          {
+            source: newConnection.source,
+            sourceHandle: newConnection.sourceHandle ?? null,
+            target: newConnection.target,
+            targetHandle: newConnection.targetHandle ?? null,
+            id: oldEdge.id,
+          },
+          oldEdge.id,
+        ),
+      );
+      onConnectionMade();
+    },
+    [nodesNorm, edges, onEdgesOuter, onConnectRejected, onConnectionMade],
+  );
+
+  const onPaneClick = useCallback(() => {
+    onSelectNode(null);
+    setAddMenuOpen(false);
+  }, [onSelectNode, setAddMenuOpen]);
+
+  const onNodeClick = useCallback(
+    (_e: React.MouseEvent, n: Node) => {
+      onSelectNode(n.id);
+      setAddMenuOpen(false);
+    },
+    [onSelectNode, setAddMenuOpen],
+  );
+
+  return (
+    <>
+      <ReactFlow
+        className={styles.reactFlowSkin}
+        nodes={rfNodes}
+        edges={decoratedEdges}
+        nodeTypes={nodeTypes}
+        onNodesChange={onNodesRf}
+        onEdgesChange={onEdgesRf}
+        onConnect={onConnectRf}
+        onReconnect={onReconnectRf}
+        isValidConnection={isValidConn}
+        onPaneClick={onPaneClick}
+        onNodeClick={onNodeClick}
+        edgesReconnectable
+        reconnectRadius={24}
+        deleteKeyCode={["Backspace", "Delete"]}
+        minZoom={0.2}
+        maxZoom={2.5}
+        proOptions={{ hideAttribution: true }}
+        elevateEdgesOnSelect
+        onlyRenderVisibleElements
+      >
+        <Background gap={18} color="rgba(0, 0, 0, 0.065)" />
+        <FlowOverlays {...props} />
+      </ReactFlow>
+    </>
+  );
+}
+
+function FlowCanvasInner(props: FlowCanvasProps) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [connectBump, setConnectBump] = useState(0);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+
+  const nodesNorm = props.nodes;
+
+  useEffect(() => {
+    if (selectedId && !nodesNorm.some((n) => n.id === selectedId)) setSelectedId(null);
+  }, [nodesNorm, selectedId]);
+
+  const selectedRf = selectedId ? nodesNorm.find((n) => n.id === selectedId) ?? null : null;
+
+  const upstreamVars =
+    selectedRf?.type === "condition"
+      ? collectUpstreamVariableNames({
+          conditionNodeId: selectedRf.id,
+          nodes: nodesNorm,
+          edges: props.edges,
+        })
+      : [];
+
+  const patchSelectedData = useCallback(
+    (patch: Partial<FlowGraphNode["data"]>) => {
+      if (!selectedId) return;
+      props.onNodesChange(
+        nodesNorm.map((n) =>
+          n.id === selectedId ? { ...n, data: { ...n.data, ...patch } as FlowGraphNode["data"] } : n,
+        ),
+      );
+    },
+    [selectedId, nodesNorm, props],
+  );
+
+  const onFabAddKind = useCallback(
+    (kind: FlowNodeKind, screenToFlow: (xy: { x: number; y: number }) => { x: number; y: number }) => {
+      if (kind === "trigger" && flowHasTriggerNode(nodesNorm)) {
+        props.onConnectRejected("Only one Trigger is allowed per flow.");
+        return;
+      }
+      const mapper = screenToFlow;
+      const wrap = typeof document !== "undefined" ? document.querySelector("[data-flow-rf-host]") : null;
+      const r = wrap?.getBoundingClientRect();
+      const ww = typeof window !== "undefined" ? window.innerWidth : 800;
+      const wh = typeof window !== "undefined" ? window.innerHeight : 520;
+      const sx = r ? r.left + r.width / 2 : ww / 2;
+      const sy = r ? r.top + r.height / 2 : wh / 2;
+      const base = mapper?.({ x: sx, y: sy }) ?? { x: 240, y: 180 };
+      const jitter =
+        props.nodes.length > 0
+          ? { x: 48 + props.nodes.length * 6, y: 32 + props.nodes.length * 4 }
+          : { x: 0, y: 0 };
+      const fresh = rfNode(kind, {
+        x: Math.max(8, base.x - 120 + jitter.x),
+        y: Math.max(8, base.y - 48 + jitter.y),
+      });
+      props.onNodesChange([...nodesNorm, fresh]);
+      setSelectedId(fresh.id);
+    },
+    [nodesNorm, props],
+  );
+
+  return (
+    <div className={styles.canvasArea}>
+      <div className={styles.rfHost} data-flow-rf-host>
+        <ReactFlowProvider>
+          <div style={{ width: "100%", height: "100%", position: "relative" }}>
+            <FlowCanvasRf
+              nodesNorm={nodesNorm}
+              edges={props.edges}
+              onNodesOuter={props.onNodesChange}
+              onEdgesOuter={props.onEdgesChange}
+              onConnectRejected={props.onConnectRejected}
+              selectedId={selectedId}
+              onSelectNode={setSelectedId}
+              onConnectionMade={() => setConnectBump((b) => b + 1)}
+              addMenuOpen={addMenuOpen}
+              setAddMenuOpen={setAddMenuOpen}
+              onFabAddKind={onFabAddKind}
+            />
+          </div>
+        </ReactFlowProvider>
+      </div>
+
+      {selectedRf ? (
+        <div className={`${styles.editPanelWrap} ${styles.editPanelReveal}`} key={`${selectedRf.id}:${connectBump}`}>
+          <FlowNodeEditPanel
+            node={selectedRf}
+            graphNodes={nodesNorm}
+            upstreamVariables={upstreamVars}
+            onClose={() => setSelectedId(null)}
+            slugify={(s) => slugifyVariableFromLabel(s)}
+            onPatch={(data) => patchSelectedData(data as Partial<FlowGraphNode["data"]>)}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }
+
+const FlowCanvas = memo(FlowCanvasInner);
+export default FlowCanvas;
