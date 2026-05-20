@@ -9,6 +9,7 @@ import { useSidebarLayout } from "./DashboardLayout";
 import { firstGraphicLetter, useCompanySettings } from "@/lib/context/CompanySettingsContext";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import type { TranslationKey } from "@/lib/i18n/translations";
+import { useLogout } from "@/features/auth";
 import {
   DashboardIcon,
   QualificationsIcon,
@@ -73,6 +74,7 @@ export default function Sidebar() {
   const { sidebarCollapsed, toggleSidebar } = useSidebarLayout();
   const { companyName, companyLogo } = useCompanySettings();
   const { t, isRtl } = useLanguage();
+  const logout = useLogout();
 
   const brandLetter = useMemo(() => firstGraphicLetter(companyName), [companyName]);
   const hasLogoGraphic = companyLogo.trim() !== "";
@@ -173,6 +175,7 @@ export default function Sidebar() {
           id="logout-button"
           type="button"
           title={sidebarCollapsed ? t("nav.logout") : undefined}
+          onClick={logout}
         >
           <LogoutIcon size={17} />
           <span className={styles.logoutLabel}>{t("nav.logout")}</span>

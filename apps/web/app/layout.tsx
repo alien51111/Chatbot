@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { DashboardLayout } from "@/features/layout";
+import ConditionalDashboardLayout from "@/features/layout/components/ConditionalDashboardLayout";
 import { AppProviders } from "@/lib/providers/AppProviders";
 import { CompanySettingsProvider } from "@/lib/context/CompanySettingsContext";
 import { LanguageProvider } from "@/lib/i18n/LanguageContext";
@@ -22,7 +22,7 @@ export default function RootLayout({
         <AppProviders>
           <LanguageProvider>
             <CompanySettingsProvider>
-              <DashboardLayout>{children}</DashboardLayout>
+              <ConditionalDashboardLayout>{children}</ConditionalDashboardLayout>
             </CompanySettingsProvider>
           </LanguageProvider>
         </AppProviders>

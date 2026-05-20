@@ -4,6 +4,26 @@
    Light (default) + Dark mode
    ============================================ */
 
+@import "tailwindcss";
+
+@theme inline {
+  --color-brand-primary: var(--brand-primary);
+  --color-brand-primary-dark: var(--brand-primary-dark);
+  --color-brand-primary-light: var(--brand-primary-light);
+  --color-sidebar-bg: var(--sidebar-bg);
+  --color-content-bg: var(--content-bg);
+  --color-content-elevated: var(--content-bg-elevated);
+  --color-content-card: var(--content-bg-card);
+  --color-content-border: var(--content-border);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-tertiary: var(--text-tertiary);
+  --color-status-error: var(--status-not-qualified);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+  --font-sans: var(--font-family);
+}
+
 @import "./tokens.css";
 @import "./utilities.css";
 
@@ -52,9 +72,6 @@ a {
 button {
   font-family: inherit;
   cursor: pointer;
-  border: none;
-  background: none;
-  color: inherit;
 }
 
 input,

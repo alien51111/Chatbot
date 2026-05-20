@@ -32,4 +32,8 @@ export const queryKeys = {
   dashboard: {
     metrics: (period: string) => ["dashboard", "metrics", period] as const,
   },
+  auth: {
+    all: ["auth"] as const,
+    session: () => [...queryKeys.auth.all, "session"] as const,
+  },
 } as const;
