@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import DashboardLayout from "./components/layout/DashboardLayout";
-import { CompanySettingsProvider } from "./context/CompanySettingsContext";
-import { LanguageProvider } from "./context/LanguageContext";
+import { DashboardLayout } from "@/features/layout";
+import { AppProviders } from "@/lib/providers/AppProviders";
+import { CompanySettingsProvider } from "@/lib/context/CompanySettingsContext";
+import { LanguageProvider } from "@/lib/i18n/LanguageContext";
 
 export const metadata: Metadata = {
   title: "Vitas Dashboard — Unified Chatbot Platform",
@@ -18,11 +19,13 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body suppressHydrationWarning>
-        <LanguageProvider>
-          <CompanySettingsProvider>
-            <DashboardLayout>{children}</DashboardLayout>
-          </CompanySettingsProvider>
-        </LanguageProvider>
+        <AppProviders>
+          <LanguageProvider>
+            <CompanySettingsProvider>
+              <DashboardLayout>{children}</DashboardLayout>
+            </CompanySettingsProvider>
+          </LanguageProvider>
+        </AppProviders>
       </body>
     </html>
   );
