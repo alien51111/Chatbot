@@ -1,25 +1,35 @@
-import 'dotenv/config'; // Load environment variables from .env file
 import { NestFactory } from '@nestjs/core';
+import { ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module';
-import { prisma } from './prisma';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, {
+    rawBody: true,
+  });
 
-  // --- DOCKER CONNECTION TEST ---
-  try {
-    console.log('⏳ Attempting to connect to Supabase...');
-    await prisma.$connect();
-    console.log('✅ SUCCESS: Connected to Supabase from inside Docker!');
+  const config = app.get(ConfigService);
+  const corsOrigin =
+    config.get<string>('CORS_ORIGIN') ??
+    config.get<string>('CLIENT_ORIGIN') ??
+    'http://localhost:3000';
 
-    // Let's try to read from the database
-    const users = await prisma.user.findMany();
-    console.log(`📊 Found ${users.length} users in the database:`, users);
-  } catch (error) {
-    console.error('❌ ERROR: Could not connect to the database:', error);
-  }
-  // ------------------------------
+  app.enableCors({
+    origin: corsOrigin.split(',').map((o) => o.trim()),
+    credentials: true,
+  });
 
-  await app.listen(process.env.PORT || 3001);
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+      forbidNonWhitelisted: false,
+    }),
+  );
+
+  const port = Number(config.get('PORT', 3001));
+  await app.listen(port);
+  console.log(JSON.stringify({ level: 'info', msg: `API listening on port ${port}` }));
 }
-void bootstrap();
+
+bootstrap();

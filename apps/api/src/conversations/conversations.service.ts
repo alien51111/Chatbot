@@ -1,0 +1,302 @@
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
+import { SupabaseService } from '../config/supabase.service';
+import { ROLES, QUEUE_NAMES } from '../common/constants/roles';
+import { ConversationAccessService } from '../common/services/conversation-access.service';
+import { generateIdempotencyKey } from '../common/helpers/idempotency';
+import { Profile } from '../common/types/profile.types';
+import { SocketEventsService } from '../socket/socket-events.service';
+
+const CONVERSATION_SELECT = `
+  id, channel, source, customer_name, customer_ref, status, priority, tags,
+  issue_type, activity_status, unread_count, is_escalated, escalated_to_id,
+  escalated_from_id, assigned_agent_id, last_message_at, last_message_snippet,
+  in_trash, needs_ai_review, metadata, created_at, updated_at
+`;
+
+function formatConversation(row: Record<string, any>) {
+  return {
+    id: row.id,
+    channel: row.channel,
+    source: row.source,
+    customerName: row.customer_name,
+    customerRef: row.customer_ref,
+    status: row.status,
+    priority: row.priority,
+    tags: row.tags ?? [],
+    issueType: row.issue_type,
+    activityStatus: row.activity_status,
+    unreadCount: row.unread_count,
+    isEscalated: row.is_escalated,
+    assignedAgentId: row.assigned_agent_id,
+    lastMessageAt: row.last_message_at,
+    lastMessageSnippet: row.last_message_snippet,
+    inTrash: row.in_trash,
+    needsAiReview: row.needs_ai_review,
+    metadata: row.metadata ?? {},
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function formatMessage(row: Record<string, any>) {
+  return {
+    id: row.id,
+    conversationId: row.conversation_id,
+    metaMessageId: row.meta_message_id,
+    channel: row.channel,
+    senderType: row.sender_type,
+    senderRef: row.sender_ref,
+    senderProfileId: row.sender_profile_id,
+    contentType: row.content_type,
+    body: row.body,
+    mediaUrl: row.media_url,
+    status: row.status,
+    receivedAt: row.received_at,
+    sentAt: row.sent_at,
+    deliveredAt: row.delivered_at,
+    readAt: row.read_at,
+    errorMessage: row.error_message,
+    metadata: row.metadata ?? {},
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+@Injectable()
+export class ConversationsService {
+  constructor(
+    private readonly supabase: SupabaseService,
+    private readonly access: ConversationAccessService,
+    private readonly socketEvents: SocketEventsService,
+    private readonly config: ConfigService,
+    @InjectQueue(QUEUE_NAMES.OUTBOUND) private readonly outboundQueue: Queue,
+  ) {}
+
+  async listConversations(profile: Profile, query: Record<string, string>) {
+    if (profile.role === ROLES.LOAN_OFFICER) {
+      throw new ForbiddenException('Loan officers cannot access conversations');
+    }
+
+    const limit = Math.min(Math.max(Number(query.limit ?? 50), 1), 100);
+    const offset = Math.max(Number(query.offset ?? 0), 0);
+
+    let dbQuery = this.supabase.client
+      .from('conversations')
+      .select(CONVERSATION_SELECT, { count: 'exact' })
+      .eq('in_trash', false)
+      .order('last_message_at', { ascending: false, nullsFirst: false })
+      .range(offset, offset + limit - 1);
+
+    if (profile.role === ROLES.AGENT || profile.role === ROLES.SUPPORT) {
+      dbQuery = dbQuery.eq('assigned_agent_id', profile.id);
+    }
+
+    if (query.status) dbQuery = dbQuery.eq('status', query.status);
+    if (query.channel) dbQuery = dbQuery.eq('channel', query.channel);
+    if (query.assignedAgentId) {
+      dbQuery = dbQuery.eq('assigned_agent_id', query.assignedAgentId);
+    }
+    if (query.search) {
+      dbQuery = dbQuery.or(
+        `customer_name.ilike.%${query.search}%,customer_ref.ilike.%${query.search}%`,
+      );
+    }
+
+    const { data, error, count } = await dbQuery;
+    if (error) throw error;
+
+    return {
+      conversations: (data ?? []).map(formatConversation),
+      total: count ?? 0,
+      limit,
+      offset,
+    };
+  }
+
+  async getMessages(
+    profile: Profile,
+    conversationId: string,
+    query: Record<string, string>,
+  ) {
+    await this.access.assertAccess(profile, conversationId);
+
+    const limit = Math.min(Math.max(Number(query.limit ?? 50), 1), 100);
+    const offset = Math.max(Number(query.offset ?? 0), 0);
+
+    const { data, error, count } = await this.supabase.client
+      .from('messages')
+      .select('*', { count: 'exact' })
+      .eq('conversation_id', conversationId)
+      .order('created_at', { ascending: false })
+      .range(offset, offset + limit - 1);
+
+    if (error) throw error;
+
+    return {
+      messages: (data ?? []).map(formatMessage).reverse(),
+      total: count ?? 0,
+      limit,
+      offset,
+    };
+  }
+
+  async sendMessage(
+    profile: Profile,
+    conversationId: string,
+    body: { text?: string; contentType?: string },
+  ) {
+    await this.access.assertAccess(profile, conversationId);
+
+    const { data: conversation, error: convError } = await this.supabase.client
+      .from('conversations')
+      .select('id, channel, customer_ref')
+      .eq('id', conversationId)
+      .single();
+
+    if (convError || !conversation) {
+      throw new NotFoundException('Conversation not found');
+    }
+
+    const idempotencyKey = generateIdempotencyKey();
+    const text = body.text?.trim();
+    if (!text) {
+      throw new ForbiddenException('Message text is required');
+    }
+
+    const { data: message, error } = await this.supabase.client
+      .from('messages')
+      .insert({
+        conversation_id: conversationId,
+        idempotency_key: idempotencyKey,
+        channel: conversation.channel,
+        sender_type: 'agent',
+        sender_profile_id: profile.id,
+        content_type: body.contentType ?? 'text',
+        body: text,
+        status: 'queued',
+        sent_at: new Date().toISOString(),
+      })
+      .select('*')
+      .single();
+
+    if (error || !message) throw error ?? new Error('Failed to create message');
+
+    await this.supabase.client
+      .from('conversations')
+      .update({
+        last_message_at: message.created_at,
+        last_message_snippet: text.slice(0, 120),
+        unread_count: 0,
+      })
+      .eq('id', conversationId);
+
+    await this.outboundQueue.add('send', {
+      messageId: message.id,
+      conversationId,
+      idempotencyKey,
+      channel: conversation.channel,
+      recipientRef: conversation.customer_ref,
+      text,
+      phoneNumberId: this.config.get('WHATSAPP_PHONE_NUMBER_ID'),
+      accessToken: this.config.get('WHATSAPP_ACCESS_TOKEN'),
+    });
+
+    const formatted = formatMessage(message);
+    this.socketEvents.emitToConversation(conversationId, 'message:new', formatted);
+
+    return { message: formatted };
+  }
+
+  async updateConversation(
+    profile: Profile,
+    conversationId: string,
+    updates: Record<string, unknown>,
+  ) {
+    await this.access.assertAccess(profile, conversationId);
+
+    const patch: Record<string, unknown> = {};
+    if (updates.status) patch.status = updates.status;
+    if (updates.priority) patch.priority = updates.priority;
+    if (updates.tags) patch.tags = updates.tags;
+    if (updates.issueType) patch.issue_type = updates.issueType;
+    if (updates.activityStatus) patch.activity_status = updates.activityStatus;
+    if (updates.inTrash !== undefined) patch.in_trash = updates.inTrash;
+
+    const { data, error } = await this.supabase.client
+      .from('conversations')
+      .update(patch)
+      .eq('id', conversationId)
+      .select(CONVERSATION_SELECT)
+      .single();
+
+    if (error || !data) throw error ?? new NotFoundException('Conversation not found');
+
+    return { conversation: formatConversation(data) };
+  }
+
+  async assignConversation(
+    profile: Profile,
+    conversationId: string,
+    agentId: string,
+  ) {
+    const { data: agent, error: agentError } = await this.supabase.client
+      .from('profiles')
+      .select('id, email, full_name, role, region, is_active')
+      .eq('id', agentId)
+      .single();
+
+    if (agentError || !agent?.is_active || agent.role !== ROLES.AGENT) {
+      throw new NotFoundException('Agent not found');
+    }
+
+    await this.supabase.client
+      .from('assignments')
+      .update({ is_active: false, unassigned_at: new Date().toISOString() })
+      .eq('conversation_id', conversationId)
+      .eq('is_active', true);
+
+    const { error: assignError } = await this.supabase.client
+      .from('assignments')
+      .insert({
+        conversation_id: conversationId,
+        agent_id: agentId,
+        assigned_by: profile.id,
+        assignment_type: 'manual',
+        is_active: true,
+      });
+
+    if (assignError) throw assignError;
+
+    const { data, error } = await this.supabase.client
+      .from('conversations')
+      .update({
+        assigned_agent_id: agentId,
+        status: 'in_progress',
+      })
+      .eq('id', conversationId)
+      .select(CONVERSATION_SELECT)
+      .single();
+
+    if (error || !data) throw error ?? new NotFoundException('Conversation not found');
+
+    await this.socketEvents.joinAgentToConversation(agentId, conversationId);
+    this.socketEvents.emitToConversation(conversationId, 'conversation:assigned', {
+      conversationId,
+      agent: {
+        id: agent.id,
+        email: agent.email,
+        fullName: agent.full_name,
+        role: agent.role,
+      },
+    });
+
+    return { conversation: formatConversation(data) };
+  }
+}
