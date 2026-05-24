@@ -1,0 +1,138 @@
+.popover {
+  position: fixed;
+  z-index: 10000;
+  background: var(--content-bg-card);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+  animation: assignPopoverIn 0.15s ease-out;
+}
+
+@keyframes assignPopoverIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.searchWrap {
+  padding: var(--space-sm);
+  border-bottom: 1px solid var(--content-border);
+}
+
+.searchInput {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-sm);
+  background: var(--content-bg);
+  color: var(--text-primary);
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  outline: none;
+}
+
+.searchInput:focus {
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px rgba(194, 205, 35, 0.12);
+}
+
+.memberList {
+  max-height: min(50vh, 260px);
+  overflow-y: auto;
+  padding: var(--space-xs) 0;
+}
+
+.emptyHint {
+  margin: 0;
+  padding: var(--space-md);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+}
+
+.memberItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  padding: 8px var(--space-md);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--font-family);
+}
+
+.memberItem:hover {
+  background: rgba(194, 205, 35, 0.08);
+}
+
+.memberItemCurrent {
+  background: rgba(194, 205, 35, 0.12);
+}
+
+.memberAvatar {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  background: var(--content-bg);
+  border: 1px solid var(--content-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.memberMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.memberName {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.memberRole {
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+}
+
+.currentMark {
+  color: var(--brand-primary);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.unassignBtn {
+  width: 100%;
+  padding: 10px var(--space-md);
+  border: none;
+  border-top: 1px solid var(--content-border);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  text-align: left;
+}
+
+.unassignBtn:hover {
+  background: rgba(224, 82, 82, 0.06);
+  color: #c0392b;
+}

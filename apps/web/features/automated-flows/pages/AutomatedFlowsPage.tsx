@@ -31,6 +31,15 @@ import {
   serializeFlow,
   validateFlowGraph,
 } from "@/features/automated-flows/types/flowTypes";
+import {
+  apiFlowToDocument,
+  createFlow,
+  fetchFlows,
+  isFlowsApiEnabled,
+  publishFlow,
+  saveFlowDraft,
+} from "@/features/automated-flows/services/flowsApi";
+import { useCanEditAutomatedFlows } from "@/features/auth/hooks/useFeatureAccess";
 
 function demoFlow(): FlowDocument {
   const n1 = rfNode("trigger", { x: 120, y: 48 });
@@ -111,6 +120,7 @@ function hydrateDoc(rawDoc: FlowDocument): FlowDocument {
 
 export default function AutomatedFlowsPage() {
   const { t } = useLanguage();
+  const canEdit = useCanEditAutomatedFlows();
   const [flows, setFlows] = useState<FlowDocument[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -203,8 +213,45 @@ export default function AutomatedFlowsPage() {
     [schedulePersist],
   );
 
-  /* eslint-disable react-hooks/set-state-in-effect -- one-time client hydration from localStorage */
+  /* eslint-disable react-hooks/set-state-in-effect -- one-time client hydration from API or localStorage */
   useEffect(() => {
+    const hydrateFromApi = async () => {
+      if (!isFlowsApiEnabled()) return false;
+      try {
+        const { flows: apiFlows, greeting } = await fetchFlows();
+        const docs = apiFlows
+          .map((f) => apiFlowToDocument(f, greeting))
+          .filter((d): d is FlowDocument => Boolean(d));
+
+        if (docs.length === 0 && apiFlows.length > 0) {
+          return false;
+        }
+
+        if (docs.length === 0) {
+          const created = await createFlow("New Lead Qualification");
+          const doc = apiFlowToDocument(created, greeting);
+          if (doc) {
+            setPlatformGreeting(greeting);
+            setGreetingDraft(greeting.text || DEFAULT_GREETING_TEXT);
+            setFlows([doc]);
+            setSelectedId(doc.id);
+            return true;
+          }
+        }
+
+        setPlatformGreeting(greeting);
+        setGreetingDraft(greeting.text || DEFAULT_GREETING_TEXT);
+        setFlows(docs);
+        setSelectedId(docs[0]!.id);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    void (async () => {
+      if (await hydrateFromApi()) return;
+
     try {
       const rawExisting = localStorage.getItem(STORAGE_KEY);
       const rawLegacy = rawExisting ?? localStorage.getItem(LEGACY_STORAGE_KEY);
@@ -238,6 +285,7 @@ export default function AutomatedFlowsPage() {
     setFlows(synced);
     setSelectedId(synced[0]!.id);
     writeFlowsToStorage(synced, greeting);
+    })();
   }, []);
   /* eslint-enable react-hooks/set-state-in-effect */
 
@@ -448,13 +496,14 @@ export default function AutomatedFlowsPage() {
     patchFlow(flowId, (f) => ({ ...f, active }));
   };
 
-  const saveFlow = () => {
+  const saveFlow = async () => {
     if (!selectedId || !selected) return;
     const validation = validateFlowGraph(selected.nodes, selected.edges);
     if (validation) {
       setConnectMsg(validation);
       return;
     }
+
     const serialized = serializeFlow(
       selected.id,
       selected.name,
@@ -463,8 +512,22 @@ export default function AutomatedFlowsPage() {
       selected.nodes,
       selected.edges,
     );
-    // eslint-disable-next-line no-console -- contract snapshot until API wiring
-    console.log("[serializeFlow]", serialized);
+
+    if (isFlowsApiEnabled()) {
+      try {
+        await saveFlowDraft(selectedId, serialized);
+        if (selected.active) {
+          await publishFlow(selectedId);
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Failed to save flow";
+        setConnectMsg(message);
+        return;
+      }
+    } else {
+      writeFlowsToStorage(flows, platformGreeting);
+    }
+
     patchFlow(selectedId, (f) => ({ ...f }));
     setSavedFlash(true);
     window.setTimeout(() => setSavedFlash(false), 1800);
@@ -484,9 +547,11 @@ export default function AutomatedFlowsPage() {
               >
                 {t("flows.testFlows")}
               </button>
+              {canEdit ? (
               <button type="button" className={styles.newFlowBtn} onClick={addFlow}>
                 <PlusIcon size={16} color="#1a1a1a" /> {t("flows.newFlow")}
               </button>
+              ) : null}
             </div>
           </div>
 
@@ -503,7 +568,9 @@ export default function AutomatedFlowsPage() {
                   <input
                     type="checkbox"
                     checked={platformGreeting.enabled}
+                    disabled={!canEdit}
                     onChange={(e) => {
+                      if (!canEdit) return;
                       const on = e.target.checked;
                       if (on && !greetingDraft.trim()) {
                         setGreetingDraft(DEFAULT_GREETING_TEXT);
@@ -535,11 +602,13 @@ export default function AutomatedFlowsPage() {
                     dir="auto"
                     className={styles.greetingTa}
                     value={greetingDraft}
+                    readOnly={!canEdit}
                     onChange={(e) => setGreetingDraft(e.target.value)}
                     placeholder={DEFAULT_GREETING_TEXT}
                     rows={3}
                   />
                   <div className={styles.greetingSaveRow}>
+                    {canEdit ? (
                     <button
                       type="button"
                       className={styles.greetingSave}
@@ -547,6 +616,7 @@ export default function AutomatedFlowsPage() {
                     >
                       {t("flows.save")}
                     </button>
+                    ) : null}
                   </div>
                 </>
               )}
@@ -602,9 +672,12 @@ export default function AutomatedFlowsPage() {
                     selectFlow(f.id);
                   }
                 }}
-                onContextMenu={(e) => openFlowContextMenu(e, f.id)}
+                onContextMenu={(e) => {
+                  if (!canEdit) return;
+                  openFlowContextMenu(e, f.id);
+                }}
               >
-                {listEditingId === f.id ? (
+                {listEditingId === f.id && canEdit ? (
                   <div className={styles.flowRowEdit}>
                     <input
                       className={styles.flowRowInput}
@@ -637,6 +710,7 @@ export default function AutomatedFlowsPage() {
                         onClick={(e) => e.stopPropagation()}
                         onKeyDown={(e) => e.stopPropagation()}
                       >
+                        {canEdit ? (
                         <button
                           type="button"
                           className={styles.flowRowPencil}
@@ -648,6 +722,8 @@ export default function AutomatedFlowsPage() {
                         >
                           <PencilIcon size={14} />
                         </button>
+                        ) : null}
+                        {canEdit ? (
                         <label className={styles.switch} onClick={(e) => e.stopPropagation()}>
                           <input
                             type="checkbox"
@@ -656,6 +732,11 @@ export default function AutomatedFlowsPage() {
                           />
                           <span className={styles.switchSlider} />
                         </label>
+                        ) : (
+                        <span className={f.active ? styles.statusPillOn : styles.statusPillOff}>
+                          {f.active ? t("flows.active") : t("flows.inactive")}
+                        </span>
+                        )}
                       </div>
                     </div>
                     <p className={styles.flowRowDesc}>{f.description}</p>
@@ -672,7 +753,7 @@ export default function AutomatedFlowsPage() {
             <>
               <header className={styles.builderHeader}>
                 <div className={styles.builderHeaderMain}>
-                  {headerEditing ? (
+                  {headerEditing && canEdit ? (
                     <div className={styles.headerEdit}>
                       <input
                         className={styles.headerNameInput}
@@ -703,6 +784,7 @@ export default function AutomatedFlowsPage() {
                         <span className={selected.active ? styles.statusPillOn : styles.statusPillOff}>
                           {selected.active ? t("flows.active") : t("flows.inactive")}
                         </span>
+                        {canEdit ? (
                         <button
                           type="button"
                           className={styles.headerPencil}
@@ -711,15 +793,18 @@ export default function AutomatedFlowsPage() {
                         >
                           <PencilIcon size={15} />
                         </button>
+                        ) : null}
                       </div>
                       <p className={styles.builderFlowDesc}>{selected.description}</p>
                     </div>
                   )}
                 </div>
                 <div className={styles.builderActions}>
+                  {canEdit ? (
                   <button type="button" className={styles.btnOutline} onClick={saveFlow}>
                     {t("flows.saveFlow")}
                   </button>
+                  ) : null}
                   <button
                     type="button"
                     className={styles.btnOutline}
@@ -729,6 +814,12 @@ export default function AutomatedFlowsPage() {
                   </button>
                 </div>
               </header>
+
+              {!canEdit ? (
+                <p className={styles.readOnlyBanner} role="status">
+                  {t("flows.readOnlyHint")}
+                </p>
+              ) : null}
 
               <div className={styles.canvasStage}>
                 <div className={styles.canvasViewport}>
@@ -747,6 +838,7 @@ export default function AutomatedFlowsPage() {
                         onNodesChange={handleNodesChange}
                         onEdgesChange={handleEdgesChange}
                         onConnectRejected={(msg) => setConnectMsg(msg)}
+                        readOnly={!canEdit}
                       />
                     ) : null}
                     {isCanvasSwitching ? <div className={styles.canvasSwitchOverlay} aria-hidden /> : null}
@@ -760,7 +852,7 @@ export default function AutomatedFlowsPage() {
         </section>
       </div>
 
-      {contextMenu && contextMenuFlow ? (
+      {canEdit && contextMenu && contextMenuFlow ? (
         <div
           ref={contextMenuRef}
           className={styles.flowContextMenu}

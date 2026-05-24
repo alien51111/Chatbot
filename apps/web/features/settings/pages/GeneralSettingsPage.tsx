@@ -1,20 +1,43 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import styles from "./GeneralSettingsPage.module.css";
 import { ChevronDownIcon, UploadCloudIcon } from "@/components/icons";
 import { firstGraphicLetter, useCompanySettings } from "@/lib/context/CompanySettingsContext";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import { DAY_KEYS, type AppLocale } from "@/lib/i18n/translations";
+import {
+  useGeneralSettingsQuery,
+  useUpdateGeneralSettingsMutation,
+} from "../hooks/useSettingsMutations";
+import {
+  DEFAULT_BUSINESS_HOURS,
+  TIMEZONE_OPTIONS,
+  type BusinessHourDay,
+} from "../types/settingsTypes";
 
 const TIME_OPTIONS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")}:00`);
 
 type DayState = { on: boolean; start: string; end: string };
 
-const defaultHours: DayState[] = DAY_KEYS.map((_, i) =>
-  i >= 1 && i <= 4 ? { on: true, start: "09:00", end: "17:00" } : { on: false, start: "09:00", end: "17:00" }
-);
+function hoursFromApi(days: BusinessHourDay[]): DayState[] {
+  return DAY_KEYS.map((_, index) => {
+    const row = days.find((d) => d.day === index);
+    return row
+      ? { on: row.on, start: row.start, end: row.end }
+      : { on: false, start: "09:00", end: "17:00" };
+  });
+}
+
+function hoursToApi(days: DayState[]): BusinessHourDay[] {
+  return days.map((row, day) => ({
+    day,
+    on: row.on,
+    start: row.start,
+    end: row.end,
+  }));
+}
 
 function SelectChevronWrap({
   children,
@@ -35,12 +58,32 @@ function SelectChevronWrap({
 
 export default function GeneralSettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
-  const [hours, setHours] = useState<DayState[]>(defaultHours);
-  const { companyName, companyLogo, setCompanyName, setCompanyLogoFromFile } = useCompanySettings();
+  const [hours, setHours] = useState<DayState[]>(() => hoursFromApi(DEFAULT_BUSINESS_HOURS));
+  const [timezone, setTimezone] = useState("Asia/Baghdad");
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const { companyName, companyLogo, setCompanyName, setCompanyLogoFromFile, setCompanyLogoUrl } =
+    useCompanySettings();
   const { locale, setLocale, t } = useLanguage();
+  const { data, isLoading } = useGeneralSettingsQuery();
+  const updateMutation = useUpdateGeneralSettingsMutation();
+
+  useEffect(() => {
+    if (!data?.settings) return;
+
+    setCompanyName(data.settings.companyName);
+    if (data.settings.logoUrl) {
+      setCompanyLogoUrl(data.settings.logoUrl);
+    }
+    setTimezone(data.settings.timezone);
+    setHours(hoursFromApi(data.settings.businessHours));
+    if (data.settings.language === "en" || data.settings.language === "ar") {
+      setLocale(data.settings.language as AppLocale);
+    }
+  }, [data, setCompanyLogoUrl, setCompanyName, setLocale]);
 
   const previewLetter = useMemo(() => firstGraphicLetter(companyName), [companyName]);
-  const hasLogoGraphic = companyLogo.trim() !== "";
+  const logoPreview = companyLogo || data?.settings.logoUrl || "";
+  const hasLogoGraphic = logoPreview.trim() !== "";
 
   const setDay = (index: number, patch: Partial<DayState>) => {
     setHours((prev) => prev.map((d, i) => (i === index ? { ...d, ...patch } : d)));
@@ -48,6 +91,22 @@ export default function GeneralSettingsPage() {
 
   const onLanguageChange = (value: string) => {
     setLocale(value as AppLocale);
+  };
+
+  const onSave = async () => {
+    setSaveMessage(null);
+    try {
+      await updateMutation.mutateAsync({
+        companyName,
+        logoUrl: logoPreview,
+        timezone,
+        language: locale,
+        businessHours: hoursToApi(hours),
+      });
+      setSaveMessage(t("general.saved"));
+    } catch {
+      setSaveMessage(t("general.saveError"));
+    }
   };
 
   return (
@@ -73,6 +132,7 @@ export default function GeneralSettingsPage() {
               type="text"
               className={styles.input}
               value={companyName}
+              disabled={isLoading}
               onChange={(event) => setCompanyName(event.target.value)}
             />
           </div>
@@ -87,7 +147,7 @@ export default function GeneralSettingsPage() {
                 {hasLogoGraphic ? (
                   <div className={styles.logoPreviewFrame}>
                     <Image
-                      src={companyLogo}
+                      src={logoPreview}
                       alt=""
                       fill
                       unoptimized
@@ -123,10 +183,18 @@ export default function GeneralSettingsPage() {
                 {t("general.timezone")}
               </label>
               <SelectChevronWrap>
-                <select id="timezone" className={styles.select}>
-                  <option>Asia/Baghdad (GMT+3)</option>
-                  <option>Asia/Dubai (GMT+4)</option>
-                  <option>UTC (GMT+0)</option>
+                <select
+                  id="timezone"
+                  className={styles.select}
+                  value={timezone}
+                  disabled={isLoading}
+                  onChange={(e) => setTimezone(e.target.value)}
+                >
+                  {TIMEZONE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
                 </select>
               </SelectChevronWrap>
             </div>
@@ -213,8 +281,14 @@ export default function GeneralSettingsPage() {
       </div>
 
       <div className={styles.footerActions}>
-        <button type="button" className={styles.saveBtn}>
-          {t("general.saveChanges")}
+        {saveMessage ? <p className={styles.saveMessage}>{saveMessage}</p> : null}
+        <button
+          type="button"
+          className={styles.saveBtn}
+          disabled={updateMutation.isPending || isLoading}
+          onClick={() => void onSave()}
+        >
+          {updateMutation.isPending ? t("general.saving") : t("general.saveChanges")}
         </button>
       </div>
     </div>

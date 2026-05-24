@@ -2,24 +2,25 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
+import { getApiErrorMessage } from "@/services/api/client";
 import { connectSocket, disconnectSocket } from "@/services/socket/client";
 import {
   forgotPasswordRequest,
   loginRequest,
+  logoutRequest,
   signupRequest,
 } from "../services/authApi";
 import { useAuthStore } from "../store/authStore";
 import type {
+  AuthMessageResponse,
+  AuthSession,
   ForgotPasswordPayload,
   LoginCredentials,
   SignupCredentials,
 } from "../types/authTypes";
 
-function getErrorMessage(error: unknown, fallback: string) {
-  if (error instanceof Error && error.message.trim()) {
-    return error.message;
-  }
-  return fallback;
+export function getErrorMessage(error: unknown, fallback: string) {
+  return getApiErrorMessage(error, fallback);
 }
 
 export function useLoginMutation() {
@@ -37,8 +38,19 @@ export function useLoginMutation() {
 }
 
 export function useSignupMutation() {
+  const router = useRouter();
+  const setSession = useAuthStore((state) => state.setSession);
+
   return useMutation({
     mutationFn: (credentials: SignupCredentials) => signupRequest(credentials),
+    onSuccess: (result) => {
+      if ("accessToken" in result && result.accessToken) {
+        const session = result as AuthSession;
+        setSession(session);
+        connectSocket(session.accessToken);
+        router.push("/dashboard");
+      }
+    },
   });
 }
 
@@ -51,12 +63,18 @@ export function useForgotPasswordMutation() {
 export function useLogout() {
   const router = useRouter();
   const clearSession = useAuthStore((state) => state.clearSession);
+  const refreshToken = useAuthStore((state) => state.refreshToken);
 
-  return () => {
+  return async () => {
+    try {
+      await logoutRequest(refreshToken);
+    } catch {
+      /* still clear local session */
+    }
     disconnectSocket();
     clearSession();
     router.push("/login");
   };
 }
 
-export { getErrorMessage };
+export type SignupMutationResult = AuthMessageResponse | AuthSession;

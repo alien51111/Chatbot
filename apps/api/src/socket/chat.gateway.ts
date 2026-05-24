@@ -61,7 +61,7 @@ export class ChatGateway
 
       const { data: profile, error: profileError } = await this.supabase.client
         .from('profiles')
-        .select('id, email, full_name, role, region, is_active')
+        .select('id, email, full_name, role, region, is_active, company_id')
         .eq('id', data.user.id)
         .single();
 
@@ -71,6 +71,10 @@ export class ChatGateway
 
       client.profile = profile as Profile;
       await client.join(this.socketEvents.agentRoom(profile.id));
+
+      if (profile.company_id) {
+        await client.join(this.socketEvents.companyRoom(profile.company_id));
+      }
 
       const { data: assignments } = await this.supabase.client
         .from('assignments')

@@ -7,6 +7,7 @@ import { Queue } from 'bullmq';
 import { SupabaseService } from '../config/supabase.service';
 import { QUEUE_NAMES, ROLES } from '../common/constants/roles';
 import { SocketEventsService } from '../socket/socket-events.service';
+import { FlowRouterService } from '../modules/v1/automation/engine/flow-router.service';
 
 @Processor(QUEUE_NAMES.INBOUND)
 export class InboundProcessor extends WorkerHost {
@@ -16,6 +17,7 @@ export class InboundProcessor extends WorkerHost {
     private readonly supabase: SupabaseService,
     private readonly socketEvents: SocketEventsService,
     private readonly config: ConfigService,
+    private readonly flowRouter: FlowRouterService,
     @InjectQueue(QUEUE_NAMES.AI) private readonly aiQueue: Queue,
   ) {
     super();
@@ -94,6 +96,20 @@ export class InboundProcessor extends WorkerHost {
 
     this.socketEvents.emitToConversation(conversation.id, 'message:new', payload);
 
+    let flowHandled = false;
+    if (messageRow.sender_type === 'customer') {
+      try {
+        const flowResult = await this.flowRouter.handleInbound({
+          conversation,
+          messageBody: messageRow.body ?? '',
+        });
+        flowHandled = flowResult.handled;
+      } catch (flowError) {
+        const message = flowError instanceof Error ? flowError.message : String(flowError);
+        this.logger.warn({ conversationId: conversation.id, err: message }, 'Flow routing failed');
+      }
+    }
+
     if (assignedAgent) {
       await this.socketEvents.joinAgentToConversation(
         String(assignedAgent.id),
@@ -105,14 +121,14 @@ export class InboundProcessor extends WorkerHost {
       });
     }
 
-    if (conversation.source === 'ai') {
+    if (conversation.source === 'ai' && !flowHandled) {
       await this.aiQueue.add('process', {
         conversationId: conversation.id,
         messageId,
       });
     }
 
-    return { conversationId: conversation.id, messageId };
+    return { conversationId: conversation.id, messageId, flowHandled };
   }
 
   private async autoAssignAgent(conversationId: string) {

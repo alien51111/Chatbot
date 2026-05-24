@@ -4,49 +4,25 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import styles from "./RolesSettingsPage.module.css";
 import { SearchIcon, ChevronDownIcon, FilterIcon } from "@/components/icons";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
+import {
+  DEFAULT_ROLE_ACCESS,
+  PERMISSION_FEATURES,
+  ROLE_CARD_DEFINITIONS,
+  type FeatureAccessMap,
+  type FeatureKey,
+} from "@/lib/permissions";
+import { clearCustomPermissions, saveCustomPermissions } from "@/lib/permissions/storage";
 
-/* ── Permission model (matches UI labels in design) ── */
-
-const PERMISSION_FEATURES = [
-  { key: "viewDashboard", label: "View Dashboard" },
-  { key: "manageFlows", label: "Manage Flows" },
-  { key: "handleConversations", label: "Handle Conversations" },
-  { key: "exportReports", label: "Export Reports" },
-  { key: "manageSettings", label: "Manage Settings" },
-  { key: "manageTeam", label: "Manage Team" },
-  { key: "viewAnalytics", label: "View Analytics" },
-  { key: "aiConfiguration", label: "AI Configuration" },
-] as const;
-
-type PermissionKey = (typeof PERMISSION_FEATURES)[number]["key"];
-
-type PermissionsMap = Record<PermissionKey, boolean>;
+type PermissionKey = FeatureKey;
+type PermissionsMap = FeatureAccessMap;
 
 function allPermissions(value: boolean): PermissionsMap {
-  return Object.fromEntries(
-    PERMISSION_FEATURES.map((f) => [f.key, value])
-  ) as PermissionsMap;
+  return Object.fromEntries(PERMISSION_FEATURES.map((f) => [f.key, value])) as PermissionsMap;
 }
 
-const DEFAULT_ROLE_PRESETS: Record<string, PermissionsMap> = {
-  admin: {
-    ...allPermissions(true),
-  },
-  loan_officer: {
-    ...allPermissions(false),
-    viewDashboard: true,
-    handleConversations: true,
-    exportReports: true,
-    viewAnalytics: true,
-  },
-  customer_support: {
-    ...allPermissions(false),
-    viewDashboard: true,
-    handleConversations: true,
-  },
-};
+const DEFAULT_ROLE_PRESETS = DEFAULT_ROLE_ACCESS;
 
-type RoleIconVariant = "admin" | "officer" | "support";
+type RoleIconVariant = "admin" | "officer" | "support" | "custom";
 
 type RoleDefinition = {
   id: string;
@@ -132,6 +108,14 @@ function RoleCardIcon({ variant, size = 22 }: { variant: RoleIconVariant; size?:
         <circle cx="9" cy="7" r="4" />
         <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
         <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+      </svg>
+    );
+  }
+  if (variant === "custom") {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 20h9" />
+        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
       </svg>
     );
   }
@@ -446,32 +430,16 @@ export default function RolesPage() {
   const [memberRoleFilter, setMemberRoleFilter] = useState<MemberRoleFilter>("all");
   const [memberStatusFilter, setMemberStatusFilter] = useState<MemberStatusFilter>("all");
 
-  const [roles, setRoles] = useState<RoleDefinition[]>(() => [
-    {
-      id: "admin",
-      name: "Admin",
-      description: "Full system access",
-      icon: "admin",
-      permissions: clonePerms(DEFAULT_ROLE_PRESETS.admin!),
-      locked: true,
-    },
-    {
-      id: "loan_officer",
-      name: "Loan Officer",
-      description: "Process loan applications",
-      icon: "officer",
-      permissions: clonePerms(DEFAULT_ROLE_PRESETS.loan_officer!),
-      locked: true,
-    },
-    {
-      id: "customer_support",
-      name: "Customer Support",
-      description: "Handle customer inquiries",
-      icon: "support",
-      permissions: clonePerms(DEFAULT_ROLE_PRESETS.customer_support!),
-      locked: true,
-    },
-  ]);
+  const [roles, setRoles] = useState<RoleDefinition[]>(() =>
+    ROLE_CARD_DEFINITIONS.map((role) => ({
+      id: role.id,
+      name: role.name,
+      description: role.description,
+      icon: role.icon,
+      permissions: clonePerms(DEFAULT_ROLE_PRESETS[role.id] ?? allPermissions(false)),
+      locked: role.locked,
+    })),
+  );
 
   const [members, setMembers] = useState<TeamMember[]>(() => [
     {
@@ -500,8 +468,8 @@ export default function RolesPage() {
       email: "sara.ali@vitas.iq",
       initials: "SA",
       avatarColor: "#9b59b6",
-      roleId: "customer_support",
-      active: false,
+      roleId: "support",
+      active: true,
       customPermissions: null,
     },
   ]);
@@ -675,6 +643,12 @@ export default function RolesPage() {
           : x
       )
     );
+    if (matchesRole) {
+      clearCustomPermissions(editMemberPermissions.id);
+    } else {
+      saveCustomPermissions(editMemberPermissions.id, memberPermsEdit);
+    }
+    window.dispatchEvent(new Event("vitas-permissions-changed"));
     setEditMemberPermissions(null);
   }, [editMemberPermissions, memberPermsEdit, roleById]);
 
@@ -683,6 +657,8 @@ export default function RolesPage() {
     setMembers((prev) =>
       prev.map((x) => (x.id === editMemberPermissions.id ? { ...x, customPermissions: null } : x))
     );
+    clearCustomPermissions(editMemberPermissions.id);
+    window.dispatchEvent(new Event("vitas-permissions-changed"));
     setEditMemberPermissions(null);
   }, [editMemberPermissions]);
 
@@ -814,8 +790,8 @@ export default function RolesPage() {
           Roles &amp; Permissions
         </h2>
         <p className={styles.rolesSectionHint}>
-          Edits to each role below apply to every team member assigned that role. To grant different access to an
-          individual, use the row menu → Permissions.
+          Four base roles define default access. Use the team member row menu → Permissions to apply
+          custom per-user overrides (Role 4 — Custom).
         </p>
         <div className={styles.rolesGrid}>
           {roles.map((role) => (
@@ -836,6 +812,8 @@ export default function RolesPage() {
                   className={styles.iconGhostBtn}
                   aria-label={`Edit ${role.name} role`}
                   onClick={() => openEditRole(role)}
+                  disabled={role.id === "custom"}
+                  hidden={role.id === "custom"}
                 >
                   <PencilIcon size={16} />
                 </button>
@@ -858,10 +836,14 @@ export default function RolesPage() {
                   </li>
                 ))}
               </ul>
+              {role.id !== "custom" ? (
               <button type="button" className={styles.editRoleBtn} onClick={() => openEditRole(role)}>
                 <PencilIcon size={15} />
                 <span>Edit Role</span>
               </button>
+              ) : (
+              <p className={styles.customRoleHint}>Configure via team member → Permissions</p>
+              )}
             </article>
           ))}
         </div>

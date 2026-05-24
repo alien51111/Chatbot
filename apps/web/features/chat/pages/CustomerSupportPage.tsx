@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import styles from "./CustomerSupportPage.module.css";
 import ChatLayout, {
@@ -13,6 +13,15 @@ import ChatLayout, {
   type ChatMobilePanel,
   type SupportConversationMenuAction,
 } from "@/features/chat/components/ChatLayout";
+import AssignConversationPopover from "@/features/chat/components/AssignConversationPopover";
+import { useCanAssignConversations } from "@/features/auth/hooks/useFeatureAccess";
+import { useAuthStore } from "@/features/auth/store/authStore";
+import { memberInitials } from "@/lib/roleLabels";
+import { fetchTeamMembers, type TeamMemberOption } from "@/features/chat/services/teamApi";
+import {
+  assignConversation as assignConversationApi,
+  unassignConversation as unassignConversationApi,
+} from "@/features/chat/services/conversationsApi";
 import {
   MoreIcon,
   UsersIcon,
@@ -32,7 +41,7 @@ import {
 } from "@/components/icons";
 import { SUPPORT_THREAD_BY_ID, type SupportThread, type ThreadMessage } from "@/features/chat/services/chatThreadContent";
 import type { PlatformConversation, PlatformChannel } from "@/features/chat/services/platformConversations";
-import { loadMergedSupportThreads, loadSupportConversations, persistInbox, subscribeInbox } from "@/features/chat/services/inboxStore";
+import { loadMergedSupportThreads, loadSupportConversations, persistInbox, subscribeInbox, assignSupportConversation, unassignSupportConversation } from "@/features/chat/services/inboxStore";
 import {
   filterSupportInbox,
   effectiveSupportStatus,
@@ -127,6 +136,8 @@ function formatThreadTime() {
 
 function CustomerSupportPageContent() {
   const { t } = useLanguage();
+  const canAssignConversations = useCanAssignConversations();
+  const currentUserId = useAuthStore((state) => state.user?.id);
   const searchParams = useSearchParams();
   const escalatedDeepLink = searchParams.get("status") === "escalated";
   const threadFromUrl = searchParams.get("thread");
@@ -143,6 +154,16 @@ function CustomerSupportPageContent() {
 
   const [conversations, setConversations] = useState<PlatformConversation[]>(() => loadSupportConversations());
   const [threadsById, setThreadsById] = useState<Record<string, SupportThread>>(() => loadMergedSupportThreads());
+  const [teamMembers, setTeamMembers] = useState<TeamMemberOption[]>([]);
+  const [assignOpenId, setAssignOpenId] = useState<string | null>(null);
+  const assignAnchorRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!canAssignConversations) return;
+    void fetchTeamMembers()
+      .then(setTeamMembers)
+      .catch(() => undefined);
+  }, [canAssignConversations]);
 
   useEffect(() => {
     const sync = () => {
@@ -174,6 +195,49 @@ function CustomerSupportPageContent() {
     if (!q) return filteredByRules;
     return filteredByRules.filter((c) => c.name.toLowerCase().includes(q) || c.snippet.toLowerCase().includes(q));
   }, [filteredByRules, searchQuery]);
+
+  const resolveAssignee = useCallback(
+    (conversation: PlatformConversation) => {
+      if (!conversation.handlerAgent && !conversation.assignedAgentId) return null;
+      const member = teamMembers.find((m) => m.id === conversation.assignedAgentId);
+      const name = conversation.handlerAgent ?? member?.fullName ?? "Assigned";
+      return {
+        id: conversation.assignedAgentId,
+        name,
+        initials: member?.initials ?? memberInitials(name),
+      };
+    },
+    [teamMembers],
+  );
+
+  const handleAssignMember = useCallback(
+    async (conversationId: string, member: TeamMemberOption) => {
+      assignSupportConversation(
+        conversationId,
+        { id: member.id, fullName: member.fullName },
+        currentUserId,
+      );
+      setConversations(loadSupportConversations());
+      setAssignOpenId(null);
+      try {
+        await assignConversationApi(conversationId, member.id);
+      } catch {
+        /* local state already updated for offline/dev */
+      }
+    },
+    [currentUserId],
+  );
+
+  const handleUnassign = useCallback(async (conversationId: string) => {
+    unassignSupportConversation(conversationId);
+    setConversations(loadSupportConversations());
+    setAssignOpenId(null);
+    try {
+      await unassignConversationApi(conversationId);
+    } catch {
+      /* local state already updated */
+    }
+  }, []);
 
   const [selectedId, setSelectedId] = useState<string | null>(threadFromUrl);
 
@@ -609,6 +673,7 @@ function CustomerSupportPageContent() {
       ) : (
         filtered.map((c) => {
           const threadRow = threadsById[c.id];
+          const assignee = resolveAssignee(c);
           const unreadNode =
             c.readReceipt === "delivered" ? (
               <DoubleCheckIcon size={14} color="var(--brand-primary)" />
@@ -633,10 +698,34 @@ function CustomerSupportPageContent() {
                 issue: c.issueType ?? "all",
               }}
               onSupportContextAction={(action) => handleSupportContext(c.id, action)}
+              assignee={assignee}
+              showAssignmentControls={canAssignConversations}
+              assignMenuOpen={assignOpenId === c.id}
+              assignButtonRef={assignOpenId === c.id ? assignAnchorRef : undefined}
+              assignButtonLabel={t("support.assignTo")}
+              reassignButtonLabel={t("support.reassign")}
+              unassignedLabel={t("support.unassigned")}
+              onAssignClick={(event) => {
+                assignAnchorRef.current = event.currentTarget;
+                setAssignOpenId((prev) => (prev === c.id ? null : c.id));
+              }}
             />
           );
         })
       )}
+      {canAssignConversations && assignOpenId ? (
+        <AssignConversationPopover
+          open={Boolean(assignOpenId)}
+          anchorRef={assignAnchorRef}
+          members={teamMembers}
+          assignedMemberId={conversations.find((c) => c.id === assignOpenId)?.assignedAgentId}
+          searchPlaceholder={t("support.searchTeamMembers")}
+          unassignLabel={t("support.unassign")}
+          onClose={() => setAssignOpenId(null)}
+          onSelect={(member) => void handleAssignMember(assignOpenId, member)}
+          onUnassign={() => void handleUnassign(assignOpenId)}
+        />
+      ) : null}
     </>
   );
 

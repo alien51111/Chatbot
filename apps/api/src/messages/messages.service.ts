@@ -100,7 +100,9 @@ export class MessagesService {
       recipientRef: conversation.customer_ref,
       text: updated.body,
       phoneNumberId: this.config.get('WHATSAPP_PHONE_NUMBER_ID'),
-      accessToken: this.config.get('WHATSAPP_ACCESS_TOKEN'),
+      accessToken:
+        this.config.get<string>('WHATSAPP_ACCESS_TOKEN') ??
+        this.config.get<string>('WHATSAPP_TOKEN'),
     });
 
     const formatted = formatMessage(updated);

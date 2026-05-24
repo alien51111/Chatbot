@@ -1,7 +1,8 @@
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+import { RequestMethod, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module';
+import { setupSwagger } from './config/swagger.config';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
@@ -19,6 +20,13 @@ async function bootstrap() {
     credentials: true,
   });
 
+  app.setGlobalPrefix('api/v1', {
+    exclude: [
+      { path: 'health', method: RequestMethod.GET },
+      { path: 'webhooks/(.*)', method: RequestMethod.ALL },
+    ],
+  });
+
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -27,9 +35,18 @@ async function bootstrap() {
     }),
   );
 
+  setupSwagger(app);
+
   const port = Number(config.get('PORT', 3001));
   await app.listen(port);
-  console.log(JSON.stringify({ level: 'info', msg: `API listening on port ${port}` }));
+  console.log(
+    JSON.stringify({
+      level: 'info',
+      msg: `API listening on port ${port}`,
+      docs: `http://localhost:${port}/api/docs`,
+      version: 'v1',
+    }),
+  );
 }
 
 bootstrap();

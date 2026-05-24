@@ -1,16 +1,21 @@
 "use client";
 
-import React, { useId, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
 import styles from "./AiConfigurationSettingsPage.module.css";
 import { ChevronDownIcon } from "@/components/icons";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import type { TranslationKey } from "@/lib/i18n/translations";
+import {
+  useAiSettingsQuery,
+  useUpdateAiSettingsMutation,
+} from "../hooks/useSettingsMutations";
+import { AI_MODEL_OPTIONS, type AiBehaviorSettings } from "../types/settingsTypes";
 
-const BEHAVIOR_ROWS: { key: string; labelKey: TranslationKey; defaultOn: boolean }[] = [
-  { key: "tone", labelKey: "aiConfig.behavior.tone", defaultOn: true },
-  { key: "sources", labelKey: "aiConfig.behavior.sources", defaultOn: true },
-  { key: "escalate", labelKey: "aiConfig.behavior.escalate", defaultOn: true },
-  { key: "history", labelKey: "aiConfig.behavior.history", defaultOn: false },
+const BEHAVIOR_ROWS: { key: string; labelKey: TranslationKey }[] = [
+  { key: "tone", labelKey: "aiConfig.behavior.tone" },
+  { key: "sources", labelKey: "aiConfig.behavior.sources" },
+  { key: "escalate", labelKey: "aiConfig.behavior.escalate" },
+  { key: "history", labelKey: "aiConfig.behavior.history" },
 ];
 
 function SelectChevronWrap({
@@ -33,13 +38,55 @@ function SelectChevronWrap({
 export default function AiConfigurationPage() {
   const { t } = useLanguage();
   const tempId = useId();
-  const [temp, setTemp] = useState(0.7);
-  const [behavior, setBehavior] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(BEHAVIOR_ROWS.map((r) => [r.key, r.defaultOn]))
-  );
+  const { data, isLoading } = useAiSettingsQuery();
+  const updateMutation = useUpdateAiSettingsMutation();
 
-  const toggleBehavior = (key: string) => {
+  const [apiKey, setApiKey] = useState("");
+  const [model, setModel] = useState<string>(AI_MODEL_OPTIONS[0]);
+  const [temp, setTemp] = useState(0.7);
+  const [maxTokens, setMaxTokens] = useState(1024);
+  const [behavior, setBehavior] = useState<AiBehaviorSettings>({
+    tone: true,
+    sources: true,
+    escalate: true,
+    history: false,
+  });
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!data?.settings) return;
+
+    setApiKey(data.settings.apiKeyMasked);
+    setModel(data.settings.model);
+    setTemp(data.settings.temperature);
+    setMaxTokens(data.settings.maxTokens);
+    setBehavior(data.settings.behavior);
+  }, [data]);
+
+  const toggleBehavior = (key: keyof AiBehaviorSettings) => {
     setBehavior((s) => ({ ...s, [key]: !s[key] }));
+  };
+
+  const onSave = async () => {
+    setSaveMessage(null);
+    try {
+      await updateMutation.mutateAsync({
+        apiKey: apiKey.trim() ? apiKey : undefined,
+        model,
+        temperature: temp,
+        maxTokens,
+        enabled: true,
+        behavior: {
+          tone: behavior.tone,
+          sources: behavior.sources,
+          escalate: behavior.escalate,
+          history: behavior.history,
+        },
+      });
+      setSaveMessage(t("general.saved"));
+    } catch {
+      setSaveMessage(t("general.saveError"));
+    }
   };
 
   return (
@@ -64,8 +111,11 @@ export default function AiConfigurationPage() {
               id="api-key"
               type="password"
               className={styles.input}
-              defaultValue="••••••••••••"
+              value={apiKey}
+              disabled={isLoading}
               autoComplete="off"
+              placeholder={data?.settings.hasApiKey ? "••••••••••••" : ""}
+              onChange={(e) => setApiKey(e.target.value)}
             />
           </div>
 
@@ -74,9 +124,18 @@ export default function AiConfigurationPage() {
               {t("aiConfig.model")}
             </label>
             <SelectChevronWrap>
-              <select id="model" className={styles.select}>
-                <option>Gemini Pro</option>
-                <option>Gemini Flash</option>
+              <select
+                id="model"
+                className={styles.select}
+                value={model}
+                disabled={isLoading}
+                onChange={(e) => setModel(e.target.value)}
+              >
+                {AI_MODEL_OPTIONS.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
               </select>
             </SelectChevronWrap>
           </div>
@@ -96,6 +155,7 @@ export default function AiConfigurationPage() {
               max={1}
               step={0.1}
               value={temp}
+              disabled={isLoading}
               onChange={(e) => setTemp(Number(e.target.value))}
             />
           </div>
@@ -104,7 +164,15 @@ export default function AiConfigurationPage() {
             <label className={styles.label} htmlFor="max-tokens">
               {t("aiConfig.maxTokens")}
             </label>
-            <input id="max-tokens" type="number" className={styles.input} defaultValue={1024} min={256} />
+            <input
+              id="max-tokens"
+              type="number"
+              className={styles.input}
+              value={maxTokens}
+              min={256}
+              disabled={isLoading}
+              onChange={(e) => setMaxTokens(Number(e.target.value))}
+            />
           </div>
         </section>
 
@@ -112,7 +180,8 @@ export default function AiConfigurationPage() {
           <h2 className={styles.cardTitle}>{t("aiConfig.behaviorTitle")}</h2>
           <ul className={styles.toggleList}>
             {BEHAVIOR_ROWS.map((row) => {
-              const on = behavior[row.key] ?? false;
+              const key = row.key as keyof AiBehaviorSettings;
+              const on = behavior[key];
               return (
                 <li key={row.key} className={styles.toggleRow}>
                   <span className={styles.toggleLabel}>{t(row.labelKey)}</span>
@@ -120,8 +189,9 @@ export default function AiConfigurationPage() {
                     type="button"
                     role="switch"
                     aria-checked={on}
+                    disabled={isLoading}
                     className={`${styles.pillToggle} ${on ? styles.pillToggleOn : ""}`}
-                    onClick={() => toggleBehavior(row.key)}
+                    onClick={() => toggleBehavior(key)}
                   >
                     <span className={styles.pillKnob} />
                   </button>
@@ -133,8 +203,14 @@ export default function AiConfigurationPage() {
       </div>
 
       <div className={styles.footerActions}>
-        <button type="button" className={styles.saveBtn}>
-          {t("general.saveChanges")}
+        {saveMessage ? <p className={styles.saveMessage}>{saveMessage}</p> : null}
+        <button
+          type="button"
+          className={styles.saveBtn}
+          disabled={updateMutation.isPending || isLoading}
+          onClick={() => void onSave()}
+        >
+          {updateMutation.isPending ? t("general.saving") : t("general.saveChanges")}
         </button>
       </div>
     </div>

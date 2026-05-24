@@ -9,7 +9,13 @@ import {
   type Channel,
   type Period,
   type CriterionRow,
+  type Applicant,
 } from "@/features/qualifications/services/qualificationApplicants";
+import {
+  fetchLeads,
+  isQualificationsApiEnabled,
+} from "@/features/qualifications/services/qualificationsApi";
+import { mapLeadToApplicant } from "@/features/qualifications/services/mapLeadToApplicant";
 import {
   getQualificationVolumeSeries,
   getQualificationLeadsByChannel,
@@ -136,6 +142,7 @@ function scorePercent(rows: CriterionRow[]) {
 
 export default function QualificationsPage() {
   const { t } = useLanguage();
+  const [applicants, setApplicants] = useState<Applicant[]>(APPLICANTS);
   const [activeTime, setActiveTime] = useState<Period>("week");
   const [periodFilterOpen, setPeriodFilterOpen] = useState(false);
   const periodFilterRef = useRef<HTMLDivElement>(null);
@@ -149,6 +156,16 @@ export default function QualificationsPage() {
   const [donutHover, setDonutHover] = useState<number | null>(null);
   const [applicantFiltersOpen, setApplicantFiltersOpen] = useState(false);
   const applicantFilterRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isQualificationsApiEnabled()) return;
+    void fetchLeads({ limit: 100 })
+      .then(({ leads }) => {
+        if (leads.length === 0) return;
+        setApplicants(leads.map((lead, index) => mapLeadToApplicant(lead, index)));
+      })
+      .catch(() => undefined);
+  }, []);
 
   const leadsByChannel = useMemo(() => getQualificationLeadsByChannel(), []);
 
@@ -293,7 +310,7 @@ export default function QualificationsPage() {
     return { ...segment, index, portion, path: ringSegmentPath(donutCenter, donutCenter, donutInnerRadius, donutOuterRadius, start, end), tx, ty };
   });
 
-  const filteredApplicants = APPLICANTS.filter((applicant) => {
+  const filteredApplicants = applicants.filter((applicant) => {
     const q = searchQuery.toLowerCase();
     const matchesSearch =
       applicant.name.toLowerCase().includes(q) ||
@@ -339,7 +356,7 @@ export default function QualificationsPage() {
     URL.revokeObjectURL(url);
   };
 
-  const selectedApplicant = APPLICANTS.find((applicant) => applicant.id === selectedApplicantId) ?? null;
+  const selectedApplicant = applicants.find((applicant) => applicant.id === selectedApplicantId) ?? null;
   const selectedScore = selectedApplicant ? scorePercent(selectedApplicant.criteriaRows) : null;
   const [flowAnswers, setFlowAnswers] = useState<FlowAnswerRecord[]>([]);
 

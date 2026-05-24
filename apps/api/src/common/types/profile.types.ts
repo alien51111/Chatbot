@@ -7,6 +7,7 @@ export interface Profile {
   role: UserRole;
   region: string | null;
   is_active: boolean;
+  company_id?: string | null;
 }
 
 export interface AuthUser {

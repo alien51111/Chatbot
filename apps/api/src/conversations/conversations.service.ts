@@ -205,7 +205,9 @@ export class ConversationsService {
       recipientRef: conversation.customer_ref,
       text,
       phoneNumberId: this.config.get('WHATSAPP_PHONE_NUMBER_ID'),
-      accessToken: this.config.get('WHATSAPP_ACCESS_TOKEN'),
+      accessToken:
+        this.config.get<string>('WHATSAPP_ACCESS_TOKEN') ??
+        this.config.get<string>('WHATSAPP_TOKEN'),
     });
 
     const formatted = formatMessage(message);
@@ -246,14 +248,48 @@ export class ConversationsService {
     conversationId: string,
     agentId: string,
   ) {
-    const { data: agent, error: agentError } = await this.supabase.client
-      .from('profiles')
-      .select('id, email, full_name, role, region, is_active')
-      .eq('id', agentId)
+    const { data: conversation, error: convError } = await this.supabase.client
+      .from('conversations')
+      .select('id, company_id')
+      .eq('id', conversationId)
       .single();
 
-    if (agentError || !agent?.is_active || agent.role !== ROLES.AGENT) {
-      throw new NotFoundException('Agent not found');
+    if (convError || !conversation) {
+      throw new NotFoundException('Conversation not found');
+    }
+
+    const assignableRoles = new Set([
+      ROLES.AGENT,
+      ROLES.SUPPORT,
+      ROLES.SUPERVISOR,
+      ROLES.LOAN_OFFICER,
+    ]);
+
+    let agentQuery = this.supabase.client
+      .from('profiles')
+      .select('id, email, full_name, role, region, is_active, company_id')
+      .eq('id', agentId)
+      .eq('is_active', true)
+      .single();
+
+    const { data: agent, error: agentError } = await agentQuery;
+
+    if (agentError || !agent || !assignableRoles.has(agent.role)) {
+      throw new NotFoundException('Team member not found');
+    }
+
+    if (conversation.company_id) {
+      const { data: membership } = await this.supabase.client
+        .from('company_members')
+        .select('id')
+        .eq('company_id', conversation.company_id)
+        .eq('profile_id', agentId)
+        .eq('is_active', true)
+        .maybeSingle();
+
+      if (!membership) {
+        throw new NotFoundException('Team member not found in company');
+      }
     }
 
     await this.supabase.client
@@ -298,5 +334,120 @@ export class ConversationsService {
     });
 
     return { conversation: formatConversation(data) };
+  }
+
+  async unassignConversation(profile: Profile, conversationId: string) {
+    const { data: conversation, error: convError } = await this.supabase.client
+      .from('conversations')
+      .select('id, assigned_agent_id')
+      .eq('id', conversationId)
+      .single();
+
+    if (convError || !conversation) {
+      throw new NotFoundException('Conversation not found');
+    }
+
+    await this.supabase.client
+      .from('assignments')
+      .update({ is_active: false, unassigned_at: new Date().toISOString() })
+      .eq('conversation_id', conversationId)
+      .eq('is_active', true);
+
+    const { data, error } = await this.supabase.client
+      .from('conversations')
+      .update({
+        assigned_agent_id: null,
+        status: 'open',
+      })
+      .eq('id', conversationId)
+      .select(CONVERSATION_SELECT)
+      .single();
+
+    if (error || !data) throw error ?? new NotFoundException('Conversation not found');
+
+    this.socketEvents.emitToConversation(conversationId, 'conversation:unassigned', {
+      conversationId,
+      unassignedBy: profile.id,
+    });
+
+    return { conversation: formatConversation(data) };
+  }
+
+  async closeConversation(profile: Profile, conversationId: string) {
+    await this.access.assertAccess(profile, conversationId);
+
+    const { data, error } = await this.supabase.client
+      .from('conversations')
+      .update({ status: 'closed', activity_status: 'pending' })
+      .eq('id', conversationId)
+      .select(CONVERSATION_SELECT)
+      .single();
+
+    if (error || !data) throw error ?? new NotFoundException('Conversation not found');
+
+    this.socketEvents.emitToConversation(conversationId, 'conversation:closed', {
+      conversationId,
+      closedBy: profile.id,
+    });
+
+    return { conversation: formatConversation(data) };
+  }
+
+  async reopenConversation(profile: Profile, conversationId: string) {
+    await this.access.assertAccess(profile, conversationId);
+
+    const { data, error } = await this.supabase.client
+      .from('conversations')
+      .update({ status: 'open', in_trash: false })
+      .eq('id', conversationId)
+      .select(CONVERSATION_SELECT)
+      .single();
+
+    if (error || !data) throw error ?? new NotFoundException('Conversation not found');
+
+    this.socketEvents.emitToConversation(conversationId, 'conversation:reopened', {
+      conversationId,
+      reopenedBy: profile.id,
+    });
+
+    return { conversation: formatConversation(data) };
+  }
+
+  async archiveConversation(profile: Profile, conversationId: string) {
+    await this.access.assertAccess(profile, conversationId);
+
+    const { data, error } = await this.supabase.client
+      .from('conversations')
+      .update({ in_trash: true, status: 'closed' })
+      .eq('id', conversationId)
+      .select(CONVERSATION_SELECT)
+      .single();
+
+    if (error || !data) throw error ?? new NotFoundException('Conversation not found');
+
+    this.socketEvents.emitToConversation(conversationId, 'conversation:archived', {
+      conversationId,
+      archivedBy: profile.id,
+    });
+
+    return { conversation: formatConversation(data) };
+  }
+
+  async transferConversation(
+    profile: Profile,
+    conversationId: string,
+    agentId: string,
+    note?: string,
+  ) {
+    const result = await this.assignConversation(profile, conversationId, agentId);
+
+    this.socketEvents.emitToConversation(conversationId, 'conversation:transferred', {
+      conversationId,
+      fromAgentId: profile.id,
+      toAgentId: agentId,
+      note: note ?? null,
+    });
+
+    return result;
   }
 }

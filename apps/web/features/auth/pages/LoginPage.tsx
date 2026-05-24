@@ -54,10 +54,11 @@ export default function LoginPage() {
             label={t("auth.password")}
             type="password"
             autoComplete="current-password"
-            placeholder={t("auth.passwordPlaceholder")}
+            placeholder={t("auth.passwordMinPlaceholder")}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             required
+            minLength={8}
             labelExtra={
               <AuthTextLink href="/forgot-password">{t("auth.forgotPasswordLink")}</AuthTextLink>
             }

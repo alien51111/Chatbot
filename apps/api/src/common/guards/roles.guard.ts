@@ -6,7 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { SupabaseService } from '../../config/supabase.service';
+import { AuthService } from '../../auth/auth.service';
 import { UserRole } from '../constants/roles';
 import {
   IS_PUBLIC_KEY,
@@ -19,7 +19,7 @@ import { Profile } from '../types/profile.types';
 export class RolesGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
-    private readonly supabase: SupabaseService,
+    private readonly authService: AuthService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -48,13 +48,10 @@ export class RolesGuard implements CanActivate {
       throw new UnauthorizedException('Authentication required');
     }
 
-    const { data: profile, error } = await this.supabase.client
-      .from('profiles')
-      .select('id, email, full_name, role, region, is_active')
-      .eq('id', user.id)
-      .single();
-
-    if (error || !profile) {
+    let profile: Profile;
+    try {
+      profile = await this.authService.loadProfile(user.id);
+    } catch {
       throw new ForbiddenException('Profile not found');
     }
 
@@ -62,7 +59,7 @@ export class RolesGuard implements CanActivate {
       throw new ForbiddenException('Account is deactivated');
     }
 
-    request.profile = profile as Profile;
+    request.profile = profile;
 
     const requiredRoles = this.reflector.getAllAndOverride<UserRole[]>(
       ROLES_KEY,

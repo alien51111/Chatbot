@@ -5,14 +5,16 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { SupabaseService } from '../../config/supabase.service';
 import { IS_PUBLIC_KEY } from '../decorators/roles.decorator';
+import { JwtService } from '../../auth/jwt.service';
+import { TokenRevocationService } from '../../auth/token-revocation.service';
 
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
-    private readonly supabase: SupabaseService,
+    private readonly jwtService: JwtService,
+    private readonly tokenRevocation: TokenRevocationService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -33,17 +35,19 @@ export class AuthGuard implements CanActivate {
     }
 
     const token = authHeader.slice(7);
-    const { data, error } = await this.supabase.client.auth.getUser(token);
 
-    if (error || !data.user) {
-      throw new UnauthorizedException('Invalid or expired token');
+    if (this.tokenRevocation.isRevoked(token)) {
+      throw new UnauthorizedException('Token has been revoked');
     }
 
+    const payload = this.jwtService.verifyAccess(token);
+
     request.user = {
-      id: data.user.id,
-      email: data.user.email,
+      id: payload.userId,
+      email: payload.email,
     };
     request.token = token;
+    request.jwtPayload = payload;
 
     return true;
   }

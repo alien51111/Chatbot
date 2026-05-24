@@ -86,6 +86,29 @@ export class LeadsService {
     };
   }
 
+  async getLeadFlowAnswers(profile: Profile, leadId: string) {
+    await this.getLead(profile, leadId);
+
+    const { data, error } = await this.supabase.client
+      .from('lead_flow_answers')
+      .select('*')
+      .eq('lead_id', leadId)
+      .order('created_at', { ascending: true });
+
+    if (error) throw error;
+
+    return {
+      answers: (data ?? []).map((row) => ({
+        id: row.id,
+        questionKey: row.question_key,
+        questionText: row.question_text,
+        answerValue: row.answer_value,
+        nodeType: row.node_type,
+        createdAt: row.created_at,
+      })),
+    };
+  }
+
   async getLead(profile: Profile, leadId: string) {
     const { data, error } = await this.supabase.client
       .from('leads')

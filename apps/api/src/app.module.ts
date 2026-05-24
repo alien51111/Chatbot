@@ -5,17 +5,15 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AuthGuard } from './common/guards/auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
+import { PermissionsGuard } from './common/guards/permissions.guard';
 import { CommonModule } from './common/common.module';
-import { SupabaseModule } from './config/supabase.module';
 import { AuthModule } from './auth/auth.module';
-import { ConversationsModule } from './conversations/conversations.module';
-import { MessagesModule } from './messages/messages.module';
-import { LeadsModule } from './leads/leads.module';
-import { TicketsModule } from './tickets/tickets.module';
+import { SupabaseModule } from './config/supabase.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
 import { QueuesModule } from './queues/queues.module';
 import { WorkersModule } from './queues/workers.module';
 import { SocketModule } from './socket/socket.module';
+import { V1Module } from './modules/v1/v1.module';
 
 @Module({
   imports: [
@@ -28,21 +26,19 @@ import { SocketModule } from './socket/socket.module';
       },
     ]),
     SupabaseModule,
+    AuthModule,
     CommonModule,
     QueuesModule,
     WorkersModule,
     SocketModule,
-    AuthModule,
-    ConversationsModule,
-    MessagesModule,
-    LeadsModule,
-    TicketsModule,
+    V1Module,
     WebhooksModule,
   ],
   controllers: [AppController],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],
 })

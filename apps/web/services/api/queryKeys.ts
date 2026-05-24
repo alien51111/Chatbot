@@ -27,6 +27,9 @@ export const queryKeys = {
       [...queryKeys.reports.all, "snapshot", filters] as const,
   },
   settings: {
+    general: ["settings", "general"] as const,
+    notifications: ["settings", "notifications"] as const,
+    ai: ["settings", "ai"] as const,
     company: ["settings", "company"] as const,
   },
   dashboard: {

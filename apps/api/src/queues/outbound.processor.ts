@@ -46,7 +46,9 @@ export class OutboundProcessor extends WorkerHost {
       recipientRef,
       text,
       phoneNumberId = this.config.get('WHATSAPP_PHONE_NUMBER_ID'),
-      accessToken = this.config.get('WHATSAPP_ACCESS_TOKEN'),
+      accessToken =
+        this.config.get<string>('WHATSAPP_ACCESS_TOKEN') ??
+        this.config.get<string>('WHATSAPP_TOKEN'),
     } = job.data;
 
     try {

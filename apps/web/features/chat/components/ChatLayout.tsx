@@ -280,6 +280,14 @@ export function ConversationCard({
   onClick,
   contextMeta,
   onSupportContextAction,
+  assignee,
+  showAssignmentControls = false,
+  assignMenuOpen = false,
+  onAssignClick,
+  assignButtonRef,
+  assignButtonLabel = "Assign To",
+  reassignButtonLabel = "Reassign",
+  unassignedLabel = "Unassigned",
 }: {
   name: string;
   snippet: string;
@@ -301,6 +309,14 @@ export function ConversationCard({
     issue: SupportIssueFilter;
   };
   onSupportContextAction?: (action: SupportConversationMenuAction) => void;
+  assignee?: { id?: string; name: string; initials: string } | null;
+  showAssignmentControls?: boolean;
+  assignMenuOpen?: boolean;
+  onAssignClick?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  assignButtonRef?: React.RefObject<HTMLButtonElement | null>;
+  assignButtonLabel?: string;
+  reassignButtonLabel?: string;
+  unassignedLabel?: string;
 }) {
   const channelLabels: Record<string, { abbr: string; className: string | undefined }> = {
     facebook: { abbr: "FB", className: styles.channelBadgeFb },
@@ -370,40 +386,69 @@ export function ConversationCard({
 
   return (
     <>
-      <div
-        className={`${styles.convCard} ${active ? styles.convCardActive : ""} ${onClick ? styles.convCardInteractive : ""}`}
-        onContextMenu={handleContextMenu}
-        onClick={onClick}
-        role={onClick ? "button" : undefined}
-        tabIndex={onClick ? 0 : undefined}
-        onKeyDown={onClick ? handleKeyDown : undefined}
-      >
-        <div className={styles.convCardAvatarWrapper}>
-          <div className={styles.convCardAvatar}>
-            {avatarUrl ? <img src={avatarUrl} alt={name} /> : avatarInitials || name.charAt(0)}
+      <div className={styles.convCardWrap}>
+        <div
+          className={`${styles.convCard} ${active ? styles.convCardActive : ""} ${onClick ? styles.convCardInteractive : ""}`}
+          onContextMenu={handleContextMenu}
+          onClick={onClick}
+          role={onClick ? "button" : undefined}
+          tabIndex={onClick ? 0 : undefined}
+          onKeyDown={onClick ? handleKeyDown : undefined}
+        >
+          <div className={styles.convCardAvatarWrapper}>
+            <div className={styles.convCardAvatar}>
+              {avatarUrl ? <img src={avatarUrl} alt={name} /> : avatarInitials || name.charAt(0)}
+            </div>
           </div>
-        </div>
-        <div className={styles.convCardBody}>
-          <div className={styles.convCardTop}>
-            <span className={styles.convName}>{name}</span>
-            <span className={styles.convTime}>{time}</span>
-          </div>
-          {!hideSnippet && <p className={styles.convSnippet}>{snippet}</p>}
-          <div className={styles.convBottomWrap}>
-            {ticketId && <span className={styles.convTicket}>{ticketId}</span>}
-            {(statusPill || issueType) && (
-              <div className={styles.convMeta}>
-                {statusPill}
-                {issueType && <span className={styles.convIssueTag}>{issueType}</span>}
+          <div className={styles.convCardBody}>
+            <div className={styles.convCardTop}>
+              <span className={styles.convName}>{name}</span>
+              <span className={styles.convTime}>{time}</span>
+            </div>
+            {!hideSnippet && <p className={styles.convSnippet}>{snippet}</p>}
+            <div className={styles.convBottomWrap}>
+              {ticketId && <span className={styles.convTicket}>{ticketId}</span>}
+              {(statusPill || issueType) && (
+                <div className={styles.convMeta}>
+                  {statusPill}
+                  {issueType && <span className={styles.convIssueTag}>{issueType}</span>}
+                </div>
+              )}
+            </div>
+            {assignee || showAssignmentControls ? (
+              <div className={styles.convAssignRow}>
+                {assignee ? (
+                  <span className={styles.assigneeChip}>
+                    <span className={styles.assigneeAvatar}>{assignee.initials}</span>
+                    <span className={styles.assigneeName}>{assignee.name}</span>
+                  </span>
+                ) : showAssignmentControls ? (
+                  <span className={styles.unassignedLabel}>{unassignedLabel}</span>
+                ) : null}
+                {showAssignmentControls ? (
+                  <button
+                    ref={assignButtonRef}
+                    type="button"
+                    className={`${styles.assignBtn} ${assignMenuOpen ? styles.assignBtnOpen : ""}`}
+                    aria-expanded={assignMenuOpen}
+                    aria-haspopup="listbox"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onAssignClick?.(event);
+                    }}
+                  >
+                    {assignee ? reassignButtonLabel : assignButtonLabel}
+                  </button>
+                ) : null}
               </div>
-            )}
+            ) : null}
           </div>
-        </div>
-        <div className={styles.convCardRight}>
-          {unread !== undefined && unread !== 0 && (
-            <span className={`${styles.unreadBadge} ${active ? styles.unreadBadgeActive : ""}`}>{unread}</span>
-          )}
-          {badge && <span className={`${styles.channelBadge} ${badge.className}`}>{badge.abbr}</span>}
+          <div className={styles.convCardRight}>
+            {unread !== undefined && unread !== 0 && (
+              <span className={`${styles.unreadBadge} ${active ? styles.unreadBadgeActive : ""}`}>{unread}</span>
+            )}
+            {badge && <span className={`${styles.channelBadge} ${badge.className}`}>{badge.abbr}</span>}
+          </div>
         </div>
       </div>
       {contextMenu ? (

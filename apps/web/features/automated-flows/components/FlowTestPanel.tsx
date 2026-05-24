@@ -233,15 +233,25 @@ export default function FlowTestPanel({
           }
           const qualified = yesCount >= threshold && advancedPass;
           const handle = qualified ? "yes" : "no";
-          appendSystem(
-            `Condition: ${yesCount} Yes answer${yesCount !== 1 ? "s" : ""} (need ${threshold}) → ${qualified ? "Qualified ✓" : "Not Qualified ✗"}`,
-          );
           enterNode(nextNode(flowNorm, node.id, handle));
           break;
         }
 
-        case "endQualified":
-          appendSystem("✓  Qualified — flow complete");
+        case "endQualified": {
+          const eq = node.data as { branchOptions?: { branchName?: string; whatsappNumber?: string }[] };
+          const branches = eq.branchOptions ?? [];
+          if (branches.length > 0) {
+            const lines = branches
+              .filter((b) => b.branchName?.trim() || b.whatsappNumber?.trim())
+              .map((b) => {
+                const name = b.branchName?.trim() || "Branch";
+                const phone = b.whatsappNumber?.trim();
+                return phone ? `${name}: ${phone}` : name;
+              });
+            if (lines.length > 0) {
+              appendBot(`Thank you! Please contact your nearest branch:\n${lines.join("\n")}`);
+            }
+          }
           saveProfileAnswers(flowNorm.nodes, answersRef.current);
           submitToBackend(
             {
@@ -259,13 +269,29 @@ export default function FlowTestPanel({
           setAwaiting({ kind: "none" });
           setActiveNodeId(null);
           break;
+        }
 
-        case "endNotQualified":
-          appendSystem("✗  Not Qualified — flow complete");
+        case "endNotQualified": {
+          const endMsg = String((node.data as { message?: string }).message ?? "").trim();
+          if (endMsg) appendBot(endMsg);
           saveProfileAnswers(flowNorm.nodes, answersRef.current);
+          submitToBackend(
+            {
+              applicantId: uid("app"),
+              flowId: flowNorm.id,
+              timestamp: new Date().toISOString(),
+              qualified: false,
+              answers: answersRef.current as Record<string, string | boolean>,
+              transferredToSupport: Boolean(
+                (node.data as { transferToSupport?: boolean }).transferToSupport,
+              ),
+            },
+            flowNorm.nodes,
+          );
           setAwaiting({ kind: "none" });
           setActiveNodeId(null);
           break;
+        }
 
         default:
           appendSystem(`(Unknown node type: ${node.type})`);

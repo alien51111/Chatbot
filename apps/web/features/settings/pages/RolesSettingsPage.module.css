@@ -794,6 +794,16 @@
   color: #c39bd3;
 }
 
+.roleIcon_custom {
+  background: rgba(77, 77, 79, 0.12);
+  color: var(--text-secondary);
+}
+
+[data-theme="dark"] .roleIcon_custom {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+}
+
 .roleCardTitles {
   min-width: 0;
 }
@@ -883,6 +893,15 @@
   border-color: var(--brand-primary);
   color: var(--text-primary);
   background: rgba(194, 205, 35, 0.08);
+}
+
+.customRoleHint {
+  margin-top: auto;
+  padding: var(--space-md);
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.45;
 }
 
 /* ── Modals ── */

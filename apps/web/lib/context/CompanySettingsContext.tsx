@@ -29,6 +29,7 @@ export interface CompanySettingsContextValue {
   companyLogo: string;
   setCompanyName: (next: string) => void;
   setCompanyLogoFromFile: (file: File | null) => void;
+  setCompanyLogoUrl: (url: string) => void;
   clearCompanyLogo: () => void;
 }
 
@@ -208,6 +209,12 @@ export function CompanySettingsProvider({
     [clearCompanyLogo, invalidateInFlightLogoWork],
   );
 
+  const setCompanyLogoUrl = useCallback((url: string) => {
+    invalidateInFlightLogoWork();
+    setEphemeralBlobUrl(null);
+    setPersistedLogoState(url);
+  }, [invalidateInFlightLogoWork]);
+
   const value = useMemo<CompanySettingsContextValue>(() => {
     return {
       isRehydrated,
@@ -215,6 +222,7 @@ export function CompanySettingsProvider({
       companyLogo: companyLogoDisplay,
       setCompanyName,
       setCompanyLogoFromFile,
+      setCompanyLogoUrl,
       clearCompanyLogo,
     };
   }, [
@@ -223,6 +231,7 @@ export function CompanySettingsProvider({
     companyName,
     isRehydrated,
     setCompanyLogoFromFile,
+    setCompanyLogoUrl,
     setCompanyName,
   ]);
 

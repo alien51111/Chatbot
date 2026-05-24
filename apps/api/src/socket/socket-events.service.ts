@@ -17,6 +17,10 @@ export class SocketEventsService {
     return `agent:${agentId}`;
   }
 
+  companyRoom(companyId: string): string {
+    return `company:${companyId}`;
+  }
+
   emitToConversation(
     conversationId: string,
     event: string,
@@ -30,6 +34,12 @@ export class SocketEventsService {
   emitToAgent(agentId: string, event: string, payload: unknown): boolean {
     if (!this.server) return false;
     this.server.to(this.agentRoom(agentId)).emit(event, payload);
+    return true;
+  }
+
+  emitToCompany(companyId: string, event: string, payload: unknown): boolean {
+    if (!this.server) return false;
+    this.server.to(this.companyRoom(companyId)).emit(event, payload);
     return true;
   }
 

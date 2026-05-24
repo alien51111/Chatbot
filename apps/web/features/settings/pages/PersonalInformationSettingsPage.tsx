@@ -1,0 +1,138 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import styles from "./PersonalInformationSettingsPage.module.css";
+import { useAuthStore } from "@/features/auth/store/authStore";
+import { useLanguage } from "@/lib/i18n/LanguageContext";
+
+export default function PersonalInformationSettingsPage() {
+  const { t } = useLanguage();
+  const user = useAuthStore((state) => state.user);
+  const [fullName, setFullName] = useState(user?.fullName ?? "");
+  const [email, setEmail] = useState(user?.email ?? "");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFullName(user?.fullName ?? "");
+    setEmail(user?.email ?? "");
+  }, [user?.email, user?.fullName]);
+
+  const saveProfile = () => {
+    setError(null);
+    setMessage(null);
+    if (!fullName.trim() || !email.trim()) {
+      setError(t("settings.personal.requiredFields"));
+      return;
+    }
+    setMessage(t("settings.personal.profileSaved"));
+  };
+
+  const changePassword = () => {
+    setError(null);
+    setMessage(null);
+    if (!currentPassword || !newPassword) {
+      setError(t("settings.personal.passwordRequired"));
+      return;
+    }
+    if (newPassword.length < 6) {
+      setError(t("settings.personal.passwordMin"));
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError(t("settings.personal.passwordMismatch"));
+      return;
+    }
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setMessage(t("settings.personal.passwordUpdated"));
+  };
+
+  return (
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <h1 className={styles.title}>{t("settings.personal.title")}</h1>
+        <p className={styles.subtitle}>{t("settings.personal.subtitle")}</p>
+      </header>
+
+      <section className={styles.card} aria-labelledby="profile-heading">
+        <h2 id="profile-heading" className={styles.cardTitle}>
+          {t("settings.personal.profileSection")}
+        </h2>
+        <div className={styles.field}>
+          <label htmlFor="personal-full-name">{t("settings.personal.fullName")}</label>
+          <input
+            id="personal-full-name"
+            className={styles.input}
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            autoComplete="name"
+          />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="personal-email">{t("settings.personal.email")}</label>
+          <input
+            id="personal-email"
+            type="email"
+            className={styles.input}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="email"
+          />
+        </div>
+        <button type="button" className={styles.primaryBtn} onClick={saveProfile}>
+          {t("settings.personal.saveProfile")}
+        </button>
+      </section>
+
+      <section className={styles.card} aria-labelledby="password-heading">
+        <h2 id="password-heading" className={styles.cardTitle}>
+          {t("settings.personal.passwordSection")}
+        </h2>
+        <div className={styles.field}>
+          <label htmlFor="personal-current-password">{t("settings.personal.currentPassword")}</label>
+          <input
+            id="personal-current-password"
+            type="password"
+            className={styles.input}
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            autoComplete="current-password"
+          />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="personal-new-password">{t("settings.personal.newPassword")}</label>
+          <input
+            id="personal-new-password"
+            type="password"
+            className={styles.input}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            autoComplete="new-password"
+          />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="personal-confirm-password">{t("settings.personal.confirmPassword")}</label>
+          <input
+            id="personal-confirm-password"
+            type="password"
+            className={styles.input}
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            autoComplete="new-password"
+          />
+        </div>
+        <button type="button" className={styles.secondaryBtn} onClick={changePassword}>
+          {t("settings.personal.updatePassword")}
+        </button>
+      </section>
+
+      {error ? <p className={styles.error}>{error}</p> : null}
+      {message ? <p className={styles.success}>{message}</p> : null}
+    </div>
+  );
+}

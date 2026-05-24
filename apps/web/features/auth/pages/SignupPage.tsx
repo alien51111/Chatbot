@@ -34,7 +34,7 @@ export default function SignupPage() {
       return;
     }
 
-    if (password.length < 6) {
+    if (password.length < 8) {
       setValidationError(t("auth.error.passwordTooShort"));
       return;
     }

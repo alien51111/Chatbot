@@ -15,6 +15,11 @@ export class LeadsController {
     return this.leadsService.listLeads(profile, query);
   }
 
+  @Get(':id/flow-answers')
+  getFlowAnswers(@CurrentProfile() profile: Profile, @Param('id') id: string) {
+    return this.leadsService.getLeadFlowAnswers(profile, id);
+  }
+
   @Get(':id')
   getOne(@CurrentProfile() profile: Profile, @Param('id') id: string) {
     return this.leadsService.getLead(profile, id);

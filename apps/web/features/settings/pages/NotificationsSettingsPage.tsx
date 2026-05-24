@@ -1,25 +1,55 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import styles from "./NotificationsSettingsPage.module.css";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import type { TranslationKey } from "@/lib/i18n/translations";
+import {
+  useNotificationPreferencesQuery,
+  useUpdateNotificationPreferencesMutation,
+} from "../hooks/useSettingsMutations";
 
-const ROWS: { key: string; labelKey: TranslationKey; defaultOn: boolean }[] = [
-  { key: "leads", labelKey: "notifications.leads", defaultOn: true },
-  { key: "escalation", labelKey: "notifications.escalation", defaultOn: true },
-  { key: "daily", labelKey: "notifications.daily", defaultOn: true },
-  { key: "weekly", labelKey: "notifications.weekly", defaultOn: false },
+const ROWS: { key: "leads" | "escalation" | "daily" | "weekly"; labelKey: TranslationKey }[] = [
+  { key: "leads", labelKey: "notifications.leads" },
+  { key: "escalation", labelKey: "notifications.escalation" },
+  { key: "daily", labelKey: "notifications.daily" },
+  { key: "weekly", labelKey: "notifications.weekly" },
 ];
 
 export default function NotificationSettingsPage() {
   const { t } = useLanguage();
-  const [state, setState] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(ROWS.map((r) => [r.key, r.defaultOn]))
-  );
+  const { data, isLoading } = useNotificationPreferencesQuery();
+  const updateMutation = useUpdateNotificationPreferencesMutation();
+  const [state, setState] = useState<Record<string, boolean>>({});
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!data?.preferences) return;
+    setState({
+      leads: data.preferences.emailLeads,
+      escalation: data.preferences.emailEscalation,
+      daily: data.preferences.emailDailySummary,
+      weekly: data.preferences.emailWeeklyDigest,
+    });
+  }, [data]);
 
   const toggle = (key: string) => {
     setState((s) => ({ ...s, [key]: !s[key] }));
+  };
+
+  const onSave = async () => {
+    setSaveMessage(null);
+    try {
+      await updateMutation.mutateAsync({
+        emailLeads: state.leads,
+        emailEscalation: state.escalation,
+        emailDailySummary: state.daily,
+        emailWeeklyDigest: state.weekly,
+      });
+      setSaveMessage(t("general.saved"));
+    } catch {
+      setSaveMessage(t("general.saveError"));
+    }
   };
 
   return (
@@ -41,6 +71,7 @@ export default function NotificationSettingsPage() {
                   type="button"
                   role="switch"
                   aria-checked={on}
+                  disabled={isLoading}
                   className={`${styles.pillToggle} ${on ? styles.pillToggleOn : ""}`}
                   onClick={() => toggle(row.key)}
                 >
@@ -53,8 +84,14 @@ export default function NotificationSettingsPage() {
       </section>
 
       <div className={styles.footerActions}>
-        <button type="button" className={styles.saveBtn}>
-          {t("general.saveChanges")}
+        {saveMessage ? <p className={styles.saveMessage}>{saveMessage}</p> : null}
+        <button
+          type="button"
+          className={styles.saveBtn}
+          disabled={updateMutation.isPending || isLoading}
+          onClick={() => void onSave()}
+        >
+          {updateMutation.isPending ? t("general.saving") : t("general.saveChanges")}
         </button>
       </div>
     </div>

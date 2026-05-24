@@ -3,6 +3,7 @@
 import React, { createContext, useState, useContext, useEffect } from "react";
 import Sidebar from "./Sidebar";
 import TopHeader from "./TopHeader";
+import { NavAccessGuard } from "./NavAccessGuard";
 import styles from "./DashboardLayout.module.css";
 
 interface ThemeContextType {
@@ -60,7 +61,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
           <Sidebar />
           <TopHeader />
           <main className={styles.mainContent} id="main-content">
-            {children}
+            <NavAccessGuard>{children}</NavAccessGuard>
           </main>
         </div>
       </SidebarLayoutContext.Provider>
