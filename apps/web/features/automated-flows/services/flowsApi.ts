@@ -1,4 +1,8 @@
-import { apiFetch, getApiBaseUrl } from "@/services/api/client";
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiFetch, isTenantApiReady } from "@/services/api/client";
+import { queryKeys } from "@/services/api/queryKeys";
 import type {
   FlowDocument,
   FlowGraphEdge,
@@ -6,7 +10,12 @@ import type {
   GreetingMessage,
   SerializedFlowPayload,
 } from "@/features/automated-flows/types/flowTypes";
-import { formatEditedNow, serializeFlow } from "@/features/automated-flows/types/flowTypes";
+import {
+  DEFAULT_GREETING_TEXT,
+  formatEditedNow,
+  rfNode,
+  serializeFlow,
+} from "@/features/automated-flows/types/flowTypes";
 
 export type ApiFlowRecord = {
   id: string;
@@ -22,8 +31,27 @@ export type ApiFlowRecord = {
   updatedAt: string;
 };
 
+export type FlowsQueryResult = {
+  flows: ApiFlowRecord[];
+  greeting: GreetingMessage;
+  documents: FlowDocument[];
+};
+
+export type UpdateFlowPayload = {
+  name?: string;
+  description?: string;
+  isActive?: boolean;
+};
+
 function isApiEnabled() {
-  return Boolean(getApiBaseUrl());
+  return isTenantApiReady();
+}
+
+function resolvePlatformGreeting(flows: ApiFlowRecord[]): GreetingMessage {
+  return (
+    flows.find((f) => f.platformGreeting?.enabled)?.platformGreeting ??
+    flows[0]?.platformGreeting ?? { enabled: false, text: DEFAULT_GREETING_TEXT }
+  );
 }
 
 function draftToDocument(flow: ApiFlowRecord, greeting: GreetingMessage): FlowDocument | null {
@@ -42,24 +70,52 @@ function draftToDocument(flow: ApiFlowRecord, greeting: GreetingMessage): FlowDo
   };
 }
 
-export async function fetchFlows(): Promise<{ flows: ApiFlowRecord[]; greeting: GreetingMessage }> {
+export function mapApiFlowToDocument(flow: ApiFlowRecord, greeting: GreetingMessage): FlowDocument {
+  const fromDraft = draftToDocument(flow, greeting);
+  if (fromDraft) return fromDraft;
+
+  const trigger = rfNode("trigger", { x: 160, y: 96 });
+  (trigger.data as { clientMessage?: string }).clientMessage = flow.name;
+
+  return {
+    id: flow.id,
+    name: flow.name,
+    description: flow.description || "Describe what this flow does for your team.",
+    active: flow.isActive,
+    lastEdited: formatEditedNow(),
+    greeting: flow.platformGreeting ?? greeting,
+    nodes: [trigger],
+    edges: [],
+  };
+}
+
+function buildFlowsQueryResult(apiFlows: ApiFlowRecord[]): FlowsQueryResult {
+  const greeting = resolvePlatformGreeting(apiFlows);
+  const documents = apiFlows.map((flow) => mapApiFlowToDocument(flow, greeting));
+  return { flows: apiFlows, greeting, documents };
+}
+
+export async function fetchFlows(): Promise<FlowsQueryResult> {
   if (!isApiEnabled()) {
-    throw new Error("API is not configured");
+    return buildFlowsQueryResult([]);
   }
 
   const res = await apiFetch<{ flows: ApiFlowRecord[] }>("/automation/flows");
-  const greeting =
-    res.flows.find((f) => f.platformGreeting?.enabled)?.platformGreeting ??
-    res.flows[0]?.platformGreeting ??
-    { enabled: false, text: "" };
-
-  return { flows: res.flows, greeting };
+  return buildFlowsQueryResult(res.flows ?? []);
 }
 
 export async function createFlow(name: string): Promise<ApiFlowRecord> {
   const res = await apiFetch<{ flow: ApiFlowRecord }>("/automation/flows", {
     method: "POST",
     body: JSON.stringify({ name }),
+  });
+  return res.flow;
+}
+
+export async function updateFlow(flowId: string, payload: UpdateFlowPayload): Promise<ApiFlowRecord> {
+  const res = await apiFetch<{ flow: ApiFlowRecord }>(`/automation/flows/${flowId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
   });
   return res.flow;
 }
@@ -85,8 +141,86 @@ export function documentToPayload(
   return serializeFlow(doc.id, doc.name, doc.active, greeting, doc.nodes, doc.edges);
 }
 
+/** @deprecated Use mapApiFlowToDocument */
 export function apiFlowToDocument(flow: ApiFlowRecord, greeting: GreetingMessage): FlowDocument | null {
+  const graph = flow.draftGraph;
+  if (!graph?.nodes?.length) return null;
   return draftToDocument(flow, greeting);
+}
+
+export function useFlowsQuery() {
+  return useQuery({
+    queryKey: queryKeys.flows.list(),
+    queryFn: fetchFlows,
+    enabled: isApiEnabled(),
+  });
+}
+
+export function useCreateFlowMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (name: string) => createFlow(name),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.flows.all });
+    },
+  });
+}
+
+export function useUpdateFlowMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ flowId, payload }: { flowId: string; payload: UpdateFlowPayload }) =>
+      updateFlow(flowId, payload),
+    onSuccess: (flow) => {
+      queryClient.setQueryData<FlowsQueryResult>(queryKeys.flows.list(), (current) => {
+        if (!current) return current;
+        const flows = current.flows.map((item) => (item.id === flow.id ? flow : item));
+        return buildFlowsQueryResult(flows);
+      });
+    },
+  });
+}
+
+export function useSaveFlowDraftMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ flowId, payload }: { flowId: string; payload: SerializedFlowPayload }) =>
+      saveFlowDraft(flowId, payload),
+    onSuccess: (result) => {
+      queryClient.setQueryData<FlowsQueryResult>(queryKeys.flows.list(), (current) => {
+        if (!current) return current;
+        const flows = current.flows.map((flow) =>
+          flow.id === result.flow.id ? result.flow : flow,
+        );
+        return buildFlowsQueryResult(flows);
+      });
+    },
+  });
+}
+
+export function usePublishFlowMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (flowId: string) => publishFlow(flowId),
+    onSuccess: (result) => {
+      const publishedFlow = (result as { flow?: ApiFlowRecord }).flow;
+      if (!publishedFlow) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.flows.all });
+        return;
+      }
+      queryClient.setQueryData<FlowsQueryResult>(queryKeys.flows.list(), (current) => {
+        if (!current) return current;
+        const flows = current.flows.map((flow) =>
+          flow.id === publishedFlow.id ? publishedFlow : flow,
+        );
+        return buildFlowsQueryResult(flows);
+      });
+    },
+  });
 }
 
 export { isApiEnabled as isFlowsApiEnabled };

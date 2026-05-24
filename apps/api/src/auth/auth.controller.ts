@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Headers,
+  Patch,
   Post,
 } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -21,6 +22,9 @@ import {
   RefreshTokenDto,
   RegisterDto,
   ResetPasswordDto,
+  SetPasswordDto,
+  UpdatePasswordDto,
+  UpdateProfileDto,
 } from './dto/auth.dto';
 
 @ApiTags('Auth')
@@ -34,6 +38,21 @@ export class AuthController {
   @ApiResponse({ status: 200, type: AuthUserResponseDto })
   getMe(@CurrentProfile() profile: Profile) {
     return this.authService.getMe(profile);
+  }
+
+  @ApiAuth()
+  @Patch('profile')
+  @ApiOperation({ summary: 'Update current user profile' })
+  @ApiResponse({ status: 200, type: AuthUserResponseDto })
+  updateProfile(@CurrentProfile() profile: Profile, @Body() dto: UpdateProfileDto) {
+    return this.authService.updateProfile(profile, dto);
+  }
+
+  @ApiAuth()
+  @Patch('password')
+  @ApiOperation({ summary: 'Change current user password' })
+  updatePassword(@CurrentProfile() profile: Profile, @Body() dto: UpdatePasswordDto) {
+    return this.authService.updatePassword(profile, dto);
   }
 
   @Public()
@@ -65,6 +84,14 @@ export class AuthController {
   }
 
   @Public()
+  @Post('set-password')
+  @Throttle({ default: { limit: 5, ttl: 900000 } })
+  @ApiOperation({ summary: 'Set password from workspace invite link' })
+  setPassword(@Body() dto: SetPasswordDto) {
+    return this.authService.setPassword(dto);
+  }
+
+  @Public()
   @Post('forgot-password')
   @Throttle({ default: { limit: 5, ttl: 900000 } })
   @ApiOperation({ summary: 'Request a password reset email' })
@@ -75,7 +102,7 @@ export class AuthController {
   @Public()
   @Post('reset-password')
   @Throttle({ default: { limit: 5, ttl: 900000 } })
-  @ApiOperation({ summary: 'Reset password using recovery access token' })
+  @ApiOperation({ summary: 'Reset password using email recovery token' })
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.authService.resetPassword(dto);
   }

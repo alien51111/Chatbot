@@ -12,6 +12,7 @@
  *
  * Optional:
  *   ADMIN_NAME (default: "Admin User")
+ *   ADMIN_COMPANY_NAME (default: "Vitas Iraq")
  */
 
 import { createClient } from '@supabase/supabase-js';
@@ -55,6 +56,123 @@ function requireEnv(name) {
   return value;
 }
 
+function slugify(value) {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+}
+
+async function ensureCompany(supabase, companyName) {
+  const slug = slugify(companyName) || 'vitas-iraq';
+
+  const { data: existing, error: lookupError } = await supabase
+    .from('companies')
+    .select('id, name, slug')
+    .eq('slug', slug)
+    .maybeSingle();
+
+  if (lookupError && lookupError.code !== 'PGRST205' && lookupError.code !== '42P01') {
+    throw new Error(`Failed to look up company: ${lookupError.message}`);
+  }
+
+  if (existing) {
+    return existing;
+  }
+
+  const { data: created, error: createError } = await supabase
+    .from('companies')
+    .insert({ name: companyName, slug })
+    .select('id, name, slug')
+    .single();
+
+  if (createError || !created) {
+    throw new Error(`Failed to create company: ${createError?.message ?? 'unknown error'}`);
+  }
+
+  return created;
+}
+
+async function ensureProfile(supabase, user, companyId) {
+  const { data: existing, error: lookupError } = await supabase
+    .from('profiles')
+    .select('id, company_id')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (lookupError && lookupError.code !== 'PGRST205' && lookupError.code !== '42P01') {
+    throw new Error(`Failed to look up profile: ${lookupError.message}`);
+  }
+
+  const payload = {
+    id: user.id,
+    email: user.email,
+    full_name: user.name,
+    role: user.role,
+    is_active: true,
+    company_id: companyId,
+  };
+
+  if (existing) {
+    const { error: updateError } = await supabase
+      .from('profiles')
+      .update(payload)
+      .eq('id', user.id);
+
+    if (updateError) {
+      throw new Error(`Failed to update profile: ${updateError.message}`);
+    }
+    return;
+  }
+
+  const { error: insertError } = await supabase.from('profiles').insert(payload);
+  if (insertError) {
+    if (insertError.message.includes('profiles_id_fkey')) {
+      throw new Error(
+        'Failed to create profile: profiles.id must reference users(id). ' +
+          'Run apps/api/schema-profiles-fk-fix.sql in Supabase SQL Editor, then re-run pnpm seed:admin.',
+      );
+    }
+    throw new Error(`Failed to create profile: ${insertError.message}`);
+  }
+}
+
+async function ensureMembership(supabase, userId, companyId, role) {
+  const { data: existing, error: lookupError } = await supabase
+    .from('company_members')
+    .select('id')
+    .eq('company_id', companyId)
+    .eq('profile_id', userId)
+    .maybeSingle();
+
+  if (lookupError && lookupError.code !== 'PGRST205' && lookupError.code !== '42P01') {
+    throw new Error(`Failed to look up company membership: ${lookupError.message}`);
+  }
+
+  if (existing) {
+    const { error: updateError } = await supabase
+      .from('company_members')
+      .update({ role, is_active: true })
+      .eq('id', existing.id);
+
+    if (updateError) {
+      throw new Error(`Failed to update company membership: ${updateError.message}`);
+    }
+    return;
+  }
+
+  const { error: insertError } = await supabase.from('company_members').insert({
+    company_id: companyId,
+    profile_id: userId,
+    role,
+    is_active: true,
+  });
+
+  if (insertError) {
+    throw new Error(`Failed to create company membership: ${insertError.message}`);
+  }
+}
+
 async function main() {
   loadEnvFile();
 
@@ -70,6 +188,7 @@ async function main() {
   const email = requireEnv('ADMIN_EMAIL').toLowerCase();
   const password = requireEnv('ADMIN_PASSWORD');
   const name = process.env.ADMIN_NAME?.trim() || 'Admin User';
+  const companyName = process.env.ADMIN_COMPANY_NAME?.trim() || 'Vitas Iraq';
 
   if (password.length < 8) {
     console.error('ADMIN_PASSWORD must be at least 8 characters');
@@ -83,7 +202,7 @@ async function main() {
 
   const { data: existing, error: lookupError } = await supabase
     .from('users')
-    .select('id, email')
+    .select('id, email, name, role')
     .eq('email', email)
     .maybeSingle();
 
@@ -92,8 +211,10 @@ async function main() {
     process.exit(1);
   }
 
+  let user = existing;
+
   if (existing) {
-    const { error: updateError } = await supabase
+    const { data: updated, error: updateError } = await supabase
       .from('users')
       .update({
         name,
@@ -101,31 +222,44 @@ async function main() {
         role: 'admin',
         status: 'active',
       })
-      .eq('id', existing.id);
+      .eq('id', existing.id)
+      .select('id, email, name, role')
+      .single();
 
-    if (updateError) {
-      console.error('Failed to update admin user:', updateError.message);
+    if (updateError || !updated) {
+      console.error('Failed to update admin user:', updateError?.message ?? 'unknown error');
       process.exit(1);
     }
 
+    user = updated;
     console.log(`Updated admin user: ${email}`);
-    return;
+  } else {
+    const { data: created, error: insertError } = await supabase
+      .from('users')
+      .insert({
+        name,
+        email,
+        password_hash: passwordHash,
+        role: 'admin',
+        status: 'active',
+      })
+      .select('id, email, name, role')
+      .single();
+
+    if (insertError || !created) {
+      console.error('Failed to create admin user:', insertError?.message ?? 'unknown error');
+      process.exit(1);
+    }
+
+    user = created;
+    console.log(`Created admin user: ${email}`);
   }
 
-  const { error: insertError } = await supabase.from('users').insert({
-    name,
-    email,
-    password_hash: passwordHash,
-    role: 'admin',
-    status: 'active',
-  });
+  const company = await ensureCompany(supabase, companyName);
+  await ensureProfile(supabase, user, company.id);
+  await ensureMembership(supabase, user.id, company.id, user.role ?? 'admin');
 
-  if (insertError) {
-    console.error('Failed to create admin user:', insertError.message);
-    process.exit(1);
-  }
-
-  console.log(`Created admin user: ${email}`);
+  console.log(`Linked admin to company "${company.name}" (${company.id})`);
 }
 
 main().catch((err) => {

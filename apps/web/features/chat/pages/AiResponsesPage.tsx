@@ -28,7 +28,7 @@ import {
   WarningIcon,
   DocumentIcon,
 } from "@/components/icons";
-import { AI_THREAD_BY_ID } from "@/features/chat/services/chatThreadContent";
+import type { AiReviewThread } from "@/features/chat/services/chatThreadContent";
 import {
   filterAiInbox,
   getAiInboxFilterCounts,
@@ -38,12 +38,7 @@ import {
   type InboxChannelFilter,
 } from "@/features/chat/services/inboxFilters";
 import {
-  KNOWLEDGE_SEED,
-  loadKnowledgeDatasets,
-  persistKnowledgeDatasets,
-  createEmptyDataset,
   browserFileToKnowledgeFile,
-  mockAgentReply,
   formatRelativeTime,
   KNOWLEDGE_FREE_TEXT_CHAR_LIMIT,
   type KnowledgeContentType,
@@ -51,17 +46,30 @@ import {
   type KnowledgeDataset,
 } from "@/features/chat/services/knowledgeBase";
 import {
-  SUPPORT_TEAM_AGENTS,
-  customerSupportEscalationHref,
-  escalateAiToSupport,
-  loadAiConversations,
-  subscribeInbox,
-  type SupportTeamAgent,
-} from "@/features/chat/services/inboxStore";
-import { AI_REVIEW_CONVERSATIONS, type PlatformConversation } from "@/features/chat/services/platformConversations";
+  useKnowledgeDatasetsQuery,
+  useCreateKnowledgeDatasetMutation,
+  useUpdateKnowledgeDatasetMutation,
+  previewKnowledgeReply,
+  type UpdateKnowledgeDatasetPayload,
+} from "@/features/chat/services/knowledgeBaseApi";
+import { customerSupportEscalationHref } from "@/features/chat/services/escalationLinks";
+import {
+  useConversationsQuery,
+  useUpdateConversationMutation,
+  useAssignConversationMutation,
+} from "@/features/chat/services/conversationsApi";
+import { useMessagesQuery } from "@/features/chat/services/messagesApi";
+import { mapConversationToPlatform } from "@/features/chat/services/mapConversationToPlatform";
+import { buildAiReviewThread } from "@/features/chat/services/mapMessagesToThread";
+import { useTeamMembersQuery, type TeamMemberOption } from "@/features/chat/services/teamApi";
+import type { PlatformConversation } from "@/features/chat/services/platformConversations";
+import type { ApiConversation } from "@/services/socket/types";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import type { TranslationKey } from "@/lib/i18n/translations";
 import { useIsNarrowMobile } from "@/hooks/useIsNarrowMobile";
+import { QueryBoundary } from "@/features/layout";
+import { usePageQuery } from "@/lib/hooks/usePageQuery";
+import { getApiErrorMessage } from "@/services/api/client";
 
 const CONTENT_TYPE_OPTIONS: KnowledgeContentType[] = ["FAQ", "Company Profile", "Workflow", "Other"];
 const DATA_FORMAT_OPTIONS: KnowledgeDataFormat[] = ["JSON", "Plain Text", "Structured Form", "Free Text"];
@@ -146,6 +154,29 @@ function aiListHeading(
   return label ? `${m} · ${label}` : m;
 }
 
+function mapApiAiConversations(
+  rows: ApiConversation[],
+  teamMembers: TeamMemberOption[],
+): PlatformConversation[] {
+  return rows
+    .filter((row) => row.source === "ai")
+    .map((row) => {
+      const member = teamMembers.find((m) => m.id === row.assignedAgentId);
+      return mapConversationToPlatform(row, member?.fullName);
+    });
+}
+
+function datasetPayloadFromRecord(dataset: KnowledgeDataset): UpdateKnowledgeDatasetPayload {
+  return {
+    name: dataset.name,
+    contentType: dataset.contentType,
+    dataFormat: dataset.dataFormat,
+    freeTextContent: dataset.freeTextContent,
+    enabled: dataset.enabled,
+    files: dataset.files,
+  };
+}
+
 export default function AIResponsesPage() {
   const { t } = useLanguage();
   const router = useRouter();
@@ -155,15 +186,17 @@ export default function AIResponsesPage() {
   const [mobilePanel, setMobilePanel] = useState<ChatMobilePanel>("list");
   const [viewMode, setViewMode] = useState<"cards" | "transcript">("cards");
 
-  const [datasets, setDatasets] = useState<KnowledgeDataset[]>(KNOWLEDGE_SEED);
   const [datasetSearch, setDatasetSearch] = useState("");
-  const [selectedKbId, setSelectedKbId] = useState<string | null>(KNOWLEDGE_SEED[0]?.id ?? null);
+  const [selectedKbId, setSelectedKbId] = useState<string | null>(null);
+  const [datasetDrafts, setDatasetDrafts] = useState<Record<string, KnowledgeDataset>>({});
 
   const [saveFlash, setSaveFlash] = useState(false);
 
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [previewMessages, setPreviewMessages] = useState<PreviewBubble[]>([]);
   const [previewDraft, setPreviewDraft] = useState("");
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
 
   const [uploadBusy, setUploadBusy] = useState(false);
   const [dragActive, setDragActive] = useState(false);
@@ -179,28 +212,63 @@ export default function AIResponsesPage() {
   const dataFormatTriggerRef = useRef<HTMLButtonElement>(null);
   const dataFormatMenuPortalRef = useRef<HTMLDivElement>(null);
 
-  const [aiConversations, setAiConversations] = useState<PlatformConversation[]>(() =>
-    AI_REVIEW_CONVERSATIONS.map((c) => ({ ...c })),
-  );
   const [escalateMenuOpen, setEscalateMenuOpen] = useState(false);
   const [escalateFlash, setEscalateFlash] = useState<string | null>(null);
   const escalateTriggerRef = useRef<HTMLButtonElement>(null);
   const escalateMenuPortalRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    setAiConversations(loadAiConversations());
-    return subscribeInbox(() => setAiConversations(loadAiConversations()));
-  }, []);
+  const [menuFilter, setMenuFilter] = useState<AiMenuFilter>("all");
+  const [channelFilter, setChannelFilter] = useState<InboxChannelFilter>("all");
+
+  const isTrashView = menuFilter === "trash";
+  const inboxQuery = useConversationsQuery({ limit: 100, inTrash: false });
+  const trashQuery = useConversationsQuery({ limit: 100, inTrash: true });
+  const activeListQuery = isTrashView ? trashQuery : inboxQuery;
+
+  const knowledgeQuery = useKnowledgeDatasetsQuery();
+  const createDatasetMutation = useCreateKnowledgeDatasetMutation();
+  const updateDatasetMutation = useUpdateKnowledgeDatasetMutation();
+  const updateConversationMutation = useUpdateConversationMutation();
+  const assignMutation = useAssignConversationMutation();
+  const teamQuery = useTeamMembersQuery(true);
+  const teamMembers = teamQuery.data ?? [];
+
+  const chatPageQuery = usePageQuery(activeListQuery, {
+    isEmpty: () => false,
+    errorFallback: t("queryBoundary.errorDefault"),
+  });
+  const knowledgePageQuery = usePageQuery(knowledgeQuery, {
+    isEmpty: () => false,
+    errorFallback: t("queryBoundary.errorDefault"),
+  });
+  const activePageQuery = mode === "chat" ? chatPageQuery : knowledgePageQuery;
+
+  const remoteDatasets = knowledgeQuery.data?.datasets ?? [];
+  const datasets = useMemo(
+    () => remoteDatasets.map((dataset) => datasetDrafts[dataset.id] ?? dataset),
+    [remoteDatasets, datasetDrafts],
+  );
+
+  const aiConversations = useMemo(
+    () => mapApiAiConversations(activeListQuery.data?.conversations ?? [], teamMembers),
+    [activeListQuery.data?.conversations, teamMembers],
+  );
+
+  const inboxAiConversations = useMemo(
+    () => mapApiAiConversations(inboxQuery.data?.conversations ?? [], teamMembers),
+    [inboxQuery.data?.conversations, teamMembers],
+  );
+
+  const trashAiConversations = useMemo(
+    () => mapApiAiConversations(trashQuery.data?.conversations ?? [], teamMembers),
+    [trashQuery.data?.conversations, teamMembers],
+  );
 
   useEffect(() => {
-    const next = loadKnowledgeDatasets();
-    setDatasets(next);
-    setSelectedKbId((cur) => (cur && next.some((d) => d.id === cur) ? cur : next[0]?.id ?? null));
-  }, []);
-
-  useEffect(() => {
-    const t = window.setTimeout(() => persistKnowledgeDatasets(datasets), 200);
-    return () => window.clearTimeout(t);
+    setSelectedKbId((cur) => {
+      if (cur && datasets.some((d) => d.id === cur)) return cur;
+      return datasets[0]?.id ?? null;
+    });
   }, [datasets]);
 
   useEffect(() => {
@@ -219,16 +287,27 @@ export default function AIResponsesPage() {
     });
   }, [datasets, datasetSearch]);
 
-  const updateDataset = useCallback((id: string, updater: (d: KnowledgeDataset) => KnowledgeDataset) => {
-    setDatasets((prev) =>
-      prev.map((d) => (d.id === id ? updater({ ...d, updatedAt: new Date().toISOString() }) : d)),
-    );
-  }, []);
+  const updateDataset = useCallback(
+    (id: string, updater: (d: KnowledgeDataset) => KnowledgeDataset, persist = false) => {
+      const base = datasets.find((d) => d.id === id);
+      if (!base) return;
+      const next = updater({ ...base, updatedAt: new Date().toISOString() });
+      setDatasetDrafts((prev) => ({ ...prev, [id]: next }));
+      if (persist) {
+        void updateDatasetMutation.mutateAsync({
+          datasetId: id,
+          payload: datasetPayloadFromRecord(next),
+        });
+      }
+    },
+    [datasets, updateDatasetMutation],
+  );
 
   useEffect(() => {
     if (!isPreviewOpen) return;
     setPreviewMessages([]);
     setPreviewDraft("");
+    setPreviewError(null);
   }, [isPreviewOpen, selectedKbId]);
 
   useEffect(() => {
@@ -263,10 +342,16 @@ export default function AIResponsesPage() {
     return () => window.removeEventListener("keydown", esc);
   }, [isContentTypeOpen, isDataFormatOpen, escalateMenuOpen]);
 
-  const [menuFilter, setMenuFilter] = useState<AiMenuFilter>("all");
-  const [channelFilter, setChannelFilter] = useState<InboxChannelFilter>("all");
-
-  const fc = useMemo(() => getAiInboxFilterCounts(aiConversations), [aiConversations]);
+  const fc = useMemo(() => {
+    const base = getAiInboxFilterCounts(inboxAiConversations);
+    return {
+      ...base,
+      menu: {
+        ...base.menu,
+        trash: trashAiConversations.length,
+      },
+    };
+  }, [inboxAiConversations, trashAiConversations.length]);
   const filtered = useMemo(
     () => filterAiInbox(aiConversations, menuFilter, channelFilter),
     [aiConversations, menuFilter, channelFilter],
@@ -287,6 +372,32 @@ export default function AIResponsesPage() {
     setViewMode("cards");
   }, [selectedId]);
 
+  const messagesQuery = useMessagesQuery(mode === "chat" ? selectedId : null, { limit: 200 });
+
+  const selectedApiConversation = useMemo(() => {
+    if (!selectedId) return undefined;
+    const pools = [
+      activeListQuery.data?.conversations,
+      inboxQuery.data?.conversations,
+      trashQuery.data?.conversations,
+    ];
+    for (const pool of pools) {
+      const match = pool?.find((row) => row.id === selectedId && row.source === "ai");
+      if (match) return match;
+    }
+    return undefined;
+  }, [
+    selectedId,
+    activeListQuery.data?.conversations,
+    inboxQuery.data?.conversations,
+    trashQuery.data?.conversations,
+  ]);
+
+  const thread: AiReviewThread | undefined = useMemo(() => {
+    if (!selectedId || !selectedApiConversation) return undefined;
+    return buildAiReviewThread(selectedApiConversation, messagesQuery.data?.messages ?? []);
+  }, [selectedId, selectedApiConversation, messagesQuery.data?.messages]);
+
   const afterFilterNav = (goList: boolean) => {
     if (isMobile) setMobilePanel(goList ? "list" : "filters");
   };
@@ -297,12 +408,19 @@ export default function AIResponsesPage() {
   };
 
   const addDataset = () => {
-    const created = createEmptyDataset();
-    setDatasets((prev) => [...prev, created]);
-    setSelectedKbId(created.id);
-    setDatasetSearch("");
-    setIsPreviewOpen(false);
-    if (isMobile) setMobilePanel("chat");
+    void createDatasetMutation
+      .mutateAsync({
+        name: "Untitled dataset",
+        contentType: "FAQ",
+        dataFormat: "JSON",
+      })
+      .then((res) => {
+        setSelectedKbId(res.dataset.id);
+        setDatasetSearch("");
+        setIsPreviewOpen(false);
+        if (isMobile) setMobilePanel("chat");
+      })
+      .catch(() => {});
   };
 
   const attachFilesFromList = async (list: FileList | null) => {
@@ -326,9 +444,22 @@ export default function AIResponsesPage() {
   };
 
   const flashSaved = () => {
-    persistKnowledgeDatasets(datasets);
-    setSaveFlash(true);
-    window.setTimeout(() => setSaveFlash(false), 1800);
+    if (!selectedKb) return;
+    void updateDatasetMutation
+      .mutateAsync({
+        datasetId: selectedKb.id,
+        payload: datasetPayloadFromRecord(selectedKb),
+      })
+      .then(() => {
+        setDatasetDrafts((prev) => {
+          const next = { ...prev };
+          delete next[selectedKb.id];
+          return next;
+        });
+        setSaveFlash(true);
+        window.setTimeout(() => setSaveFlash(false), 1800);
+      })
+      .catch(() => {});
   };
 
   const openPreviewForDataset = (d: KnowledgeDataset, e?: React.MouseEvent) => {
@@ -346,26 +477,61 @@ export default function AIResponsesPage() {
   };
 
   const sendPreview = () => {
-    const t = previewDraft.trim();
-    if (!t || !selectedKb) return;
-    const replies = mockAgentReply(t, selectedKb);
-    setPreviewMessages((m) => [
-      ...m,
-      { id: `u-${Date.now()}`, role: "user", text: t },
-      { id: `a-${Date.now()}`, role: "assistant", text: replies },
-    ]);
-    setPreviewDraft("");
+    const question = previewDraft.trim();
+    if (!question || !selectedKb || previewLoading) return;
+
+    const history = previewMessages.map((msg) => ({
+      role: msg.role,
+      text: msg.text,
+    }));
+
+    setPreviewLoading(true);
+    setPreviewError(null);
+
+    void previewKnowledgeReply({
+      message: question,
+      datasetId: selectedKb.id,
+      dataset: datasetPayloadFromRecord(selectedKb),
+      history,
+    })
+      .then((res) => {
+        setPreviewMessages((messages) => [
+          ...messages,
+          { id: `u-${Date.now()}`, role: "user", text: question },
+          { id: `a-${Date.now()}`, role: "assistant", text: res.reply },
+        ]);
+        setPreviewDraft("");
+      })
+      .catch((error: unknown) => {
+        setPreviewError(getApiErrorMessage(error, "Preview failed"));
+      })
+      .finally(() => {
+        setPreviewLoading(false);
+      });
   };
 
-  const handleEscalateToAgent = (agentName: SupportTeamAgent) => {
+  const handleEscalateToAgent = (agent: TeamMemberOption) => {
     if (!selectedId) return;
-    const result = escalateAiToSupport(selectedId, agentName);
     setEscalateMenuOpen(false);
-    if (!result) return;
-    setAiConversations(loadAiConversations());
-    setEscalateFlash(agentName);
-    window.setTimeout(() => setEscalateFlash(null), 2200);
-    router.push(customerSupportEscalationHref(result.supportConversationId));
+    void (async () => {
+      try {
+        await updateConversationMutation.mutateAsync({
+          conversationId: selectedId,
+          payload: {
+            status: "escalated",
+            activityStatus: "escalated",
+            isEscalated: true,
+            needsAiReview: false,
+          },
+        });
+        await assignMutation.mutateAsync({ conversationId: selectedId, agentId: agent.id });
+        setEscalateFlash(agent.fullName);
+        window.setTimeout(() => setEscalateFlash(null), 2200);
+        router.push(customerSupportEscalationHref(selectedId));
+      } catch {
+        // Keep UI unchanged on failure.
+      }
+    })();
   };
 
   const filterPanel =
@@ -490,7 +656,7 @@ export default function AIResponsesPage() {
           </p>
         ) : (
           filtered.map((c) => {
-            const t = AI_THREAD_BY_ID[c.id];
+            const avatarUrl = `https://i.pravatar.cc/150?u=${encodeURIComponent(c.id)}`;
             return (
               <ConversationCard
                 key={c.id}
@@ -502,7 +668,7 @@ export default function AIResponsesPage() {
                 active={c.id === selectedId}
                 isAiReview
                 hideSnippet={viewMode === "cards"}
-                avatarUrl={t?.avatarUrl}
+                avatarUrl={avatarUrl}
                 onClick={() => openThread(c.id)}
               />
             );
@@ -578,7 +744,7 @@ export default function AIResponsesPage() {
                           checked={item.enabled}
                           onChange={(e) => {
                             e.stopPropagation();
-                            updateDataset(item.id, (d) => ({ ...d, enabled: e.target.checked }));
+                            updateDataset(item.id, (d) => ({ ...d, enabled: e.target.checked }), true);
                           }}
                           aria-label={`Active ${item.name}`}
                         />
@@ -594,7 +760,6 @@ export default function AIResponsesPage() {
       </div>
     );
 
-  const thread = selectedId ? AI_THREAD_BY_ID[selectedId] : undefined;
   const activeRow = filtered.find((c) => c.id === selectedId);
 
   const previewScrollRef = useRef<HTMLDivElement>(null);
@@ -649,7 +814,11 @@ export default function AIResponsesPage() {
                       <button
                         type="button"
                         className={styles.escalatedLinkBtn}
-                        onClick={() => router.push(customerSupportEscalationHref(activeRow.escalatedToSupportId!))}
+                        onClick={() =>
+                          router.push(
+                            customerSupportEscalationHref(activeRow.escalatedToSupportId ?? selectedId!),
+                          )
+                        }
                       >
                         Open in Escalated queue →
                       </button>
@@ -669,16 +838,16 @@ export default function AIResponsesPage() {
                     </button>
                     <AnchoredDropdownMenuPortal open={escalateMenuOpen} anchorRef={escalateTriggerRef} menuRef={escalateMenuPortalRef}>
                       <p className={styles.escalateMenuTitle}>Assign to agent</p>
-                      {SUPPORT_TEAM_AGENTS.map((agent) => (
+                      {teamMembers.map((agent) => (
                         <button
                           type="button"
                           role="option"
-                          key={agent}
+                          key={agent.id}
                           className={styles.escalateAgentItem}
                           onClick={() => handleEscalateToAgent(agent)}
                         >
-                          <span className={styles.escalateAgentAvatar}>{agent.charAt(0)}</span>
-                          <span className={styles.escalateAgentName}>{agent}</span>
+                          <span className={styles.escalateAgentAvatar}>{agent.initials.charAt(0)}</span>
+                          <span className={styles.escalateAgentName}>{agent.fullName}</span>
                         </button>
                       ))}
                     </AnchoredDropdownMenuPortal>
@@ -725,7 +894,9 @@ export default function AIResponsesPage() {
         <div className={styles.kbEditorHeader}>
           <div>
             <span className={styles.editorTitle}>Edit Dataset</span>
-            <p className={styles.editorSubtitle}>Name, format, uploads, and status save in your browser (mock store; replace with API later).</p>
+            <p className={styles.editorSubtitle}>
+              Saved datasets are synced to your workspace and used by the AI on WhatsApp, Facebook, and Instagram.
+            </p>
           </div>
           <div className={styles.editorHeaderAside}>
             {saveFlash ? <span className={styles.saveFlashBadge}>Saved</span> : null}
@@ -853,7 +1024,7 @@ export default function AIResponsesPage() {
                         }
                       />
                       <p className={styles.freeTextFooter}>
-                        {selectedKb.freeTextContent.length.toLocaleString()} / {KNOWLEDGE_FREE_TEXT_CHAR_LIMIT.toLocaleString()} characters · saved locally
+                        {selectedKb.freeTextContent.length.toLocaleString()} / {KNOWLEDGE_FREE_TEXT_CHAR_LIMIT.toLocaleString()} characters
                       </p>
                     </>
                   ) : (
@@ -928,7 +1099,7 @@ export default function AIResponsesPage() {
                           ))}
                         </ul>
                       ) : (
-                        <p className={styles.uploadEmptyHint}>No files yet. Uploaded files persist in mock storage.</p>
+                        <p className={styles.uploadEmptyHint}>No files yet. Upload knowledge files and save the dataset.</p>
                       )}
                     </>
                   )}
@@ -960,14 +1131,15 @@ export default function AIResponsesPage() {
             <div className={styles.kbPreview}>
               <div className={styles.previewHeader}>
                 <span className={styles.previewHeaderTitle}>{selectedKb.name}</span>
-                <span className={styles.previewHeaderMeta}>mock agent</span>
+                <span className={styles.previewHeaderMeta}>live AI preview</span>
               </div>
               <div className={styles.previewIntro}>
                 <strong>{selectedKb.contentType}</strong>
                 <span> · {selectedKb.dataFormat}</span>
                 {" — "}
-                Mock answers read from this dataset’s stored content ({selectedKb.dataFormat === "Free Text" ? "free text" : "file excerpts"}). Production will use your API after indexing.
+                Uses the same AI engine and knowledge base as WhatsApp, Facebook, and Instagram replies.
               </div>
+              {previewError ? <p className={styles.previewError}>{previewError}</p> : null}
               <div className={styles.previewChatArea} ref={previewScrollRef}>
                 {previewMessages.map((msg) =>
                   msg.role === "assistant" ? (
@@ -990,7 +1162,8 @@ export default function AIResponsesPage() {
                 <input
                   type="text"
                   value={previewDraft}
-                  placeholder="Ask a question about your uploads…"
+                  placeholder="Ask a question your customers might send…"
+                  disabled={previewLoading}
                   onChange={(e) => setPreviewDraft(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
@@ -1000,7 +1173,13 @@ export default function AIResponsesPage() {
                   }}
                   aria-label="Preview question"
                 />
-                <button type="button" className={styles.previewSendBtn} onClick={sendPreview} aria-label="Send preview question">
+                <button
+                  type="button"
+                  className={styles.previewSendBtn}
+                  onClick={sendPreview}
+                  disabled={previewLoading || !previewDraft.trim()}
+                  aria-label="Send preview question"
+                >
                   <SparklesIcon size={14} />
                 </button>
               </div>
@@ -1025,8 +1204,28 @@ export default function AIResponsesPage() {
       ) : null}
       <ChatLayout
         panel1={filterPanel}
-        panel2={conversationList}
-        panel3={activeChat}
+        panel2={
+          <QueryBoundary
+            isLoading={activePageQuery.isLoading}
+            isError={activePageQuery.isError}
+            errorMessage={activePageQuery.errorMessage}
+            isEmpty={false}
+            skeletonRows={8}
+          >
+            {conversationList}
+          </QueryBoundary>
+        }
+        panel3={
+          <QueryBoundary
+            isLoading={activePageQuery.isLoading}
+            isError={activePageQuery.isError}
+            errorMessage={activePageQuery.errorMessage}
+            isEmpty={false}
+            skeletonRows={10}
+          >
+            {activeChat}
+          </QueryBoundary>
+        }
         panel1Title={mode === "chat" ? t("support.inbox") : t("ai.knowledgeBase")}
         panel2Title={mode === "chat" ? undefined : "Library"}
         hidePanel1={mode === "knowledge" ? true : !isPanel1Visible && !isMobile}

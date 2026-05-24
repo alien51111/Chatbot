@@ -1,10 +1,12 @@
 import {
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { SupabaseService } from '../config/supabase.service';
 import { ROLES } from '../common/constants/roles';
+import { isMissingRelationError } from '../common/helpers/supabase-errors';
 import { Profile } from '../common/types/profile.types';
 
 const QUALIFICATION_STATUSES = new Set(['qualified', 'not_qualified', 'pending']);
@@ -42,6 +44,8 @@ function formatLead(row: Record<string, any>) {
 
 @Injectable()
 export class LeadsService {
+  private readonly logger = new Logger(LeadsService.name);
+
   constructor(private readonly supabase: SupabaseService) {}
 
   async listLeads(profile: Profile, query: Record<string, string>) {
@@ -76,7 +80,15 @@ export class LeadsService {
     }
 
     const { data, error, count } = await dbQuery;
-    if (error) throw error;
+    if (error) {
+      if (isMissingRelationError(error)) {
+        this.logger.warn(
+          'leads table is missing — apply apps/api/schema.sql (and schema-flows.sql) in the Supabase SQL editor',
+        );
+        return { leads: [], total: 0, limit, offset };
+      }
+      throw error;
+    }
 
     return {
       leads: (data ?? []).map(formatLead),
@@ -95,7 +107,12 @@ export class LeadsService {
       .eq('lead_id', leadId)
       .order('created_at', { ascending: true });
 
-    if (error) throw error;
+    if (error) {
+      if (isMissingRelationError(error)) {
+        return { answers: [] };
+      }
+      throw error;
+    }
 
     return {
       answers: (data ?? []).map((row) => ({
@@ -117,6 +134,9 @@ export class LeadsService {
       .single();
 
     if (error || !data) {
+      if (isMissingRelationError(error)) {
+        throw new NotFoundException('Lead not found');
+      }
       throw new NotFoundException('Lead not found');
     }
 

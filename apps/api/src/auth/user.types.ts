@@ -1,6 +1,6 @@
 import { UserRole } from '../common/constants/roles';
 
-export type UserStatus = 'active' | 'inactive';
+export type UserStatus = 'active' | 'inactive' | 'pending';
 
 export interface AuthUserRecord {
   id: string;

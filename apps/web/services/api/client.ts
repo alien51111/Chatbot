@@ -2,9 +2,30 @@
  * HTTP client for NestJS backend integration.
  */
 
-import { getAuthToken } from "@/features/auth/store/authStore";
+import { getAuthToken, useAuthStore } from "@/features/auth/store/authStore";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+
+export function isApiConfigured(): boolean {
+  return Boolean(API_BASE_URL);
+}
+
+export function getCompanyId(): string | null {
+  if (typeof window === "undefined") return null;
+  return useAuthStore.getState().user?.companyId ?? null;
+}
+
+/** True when the API is configured and the session includes a company context. */
+export function isTenantApiReady(): boolean {
+  if (!isApiConfigured()) return false;
+  if (typeof window === "undefined") return false;
+  return Boolean(getAuthToken() && getCompanyId());
+}
+
+/** @deprecated Prefer isTenantApiReady for query `enabled` checks. */
+export function isApiEnabled(): boolean {
+  return isTenantApiReady();
+}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -53,6 +74,11 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 
   if (token && !headers.has("Authorization")) {
     headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const companyId = typeof window !== "undefined" ? getCompanyId() : null;
+  if (companyId && !headers.has("X-Company-Id")) {
+    headers.set("X-Company-Id", companyId);
   }
 
   let response: Response;

@@ -187,6 +187,14 @@ export function AuthErrorBanner({ message }: { message: string }) {
   );
 }
 
+export function AuthSuccessBanner({ message }: { message: string }) {
+  return (
+    <div role="status" className={styles.successBanner}>
+      {message}
+    </div>
+  );
+}
+
 interface AuthSuccessPanelProps {
   title: string;
   description: ReactNode;

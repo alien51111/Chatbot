@@ -12,6 +12,7 @@ import { ConversationAccessService } from '../common/services/conversation-acces
 import { generateIdempotencyKey } from '../common/helpers/idempotency';
 import { Profile } from '../common/types/profile.types';
 import { SocketEventsService } from '../socket/socket-events.service';
+import { IntegrationsService } from '../modules/v1/integrations/integrations.service';
 
 const CONVERSATION_SELECT = `
   id, channel, source, customer_name, customer_ref, status, priority, tags,
@@ -34,6 +35,8 @@ function formatConversation(row: Record<string, any>) {
     activityStatus: row.activity_status,
     unreadCount: row.unread_count,
     isEscalated: row.is_escalated,
+    escalatedToId: row.escalated_to_id,
+    escalatedFromId: row.escalated_from_id,
     assignedAgentId: row.assigned_agent_id,
     lastMessageAt: row.last_message_at,
     lastMessageSnippet: row.last_message_snippet,
@@ -76,6 +79,7 @@ export class ConversationsService {
     private readonly access: ConversationAccessService,
     private readonly socketEvents: SocketEventsService,
     private readonly config: ConfigService,
+    private readonly integrations: IntegrationsService,
     @InjectQueue(QUEUE_NAMES.OUTBOUND) private readonly outboundQueue: Queue,
   ) {}
 
@@ -90,9 +94,14 @@ export class ConversationsService {
     let dbQuery = this.supabase.client
       .from('conversations')
       .select(CONVERSATION_SELECT, { count: 'exact' })
-      .eq('in_trash', false)
       .order('last_message_at', { ascending: false, nullsFirst: false })
       .range(offset, offset + limit - 1);
+
+    if (query.inTrash === 'true') {
+      dbQuery = dbQuery.eq('in_trash', true);
+    } else {
+      dbQuery = dbQuery.eq('in_trash', false);
+    }
 
     if (profile.role === ROLES.AGENT || profile.role === ROLES.SUPPORT) {
       dbQuery = dbQuery.eq('assigned_agent_id', profile.id);
@@ -156,7 +165,7 @@ export class ConversationsService {
 
     const { data: conversation, error: convError } = await this.supabase.client
       .from('conversations')
-      .select('id, channel, customer_ref')
+      .select('id, channel, customer_ref, company_id')
       .eq('id', conversationId)
       .single();
 
@@ -197,6 +206,11 @@ export class ConversationsService {
       })
       .eq('id', conversationId);
 
+    const outboundCredentials = await this.integrations.resolveOutboundCredentials(
+      conversation.company_id as string | null,
+      String(conversation.channel),
+    );
+
     await this.outboundQueue.add('send', {
       messageId: message.id,
       conversationId,
@@ -204,10 +218,8 @@ export class ConversationsService {
       channel: conversation.channel,
       recipientRef: conversation.customer_ref,
       text,
-      phoneNumberId: this.config.get('WHATSAPP_PHONE_NUMBER_ID'),
-      accessToken:
-        this.config.get<string>('WHATSAPP_ACCESS_TOKEN') ??
-        this.config.get<string>('WHATSAPP_TOKEN'),
+      phoneNumberId: outboundCredentials.phoneNumberId,
+      accessToken: outboundCredentials.accessToken,
     });
 
     const formatted = formatMessage(message);
@@ -230,6 +242,8 @@ export class ConversationsService {
     if (updates.issueType) patch.issue_type = updates.issueType;
     if (updates.activityStatus) patch.activity_status = updates.activityStatus;
     if (updates.inTrash !== undefined) patch.in_trash = updates.inTrash;
+    if (updates.isEscalated !== undefined) patch.is_escalated = updates.isEscalated;
+    if (updates.needsAiReview !== undefined) patch.needs_ai_review = updates.needsAiReview;
 
     const { data, error } = await this.supabase.client
       .from('conversations')
@@ -429,6 +443,25 @@ export class ConversationsService {
       conversationId,
       archivedBy: profile.id,
     });
+
+    return { conversation: formatConversation(data) };
+  }
+
+  async escalateConversation(conversationId: string) {
+    const { data, error } = await this.supabase.client
+      .from('conversations')
+      .update({
+        source: 'support',
+        is_escalated: true,
+        status: 'open',
+      })
+      .eq('id', conversationId)
+      .select(CONVERSATION_SELECT)
+      .single();
+
+    if (error || !data) {
+      throw error ?? new NotFoundException('Conversation not found');
+    }
 
     return { conversation: formatConversation(data) };
   }

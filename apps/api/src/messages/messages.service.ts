@@ -11,6 +11,7 @@ import { QUEUE_NAMES } from '../common/constants/roles';
 import { ConversationAccessService } from '../common/services/conversation-access.service';
 import { Profile } from '../common/types/profile.types';
 import { SocketEventsService } from '../socket/socket-events.service';
+import { IntegrationsService } from '../modules/v1/integrations/integrations.service';
 
 function formatMessage(row: Record<string, any>) {
   return {
@@ -43,6 +44,7 @@ export class MessagesService {
     private readonly access: ConversationAccessService,
     private readonly socketEvents: SocketEventsService,
     private readonly config: ConfigService,
+    private readonly integrations: IntegrationsService,
     @InjectQueue(QUEUE_NAMES.OUTBOUND) private readonly outboundQueue: Queue,
   ) {}
 
@@ -64,7 +66,7 @@ export class MessagesService {
   async retryFailedMessage(profile: Profile, messageId: string) {
     const { data: message, error } = await this.supabase.client
       .from('messages')
-      .select('*, conversations(customer_ref, channel)')
+      .select('*, conversations(customer_ref, channel, company_id)')
       .eq('id', messageId)
       .single();
 
@@ -90,7 +92,13 @@ export class MessagesService {
     const conversation = message.conversations as {
       customer_ref: string;
       channel: string;
+      company_id?: string | null;
     };
+
+    const outboundCredentials = await this.integrations.resolveOutboundCredentials(
+      conversation.company_id ?? null,
+      conversation.channel,
+    );
 
     await this.outboundQueue.add('send', {
       messageId: updated.id,
@@ -99,10 +107,8 @@ export class MessagesService {
       channel: conversation.channel,
       recipientRef: conversation.customer_ref,
       text: updated.body,
-      phoneNumberId: this.config.get('WHATSAPP_PHONE_NUMBER_ID'),
-      accessToken:
-        this.config.get<string>('WHATSAPP_ACCESS_TOKEN') ??
-        this.config.get<string>('WHATSAPP_TOKEN'),
+      phoneNumberId: outboundCredentials.phoneNumberId,
+      accessToken: outboundCredentials.accessToken,
     });
 
     const formatted = formatMessage(updated);

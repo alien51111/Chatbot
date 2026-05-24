@@ -211,7 +211,6 @@ export function customerSupportEscalationHref(supportConversationId: string): st
 export function assignSupportConversation(
   conversationId: string,
   member: { id: string; fullName: string },
-  currentUserId?: string,
 ): void {
   const snapshot = loadInboxSnapshot();
   const supportNext = snapshot.supportConversations.map((c) => {
@@ -220,7 +219,6 @@ export function assignSupportConversation(
       ...c,
       handlerAgent: member.fullName,
       assignedAgentId: member.id,
-      assignedToMe: currentUserId ? member.id === currentUserId : c.assignedToMe,
       supportStatus: c.supportStatus === "unread" ? ("in_progress" as const) : c.supportStatus,
     };
   });
@@ -240,7 +238,6 @@ export function unassignSupportConversation(conversationId: string): void {
       ...c,
       handlerAgent: undefined,
       assignedAgentId: undefined,
-      assignedToMe: false,
     };
   });
 

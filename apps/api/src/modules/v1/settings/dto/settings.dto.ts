@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
@@ -109,6 +109,7 @@ export class UpdateAiSettingsDto {
   @ApiPropertyOptional({ description: 'Gemini API key (stored per workspace)' })
   @IsOptional()
   @IsString()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   apiKey?: string;
 
   @ApiPropertyOptional({ example: 'gemini-pro' })

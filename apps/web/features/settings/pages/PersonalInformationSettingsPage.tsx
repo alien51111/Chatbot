@@ -4,10 +4,18 @@ import React, { useEffect, useState } from "react";
 import styles from "./PersonalInformationSettingsPage.module.css";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
+import {
+  useUpdatePasswordMutation,
+  useUpdateProfileMutation,
+} from "@/features/settings/services/personalApi";
+import { getApiErrorMessage } from "@/services/api/client";
 
 export default function PersonalInformationSettingsPage() {
   const { t } = useLanguage();
   const user = useAuthStore((state) => state.user);
+  const updateUser = useAuthStore((state) => state.updateUser);
+  const updateProfileMutation = useUpdateProfileMutation();
+  const updatePasswordMutation = useUpdatePasswordMutation();
   const [fullName, setFullName] = useState(user?.fullName ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
   const [currentPassword, setCurrentPassword] = useState("");
@@ -21,17 +29,27 @@ export default function PersonalInformationSettingsPage() {
     setEmail(user?.email ?? "");
   }, [user?.email, user?.fullName]);
 
-  const saveProfile = () => {
+  const saveProfile = async () => {
     setError(null);
     setMessage(null);
     if (!fullName.trim() || !email.trim()) {
       setError(t("settings.personal.requiredFields"));
       return;
     }
-    setMessage(t("settings.personal.profileSaved"));
+
+    try {
+      const result = await updateProfileMutation.mutateAsync({
+        fullName: fullName.trim(),
+        email: email.trim(),
+      });
+      updateUser(result.user);
+      setMessage(t("settings.personal.profileSaved"));
+    } catch (err) {
+      setError(getApiErrorMessage(err, t("settings.personal.requiredFields")));
+    }
   };
 
-  const changePassword = () => {
+  const changePassword = async () => {
     setError(null);
     setMessage(null);
     if (!currentPassword || !newPassword) {
@@ -46,10 +64,19 @@ export default function PersonalInformationSettingsPage() {
       setError(t("settings.personal.passwordMismatch"));
       return;
     }
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
-    setMessage(t("settings.personal.passwordUpdated"));
+
+    try {
+      await updatePasswordMutation.mutateAsync({
+        currentPassword,
+        newPassword,
+      });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setMessage(t("settings.personal.passwordUpdated"));
+    } catch (err) {
+      setError(getApiErrorMessage(err, t("settings.personal.passwordRequired")));
+    }
   };
 
   return (

@@ -10,6 +10,10 @@ export type CriterionRow = {
 
 export type Applicant = {
   id: number;
+  /** Backend lead UUID — used for flow-answers API. */
+  leadId: string;
+  /** ISO timestamp from the leads API. */
+  createdAt: string;
   name: string;
   phone: string;
   email: string;
@@ -41,10 +45,19 @@ export function criteriaRowsFrom(base: Applicant["criteria"]): CriterionRow[] {
   ];
 }
 
-export function makeApplicant(partial: Omit<Applicant, "criteriaRows">): Applicant {
+type ApplicantInput = Omit<Applicant, "criteriaRows" | "leadId" | "createdAt"> &
+  Partial<Pick<Applicant, "leadId" | "createdAt">>;
+
+export function makeApplicant(partial: ApplicantInput): Applicant {
+  const leadId = partial.leadId ?? `mock-lead-${partial.id}`;
+  const createdAt = partial.createdAt ?? new Date().toISOString();
+  const { criteria, ...rest } = partial;
   return {
-    ...partial,
-    criteriaRows: criteriaRowsFrom(partial.criteria),
+    ...rest,
+    leadId,
+    createdAt,
+    criteria,
+    criteriaRows: criteriaRowsFrom(criteria),
   };
 }
 

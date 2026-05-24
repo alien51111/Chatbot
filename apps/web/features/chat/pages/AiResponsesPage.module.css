@@ -1055,6 +1055,15 @@
   font-weight: 600;
 }
 
+.previewError {
+  margin: 0;
+  padding: var(--space-sm) var(--space-lg);
+  font-size: var(--font-size-xs);
+  color: var(--color-danger, #c0392b);
+  background: rgba(192, 57, 43, 0.08);
+  border-bottom: 1px solid var(--content-border);
+}
+
 .previewChatArea {
   flex: 1;
   padding: var(--space-lg);

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -13,21 +14,34 @@ import {
   LoginDto,
   RegisterDto,
   ResetPasswordDto,
+  SetPasswordDto,
+  UpdatePasswordDto,
+  UpdateProfileDto,
 } from './dto/auth.dto';
 import { JwtService } from './jwt.service';
 import { RefreshTokenService } from './refresh-token.service';
 import { TokenRevocationService } from './token-revocation.service';
+import { InviteTokensService } from './invite-tokens.service';
+import { EmailService } from '../email/email.service';
 import { AuthUserRecord } from './user.types';
 
 const BCRYPT_ROUNDS = 12;
 
 @Injectable()
 export class AuthService {
+  private readonly profileCache = new Map<
+    string,
+    { profile: Profile; expiresAt: number }
+  >();
+  private readonly profileCacheTtlMs = 30_000;
+
   constructor(
     private readonly supabase: SupabaseService,
     private readonly jwtService: JwtService,
     private readonly refreshTokens: RefreshTokenService,
     private readonly tokenRevocation: TokenRevocationService,
+    private readonly inviteTokens: InviteTokensService,
+    private readonly email: EmailService,
   ) {}
 
   formatAuthUser(user: AuthUserRecord | Profile) {
@@ -85,11 +99,12 @@ export class AuthService {
   }
 
   private async issueSession(user: AuthUserRecord) {
+    const profile = await this.loadProfile(user.id, { skipCache: true });
     const access = this.jwtService.signAccess({
-      userId: user.id,
-      role: user.role,
-      name: user.name,
-      email: user.email,
+      userId: profile.id,
+      role: profile.role,
+      name: profile.full_name ?? user.name,
+      email: profile.email,
     });
     const refresh = await this.refreshTokens.issue(user.id);
 
@@ -98,11 +113,46 @@ export class AuthService {
       expiresAt: access.expiresAt,
       refreshToken: refresh.token,
       refreshExpiresAt: refresh.expiresAt,
-      user: this.formatAuthUser(user),
+      user: this.formatAuthUser(profile),
     };
   }
 
-  async loadProfile(userId: string): Promise<Profile> {
+  private invalidateProfileCache(userId: string) {
+    this.profileCache.delete(userId);
+  }
+
+  private async resolveCompanyId(userId: string, profileCompanyId?: string | null) {
+    if (profileCompanyId) return profileCompanyId;
+
+    const { data: membership, error } = await this.supabase.client
+      .from('company_members')
+      .select('company_id')
+      .eq('profile_id', userId)
+      .eq('is_active', true)
+      .order('created_at', { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    if (error?.code === 'PGRST205' || error?.code === '42P01') {
+      return null;
+    }
+    if (error) throw error;
+
+    const companyId = membership?.company_id ? String(membership.company_id) : null;
+    return companyId;
+  }
+
+  async loadProfile(
+    userId: string,
+    options?: { skipCache?: boolean },
+  ): Promise<Profile> {
+    if (!options?.skipCache) {
+      const cached = this.profileCache.get(userId);
+      if (cached && cached.expiresAt > Date.now()) {
+        return cached.profile;
+      }
+    }
+
     const user = await this.findUserById(userId);
     if (!user) {
       throw new UnauthorizedException('User not found');
@@ -122,15 +172,42 @@ export class AuthService {
       throw new UnauthorizedException('Account is inactive');
     }
 
-    return {
+    const companyId = await this.resolveCompanyId(userId, profile?.company_id ?? null);
+
+    if (companyId && profile && !profile.company_id) {
+      await this.supabase.client
+        .from('profiles')
+        .update({ company_id: companyId })
+        .eq('id', userId)
+        .then(({ error: profileError }) => {
+          if (profileError) {
+            console.warn(
+              JSON.stringify({
+                level: 'warn',
+                msg: 'profile company_id backfill skipped',
+                error: profileError.message,
+              }),
+            );
+          }
+        });
+    }
+
+    const resolved: Profile = {
       id: user.id,
       email: user.email,
       full_name: profile?.full_name ?? user.name,
       role: (profile?.role as UserRole | undefined) ?? user.role,
       region: profile?.region ?? null,
       is_active: user.status === 'active',
-      company_id: profile?.company_id ?? null,
+      company_id: companyId,
     };
+
+    this.profileCache.set(userId, {
+      profile: resolved,
+      expiresAt: Date.now() + this.profileCacheTtlMs,
+    });
+
+    return resolved;
   }
 
   getMe(profile: Profile) {
@@ -223,14 +300,76 @@ export class AuthService {
     return { success: true };
   }
 
-  async forgotPassword(_dto: ForgotPasswordDto) {
+  async forgotPassword(dto: ForgotPasswordDto) {
+    const email = this.normalizeEmail(dto.email);
+    const user = await this.findUserByEmail(email);
+
+    if (user && user.status === 'active') {
+      const resetToken = await this.inviteTokens.create({
+        userId: user.id,
+        purpose: 'password_reset',
+      });
+
+      await this.email.sendPasswordResetEmail({
+        to: email,
+        token: resetToken.token,
+      });
+    }
+
     return {
       message: 'If the email exists, a password reset link has been sent.',
     };
   }
 
-  async resetPassword(_dto: ResetPasswordDto) {
-    throw new BadRequestException('Password reset is not enabled yet.');
+  async setPassword(dto: SetPasswordDto) {
+    const tokenRow = await this.inviteTokens.validate(dto.token, 'invite');
+
+    const user = await this.findUserById(tokenRow.user_id);
+    if (!user || user.status !== 'pending') {
+      throw new BadRequestException('Invalid or expired token');
+    }
+
+    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
+
+    const { error: userError } = await this.supabase.client
+      .from('users')
+      .update({ password_hash: passwordHash, status: 'active' })
+      .eq('id', user.id);
+
+    if (userError) throw new BadRequestException(userError.message);
+
+    await this.supabase.client
+      .from('profiles')
+      .update({ is_active: true })
+      .eq('id', user.id);
+
+    await this.inviteTokens.markUsed(dto.token);
+    this.invalidateProfileCache(user.id);
+
+    return { message: 'Password set successfully. You can now log in.' };
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    const tokenRow = await this.inviteTokens.validate(dto.token, 'password_reset');
+
+    const user = await this.findUserById(tokenRow.user_id);
+    if (!user || user.status !== 'active') {
+      throw new BadRequestException('Invalid or expired token');
+    }
+
+    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
+
+    const { error } = await this.supabase.client
+      .from('users')
+      .update({ password_hash: passwordHash })
+      .eq('id', user.id);
+
+    if (error) throw new BadRequestException(error.message);
+
+    await this.inviteTokens.markUsed(dto.token);
+    this.invalidateProfileCache(user.id);
+
+    return { message: 'Password reset successfully. You can now log in.' };
   }
 
   async refresh(refreshToken: string) {
@@ -260,5 +399,78 @@ export class AuthService {
       refreshExpiresAt: rotated.expiresAt,
       user: this.formatAuthUser(profile),
     };
+  }
+
+  async updateProfile(profile: Profile, dto: UpdateProfileDto) {
+    const fullName = dto.fullName?.trim();
+    const email = dto.email ? this.normalizeEmail(dto.email) : undefined;
+
+    if (!fullName && !email) {
+      throw new BadRequestException('Nothing to update');
+    }
+
+    if (email && email !== profile.email) {
+      const existing = await this.findUserByEmail(email);
+      if (existing && existing.id !== profile.id) {
+        throw new ConflictException('Email is already in use');
+      }
+    }
+
+    const userPatch: Record<string, unknown> = {};
+    if (fullName) userPatch.name = fullName;
+    if (email) userPatch.email = email;
+
+    if (Object.keys(userPatch).length > 0) {
+      const { error: userError } = await this.supabase.client
+        .from('users')
+        .update(userPatch)
+        .eq('id', profile.id);
+
+      if (userError) throw new BadRequestException(userError.message);
+    }
+
+    const profilePatch: Record<string, unknown> = {};
+    if (fullName) profilePatch.full_name = fullName;
+    if (email) profilePatch.email = email;
+
+    if (Object.keys(profilePatch).length > 0) {
+      await this.supabase.client.from('profiles').upsert(
+        {
+          id: profile.id,
+          email: email ?? profile.email,
+          full_name: fullName ?? profile.full_name,
+          role: profile.role,
+          is_active: profile.is_active,
+          company_id: profile.company_id,
+        },
+        { onConflict: 'id' },
+      );
+    }
+
+    this.invalidateProfileCache(profile.id);
+    const updated = await this.loadProfile(profile.id, { skipCache: true });
+    return { user: this.formatAuthUser(updated) };
+  }
+
+  async updatePassword(profile: Profile, dto: UpdatePasswordDto) {
+    const user = await this.findUserById(profile.id);
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    const matches = await bcrypt.compare(dto.currentPassword, user.password_hash);
+    if (!matches) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    const passwordHash = await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS);
+    const { error } = await this.supabase.client
+      .from('users')
+      .update({ password_hash: passwordHash })
+      .eq('id', profile.id);
+
+    if (error) throw new BadRequestException(error.message);
+
+    return { message: 'Password updated successfully' };
   }
 }

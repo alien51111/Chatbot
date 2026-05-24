@@ -17,6 +17,7 @@ import { ChatPresenterService } from '../presentation/chat-presenter.service';
 import { ConditionEvaluatorService } from './condition-evaluator.service';
 import { FlowSessionService } from './flow-session.service';
 import { QualificationWriterService } from '../qualifications/qualification-writer.service';
+import { ConversationsService } from '../../../../conversations/conversations.service';
 
 const MAX_VISITS_PER_NODE = 50;
 
@@ -34,6 +35,7 @@ export class FlowEngineService {
     private readonly conditions: ConditionEvaluatorService,
     private readonly sessions: FlowSessionService,
     private readonly qualifications: QualificationWriterService,
+    private readonly conversations: ConversationsService,
   ) {}
 
   async start(params: {
@@ -270,6 +272,9 @@ export class FlowEngineService {
           if (ctx.persist !== false) {
             if (Boolean(node.data.transferToSupport)) {
               ctx.session.status = 'handed_off';
+              void this.conversations
+                .escalateConversation(String(ctx.session.conversation_id))
+                .catch(() => undefined);
             }
             void this.persistQualification(ctx, false, node);
           }

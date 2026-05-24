@@ -1,7 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { SupabaseService } from '../../../config/supabase.service';
 import { TenantScopeService } from '../../../common/services/tenant-scope.service';
 import { Profile } from '../../../common/types/profile.types';
+import { isMissingRelationError } from '../../../common/helpers/supabase-errors';
+import { normalizeSecretInput } from '../../../common/helpers/secrets';
 import { CompaniesService } from '../companies/companies.service';
 import {
   DEFAULT_AI_BEHAVIOR,
@@ -181,11 +183,15 @@ export class SettingsService {
   async getAi(profile: Profile, companyId?: string): Promise<{ settings: AiSettingsData; companyId: string }> {
     const scopedCompanyId = await this.resolveCompanyId(profile, companyId);
 
-    const { data } = await this.db
+    const { data, error } = await this.db
       .from('ai_configs')
       .select('*')
       .eq('company_id', scopedCompanyId)
       .maybeSingle();
+
+    if (error && !isMissingRelationError(error)) {
+      throw error;
+    }
 
     const settings = (data?.settings ?? {}) as Record<string, unknown>;
     const behavior = (settings.behavior ?? {}) as Partial<AiSettingsData['behavior']>;
@@ -230,8 +236,9 @@ export class SettingsService {
       },
     };
 
-    if (dto.apiKey !== undefined && dto.apiKey !== '••••••••••••') {
-      nextSettings.apiKey = dto.apiKey;
+    const normalizedApiKey = normalizeSecretInput(dto.apiKey);
+    if (normalizedApiKey) {
+      nextSettings.apiKey = normalizedApiKey;
     }
 
     const modelInput = dto.model ?? (existing?.model as string | undefined) ?? 'gemini-pro';
@@ -243,13 +250,21 @@ export class SettingsService {
       {
         company_id: scopedCompanyId,
         model,
-        enabled: dto.enabled ?? existing?.enabled ?? true,
+        enabled: dto.enabled ?? existing?.enabled ?? false,
         settings: nextSettings,
+        updated_at: new Date().toISOString(),
       },
       { onConflict: 'company_id' },
     );
 
-    if (error) throw error;
+    if (error) {
+      if (isMissingRelationError(error)) {
+        throw new BadRequestException(
+          'AI settings table is missing. Run apps/api/schema-multitenant.sql in Supabase, then try again.',
+        );
+      }
+      throw error;
+    }
 
     return this.getAi(profile, scopedCompanyId);
   }

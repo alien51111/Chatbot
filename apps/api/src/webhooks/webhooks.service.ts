@@ -4,6 +4,8 @@ import { Queue } from 'bullmq';
 import { SupabaseService } from '../config/supabase.service';
 import { QUEUE_NAMES } from '../common/constants/roles';
 import { normalizeWhatsAppMessage, normalizeMetaMessage } from '../common/helpers/normalize-message';
+import { IntegrationsService } from '../modules/v1/integrations/integrations.service';
+import { WorkspaceIntegrationRow } from '../modules/v1/integrations/integration.types';
 import { SocketEventsService } from '../socket/socket-events.service';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -16,25 +18,54 @@ export class WebhooksService {
   constructor(
     private readonly supabase: SupabaseService,
     private readonly socketEvents: SocketEventsService,
+    private readonly integrations: IntegrationsService,
     @InjectQueue(QUEUE_NAMES.INBOUND) private readonly inboundQueue: Queue,
   ) {}
 
-  verifySignature(rawBody: Buffer, signatureHeader?: string): boolean {
-    return verifyMetaWebhookSignature(rawBody, signatureHeader);
+  verifySignature(rawBody: Buffer, signatureHeader?: string, appSecret?: string): boolean {
+    return verifyMetaWebhookSignature(rawBody, signatureHeader, appSecret);
+  }
+
+  async resolveWhatsAppIntegration(body: Record<string, any>) {
+    for (const entry of body.entry ?? []) {
+      for (const change of entry.changes ?? []) {
+        const phoneNumberId = change.value?.metadata?.phone_number_id;
+        if (phoneNumberId) {
+          return this.integrations.findByWhatsAppPhoneNumberId(String(phoneNumberId));
+        }
+      }
+    }
+    return null;
+  }
+
+  async resolveMetaIntegration(body: Record<string, any>) {
+    const channel = body.object === 'instagram' ? 'instagram' : 'facebook';
+    const entryId = body.entry?.[0]?.id;
+    if (!entryId) return null;
+
+    if (channel === 'instagram') {
+      return this.integrations.findByInstagramAccountId(String(entryId));
+    }
+    return this.integrations.findByFacebookPageId(String(entryId));
   }
 
   private async findOrCreateConversation(
     channel: string,
     customerRef: string,
     customerName?: string | null,
+    companyId?: string | null,
   ) {
-    const { data: existing } = await this.supabase.client
+    let query = this.supabase.client
       .from('conversations')
       .select('id')
       .eq('channel', channel)
-      .eq('customer_ref', customerRef)
-      .maybeSingle();
+      .eq('customer_ref', customerRef);
 
+    if (companyId) {
+      query = query.eq('company_id', companyId);
+    }
+
+    const { data: existing } = await query.maybeSingle();
     if (existing) return existing;
 
     const { data, error } = await this.supabase.client
@@ -43,7 +74,8 @@ export class WebhooksService {
         channel,
         customer_ref: customerRef,
         customer_name: customerName ?? null,
-        source: 'support',
+        company_id: companyId ?? null,
+        source: 'ai',
         status: 'open',
       })
       .select('id')
@@ -56,17 +88,21 @@ export class WebhooksService {
   async saveRawWhatsAppMessage(
     channel: string,
     normalized: ReturnType<typeof normalizeWhatsAppMessage>,
+    integration: WorkspaceIntegrationRow | null,
   ) {
+    const companyId = integration?.workspace_id ?? null;
     const conversation = await this.findOrCreateConversation(
       channel,
       normalized.senderPhone,
       normalized.senderName,
+      companyId,
     );
 
     const { data, error } = await this.supabase.client
       .from('messages')
       .insert({
         conversation_id: conversation.id,
+        company_id: companyId,
         meta_message_id: normalized.metaMessageId,
         channel,
         sender_type: 'customer',
@@ -96,7 +132,10 @@ export class WebhooksService {
     });
   }
 
-  async handleWhatsAppPayload(body: Record<string, any>) {
+  async handleWhatsAppPayload(
+    body: Record<string, any>,
+    integration: WorkspaceIntegrationRow | null,
+  ) {
     const entries = body.entry ?? [];
 
     for (const entry of entries) {
@@ -111,7 +150,7 @@ export class WebhooksService {
         for (const message of value.messages ?? []) {
           const contact = contacts.find((c: any) => c.wa_id === message.from);
           const normalized = normalizeWhatsAppMessage(message, contact);
-          const saved = await this.saveRawWhatsAppMessage('whatsapp', normalized);
+          const saved = await this.saveRawWhatsAppMessage('whatsapp', normalized, integration);
 
           if (saved?.id) {
             await this.enqueueInbound(saved.id, normalized.senderName);
@@ -160,8 +199,12 @@ export class WebhooksService {
     }
   }
 
-  async handleMetaPayload(body: Record<string, any>) {
+  async handleMetaPayload(
+    body: Record<string, any>,
+    integration: WorkspaceIntegrationRow | null,
+  ) {
     const channel = body.object === 'instagram' ? 'instagram' : 'facebook';
+    const companyId = integration?.workspace_id ?? null;
 
     for (const entry of body.entry ?? []) {
       for (const messaging of entry.messaging ?? []) {
@@ -172,12 +215,14 @@ export class WebhooksService {
           channel,
           normalized.senderPhone,
           normalized.senderName,
+          companyId,
         );
 
         const { data, error } = await this.supabase.client
           .from('messages')
           .insert({
             conversation_id: conversation.id,
+            company_id: companyId,
             meta_message_id: normalized.metaMessageId,
             channel,
             sender_type: 'customer',

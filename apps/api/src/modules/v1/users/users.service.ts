@@ -1,4 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
+import { randomBytes } from 'crypto';
 import { SupabaseService } from '../../../config/supabase.service';
 import { ROLE_PERMISSIONS } from '../../../common/constants/permissions';
 import { TenantAwareService } from '../../../common/services/tenant-aware.service';
@@ -6,7 +13,11 @@ import { TenantScopeService } from '../../../common/services/tenant-scope.servic
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { Profile } from '../../../common/types/profile.types';
 import { UserRole } from '../../../common/constants/roles';
-import { UpdateUserRoleDto } from './dto/user.dto';
+import { InviteTokensService } from '../../../auth/invite-tokens.service';
+import { EmailService } from '../../../email/email.service';
+import { InviteUserDto, UpdateUserDto, UpdateUserRoleDto } from './dto/user.dto';
+
+const BCRYPT_ROUNDS = 12;
 
 function formatMember(row: Record<string, unknown>) {
   const role = row.role as UserRole;
@@ -24,7 +35,12 @@ function formatMember(row: Record<string, unknown>) {
 
 @Injectable()
 export class UsersService extends TenantAwareService {
-  constructor(supabase: SupabaseService, tenantScope: TenantScopeService) {
+  constructor(
+    supabase: SupabaseService,
+    tenantScope: TenantScopeService,
+    private readonly inviteTokens: InviteTokensService,
+    private readonly email: EmailService,
+  ) {
     super(supabase, tenantScope);
   }
 
@@ -33,14 +49,13 @@ export class UsersService extends TenantAwareService {
     const limit = query.limit ?? 50;
     const offset = query.offset ?? 0;
 
-    let dbQuery = this.db
+    const { data, error } = await this.db
       .from('company_members')
       .select('*, profiles!inner(id, email, full_name)')
       .eq('company_id', scopedCompanyId)
-      .eq('is_active', true)
+      .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1);
 
-    const { data, error } = await dbQuery;
     if (error) throw error;
 
     const users = (data ?? []).map((row) =>
@@ -75,6 +90,121 @@ export class UsersService extends TenantAwareService {
     };
   }
 
+  async update(profile: Profile, id: string, dto: UpdateUserDto, companyId?: string) {
+    const { companyId: scopedCompanyId } = await this.tenant(profile, companyId);
+
+    const { data: member, error: memberError } = await this.db
+      .from('company_members')
+      .select('*, profiles!inner(id, email, full_name)')
+      .eq('company_id', scopedCompanyId)
+      .eq('profile_id', id)
+      .single();
+
+    if (memberError || !member) throw new NotFoundException('User not found');
+
+    const fullName = dto.fullName?.trim();
+    const email = dto.email?.trim().toLowerCase();
+
+    if (fullName || email) {
+      const userPatch: Record<string, unknown> = {};
+      if (fullName) userPatch.name = fullName;
+      if (email) userPatch.email = email;
+
+      const { error: userError } = await this.db.from('users').update(userPatch).eq('id', id);
+      if (userError) throw new BadRequestException(userError.message);
+
+      const profilePatch: Record<string, unknown> = {};
+      if (fullName) profilePatch.full_name = fullName;
+      if (email) profilePatch.email = email;
+
+      const { error: profileError } = await this.db.from('profiles').update(profilePatch).eq('id', id);
+      if (profileError) throw new BadRequestException(profileError.message);
+    }
+
+    if (dto.isActive !== undefined) {
+      const { error: activeError } = await this.db
+        .from('company_members')
+        .update({ is_active: dto.isActive })
+        .eq('company_id', scopedCompanyId)
+        .eq('profile_id', id);
+
+      if (activeError) throw new BadRequestException(activeError.message);
+
+      await this.db.from('users').update({ status: dto.isActive ? 'active' : 'inactive' }).eq('id', id);
+      await this.db.from('profiles').update({ is_active: dto.isActive }).eq('id', id);
+    }
+
+    return this.get(profile, id, companyId);
+  }
+
+  async invite(profile: Profile, dto: InviteUserDto, companyId?: string) {
+    const { companyId: scopedCompanyId } = await this.tenant(profile, companyId);
+    const email = dto.email.trim().toLowerCase();
+    const fullName = dto.fullName.trim();
+
+    const { data: existing } = await this.db
+      .from('users')
+      .select('id')
+      .eq('email', email)
+      .maybeSingle();
+
+    if (existing) {
+      throw new ConflictException('Email is already registered');
+    }
+
+    const passwordHash = await bcrypt.hash(randomBytes(32).toString('hex'), BCRYPT_ROUNDS);
+    const { data: user, error: userError } = await this.db
+      .from('users')
+      .insert({
+        name: fullName,
+        email,
+        password_hash: passwordHash,
+        role: dto.role,
+        status: 'pending',
+      })
+      .select('id')
+      .single();
+
+    if (userError || !user) {
+      throw new BadRequestException(userError?.message ?? 'Failed to invite user');
+    }
+
+    await this.db.from('profiles').upsert(
+      {
+        id: user.id,
+        email,
+        full_name: fullName,
+        role: dto.role,
+        is_active: false,
+        company_id: scopedCompanyId,
+      },
+      { onConflict: 'id' },
+    );
+
+    const { error: memberError } = await this.db.from('company_members').insert({
+      company_id: scopedCompanyId,
+      profile_id: user.id,
+      role: dto.role,
+      is_active: true,
+    });
+
+    if (memberError) throw new BadRequestException(memberError.message);
+
+    const inviteToken = await this.inviteTokens.create({
+      userId: user.id,
+      workspaceId: scopedCompanyId,
+      purpose: 'invite',
+    });
+
+    await this.email.sendInviteEmail({
+      to: email,
+      token: inviteToken.token,
+      fullName,
+    });
+
+    return this.get(profile, user.id, companyId);
+  }
+
   async updateRole(
     profile: Profile,
     id: string,
@@ -96,10 +226,8 @@ export class UsersService extends TenantAwareService {
 
     if (error || !data) throw new NotFoundException('User not found');
 
-    await this.db
-      .from('profiles')
-      .update({ role: dto.role })
-      .eq('id', id);
+    await this.db.from('profiles').update({ role: dto.role }).eq('id', id);
+    await this.db.from('users').update({ role: dto.role }).eq('id', id);
 
     return {
       user: formatMember({

@@ -30,6 +30,11 @@ export interface ForgotPasswordPayload {
   email: string;
 }
 
+export interface TokenPasswordPayload {
+  token: string;
+  password: string;
+}
+
 export interface AuthMessageResponse {
   message: string;
 }

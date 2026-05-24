@@ -9,8 +9,8 @@ const { logger } = require('./logger');
  *
  * META_APP_SECRET is required — fail closed if missing.
  */
-function verifyMetaWebhookSignature(rawBody, signatureHeader) {
-  const secret = process.env.META_APP_SECRET;
+function verifyMetaWebhookSignature(rawBody, signatureHeader, appSecret) {
+  const secret = appSecret ?? process.env.META_APP_SECRET;
 
   if (!secret) {
     logger.error(

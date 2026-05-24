@@ -29,7 +29,11 @@ import {
   submitToBackend,
   uid,
 } from "../types/flowTypes";
-import { saveFlowAnswersForLead, type FlowAnswerRecord } from "../services/flowAnswersStore";
+import {
+  saveFlowAnswersForLead,
+  type FlowAnswerRecord,
+} from "../services/flowAnswersStore";
+import { isFlowsApiEnabled } from "../services/flowsApi";
 
 type ChatLine =
   | { role: "bot"; text: string }
@@ -149,7 +153,7 @@ export default function FlowTestPanel({
         });
       }
 
-      if (records.length > 0) {
+      if (records.length > 0 && !isFlowsApiEnabled()) {
         saveFlowAnswersForLead(testLeadId, records);
       }
     },

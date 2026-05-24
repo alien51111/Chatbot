@@ -212,3 +212,52 @@
 .saveBtn:hover {
   background: var(--brand-primary-dark);
 }
+
+.labelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.keyStatusBadge {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--text-primary);
+  background: rgba(194, 205, 35, 0.18);
+  border: 1px solid rgba(194, 205, 35, 0.35);
+  border-radius: var(--radius-full);
+  padding: 2px 10px;
+}
+
+.keyStatusBadgeMuted {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  background: var(--content-bg-elevated);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-full);
+  padding: 2px 10px;
+}
+
+.fieldHint {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+  line-height: 1.45;
+}
+
+.toggleRowInline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+}
+
+.loadError,
+.saveError {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: #c0392b;
+  line-height: 1.45;
+}

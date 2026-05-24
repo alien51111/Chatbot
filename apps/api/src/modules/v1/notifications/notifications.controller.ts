@@ -26,6 +26,13 @@ export class NotificationsController {
     return this.notificationsService.list(profile, query, companyId);
   }
 
+  @Patch('read-all')
+  @Permissions(PERMISSIONS.NOTIFICATIONS_READ)
+  @ApiOperation({ summary: 'Mark all notifications as read' })
+  markAllRead(@CurrentProfile() profile: Profile, @CurrentCompany() companyId?: string) {
+    return this.notificationsService.markAllRead(profile, companyId);
+  }
+
   @Patch(':id/read')
   @Permissions(PERMISSIONS.NOTIFICATIONS_READ)
   @ApiOperation({ summary: 'Mark a notification as read' })

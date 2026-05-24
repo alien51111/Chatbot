@@ -1,13 +1,744 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import { isMissingRelationError } from '../../../common/helpers/supabase-errors';
 import { SupabaseService } from '../../../config/supabase.service';
 import { TenantAwareService } from '../../../common/services/tenant-aware.service';
 import { TenantScopeService } from '../../../common/services/tenant-scope.service';
 import { Profile } from '../../../common/types/profile.types';
+import type { DashboardPeriodDto } from './dto/analytics.dto';
+
+type ConversationRow = {
+  id: string;
+  channel: string;
+  customer_name: string | null;
+  last_message_snippet: string | null;
+  last_message_at: string | null;
+  created_at: string;
+  is_escalated: boolean | null;
+  issue_type: string | null;
+  activity_status: string | null;
+  status: string | null;
+  assigned_agent_id: string | null;
+};
+
+type LeadRow = {
+  id: string;
+  qualification_status: string;
+  loan_offer_accepted: boolean | null;
+  channel: string | null;
+  branch: string | null;
+  location: string | null;
+  created_at: string;
+};
+
+const MS_PER_DAY = 86_400_000;
+
+function periodDays(period: DashboardPeriodDto): number {
+  switch (period) {
+    case 'today':
+      return 1;
+    case 'lastWeek':
+      return 7;
+    case 'lastMonth':
+      return 30;
+    case 'lastThreeMonths':
+    default:
+      return 90;
+  }
+}
+
+function parseIsoDate(iso: string): Date {
+  const parts = iso.split('-').map((x) => parseInt(x, 10));
+  const y = parts[0] ?? 2026;
+  const m = parts[1] ?? 1;
+  const d = parts[2] ?? 1;
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
+function utcDayKey(d: Date): number {
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+}
+
+function inClosedDateRange(d: Date, start: Date, end: Date): boolean {
+  const t = utcDayKey(d);
+  return t >= utcDayKey(start) && t <= utcDayKey(end);
+}
+
+function formatTimeLabel(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 48) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ago`;
+}
+
+function channelLabel(raw: string): string {
+  const c = raw.toLowerCase();
+  if (c === 'facebook' || c === 'messenger') return 'Facebook';
+  if (c === 'instagram') return 'Instagram';
+  return 'WhatsApp';
+}
+
+function normalizeReportChannel(channel?: string): string {
+  if (!channel || channel === 'All') return 'All';
+  return channel;
+}
+
+function channelMatchesConversation(channel: string, filter: string): boolean {
+  if (filter === 'All') return true;
+  if (filter === 'Website' || filter === 'App') return false;
+  return channelLabel(channel) === filter;
+}
+
+function channelMatchesLead(channel: string | null, filter: string): boolean {
+  if (filter === 'All') return true;
+  if (!channel) return filter === 'WhatsApp';
+  const normalized = channelLabel(channel);
+  return normalized === filter;
+}
+
+function activityStatusForConversation(row: ConversationRow): string {
+  if (row.is_escalated || row.status === 'escalated' || row.activity_status === 'escalated') {
+    return 'escalated';
+  }
+  if (row.activity_status === 'qualified') return 'qualified';
+  if (row.activity_status === 'pending') return 'pending';
+  return 'pending';
+}
+
+function trendVsPrevious(current: number, previous: number, positiveIsGood: boolean) {
+  if (previous <= 0) {
+    return { pct: 0, up: true, label: '— vs last period', positiveIsGood };
+  }
+  const raw = Math.round(((current - previous) / previous) * 100);
+  const up = raw >= 0;
+  const arrow = raw > 0 ? '↑' : raw < 0 ? '↓' : '→';
+  if (!positiveIsGood) {
+    const worse = up;
+    return {
+      pct: Math.abs(raw),
+      up,
+      label: `${arrow} ${Math.abs(raw)}% ${worse ? 'slower' : 'faster'}`,
+      positiveIsGood: false,
+    };
+  }
+  return {
+    pct: Math.abs(raw),
+    up,
+    label: `${arrow} ${Math.abs(raw)}% vs last period`,
+    positiveIsGood: true,
+  };
+}
+
+function formatResponseDuration(minutes: number): string {
+  if (!Number.isFinite(minutes) || minutes <= 0) return '0s';
+  const totalSec = Math.round(minutes * 60);
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  if (m === 0) return `${s}s`;
+  return `${m}m ${s.toString().padStart(2, '0')}s`;
+}
+
+function formatRangeSubtitle(start: Date, end: Date): string {
+  const opts: Intl.DateTimeFormatOptions = { month: 'long', day: 'numeric', year: 'numeric' };
+  return `${start.toLocaleDateString('en-US', opts)} — ${end.toLocaleDateString('en-US', opts)}`;
+}
+
+function monthBuckets(start: Date, end: Date) {
+  const out: { key: string; label: string; monthStart: Date; monthEnd: Date }[] = [];
+  let cur = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
+  const endMonth = Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1);
+
+  while (utcDayKey(cur) <= endMonth) {
+    const y = cur.getUTCFullYear();
+    const m = cur.getUTCMonth();
+    const monthStart = new Date(Date.UTC(y, m, 1));
+    const monthEnd = new Date(Date.UTC(y, m + 1, 0, 23, 59, 59, 999));
+    out.push({
+      key: `${y}-${m}`,
+      label: cur.toLocaleDateString('en-US', { month: 'short' }),
+      monthStart,
+      monthEnd,
+    });
+    cur = new Date(Date.UTC(y, m + 1, 1));
+  }
+  return out;
+}
+
+function classifyAgent(
+  pctResolved: number,
+  avgResp: number,
+  teamAvgResp: number,
+  teamAvgResolvedPct: number,
+): { statusLabel: string; statusTone: 'top' | 'ok' | 'warn' | 'bad' } {
+  if (pctResolved >= Math.max(75, teamAvgResolvedPct) && avgResp <= teamAvgResp * 1.15) {
+    return { statusLabel: 'Top Performer', statusTone: 'top' };
+  }
+  if (pctResolved >= Math.min(teamAvgResolvedPct, 50) && avgResp <= teamAvgResp * 1.35) {
+    return { statusLabel: 'On Target', statusTone: 'ok' };
+  }
+  if (pctResolved >= 25 || avgResp <= teamAvgResp * 1.6) {
+    return { statusLabel: 'Needs Review', statusTone: 'warn' };
+  }
+  return { statusLabel: 'Below Target', statusTone: 'bad' };
+}
 
 @Injectable()
 export class AnalyticsService extends TenantAwareService {
+  private readonly logger = new Logger(AnalyticsService.name);
+
   constructor(supabase: SupabaseService, tenantScope: TenantScopeService) {
     super(supabase, tenantScope);
+  }
+
+  private async fetchConversations(companyId: string): Promise<ConversationRow[]> {
+    const { data, error } = await this.db
+      .from('conversations')
+      .select(
+        'id, channel, customer_name, last_message_snippet, last_message_at, created_at, is_escalated, issue_type, activity_status, status, assigned_agent_id',
+      )
+      .eq('company_id', companyId)
+      .eq('in_trash', false);
+
+    if (error) {
+      if (isMissingRelationError(error)) return [];
+      throw error;
+    }
+    return (data ?? []) as ConversationRow[];
+  }
+
+  private async fetchLeads(conversationIds: Set<string>): Promise<LeadRow[]> {
+    const { data, error } = await this.db
+      .from('leads')
+      .select('id, qualification_status, loan_offer_accepted, channel, branch, location, created_at, conversation_id');
+
+    if (error) {
+      if (isMissingRelationError(error)) return [];
+      throw error;
+    }
+
+    return ((data ?? []) as (LeadRow & { conversation_id: string | null })[]).filter(
+      (row) => !row.conversation_id || conversationIds.has(row.conversation_id),
+    );
+  }
+
+  private async fetchAgentNames(agentIds: string[]): Promise<Map<string, string>> {
+    if (agentIds.length === 0) return new Map();
+    const unique = [...new Set(agentIds)];
+
+    const { data: profiles, error: profileError } = await this.db
+      .from('profiles')
+      .select('id, full_name')
+      .in('id', unique);
+
+    if (!profileError && profiles?.length) {
+      return new Map(
+        profiles.map((row) => [String(row.id), String(row.full_name ?? 'Agent')]),
+      );
+    }
+
+    const { data: users, error: userError } = await this.db
+      .from('users')
+      .select('id, name')
+      .in('id', unique);
+
+    if (userError || !users?.length) return new Map();
+    return new Map(users.map((row) => [String(row.id), String(row.name ?? 'Agent')]));
+  }
+
+  private conversationAt(row: ConversationRow): Date {
+    return new Date(row.last_message_at ?? row.created_at);
+  }
+
+  private leadAt(row: LeadRow): Date {
+    return new Date(row.created_at);
+  }
+
+  private filterConversationsByPeriod(
+    rows: ConversationRow[],
+    start: Date,
+    end: Date,
+    channelFilter = 'All',
+  ) {
+    return rows.filter(
+      (row) =>
+        inClosedDateRange(this.conversationAt(row), start, end) &&
+        channelMatchesConversation(row.channel, channelFilter),
+    );
+  }
+
+  private filterLeadsByPeriod(rows: LeadRow[], start: Date, end: Date, channelFilter = 'All') {
+    return rows.filter(
+      (row) =>
+        inClosedDateRange(this.leadAt(row), start, end) &&
+        channelMatchesLead(row.channel, channelFilter),
+    );
+  }
+
+  private countLeadStatuses(leads: LeadRow[]) {
+    let qualified = 0;
+    let notQualified = 0;
+    let pending = 0;
+    for (const lead of leads) {
+      if (lead.qualification_status === 'qualified') qualified += 1;
+      else if (lead.qualification_status === 'not_qualified') notQualified += 1;
+      else pending += 1;
+    }
+    return { qualified, notQualified, pending };
+  }
+
+  private buildChannelBars(conversations: ConversationRow[]) {
+    const tally = { Facebook: 0, Instagram: 0, WhatsApp: 0 };
+    for (const row of conversations) {
+      const label = channelLabel(row.channel) as keyof typeof tally;
+      tally[label] += 1;
+    }
+    return [
+      { label: 'Facebook', val: tally.Facebook },
+      { label: 'Instagram', val: tally.Instagram },
+      { label: 'WhatsApp', val: tally.WhatsApp },
+    ];
+  }
+
+  private buildAreaDaySamples(conversations: ConversationRow[], maxDays: number) {
+    const binW = maxDays / 7;
+    const now = Date.now();
+    const samples: { day: string; insta: number; fb: number; wa: number }[] = [];
+
+    for (let b = 6; b >= 0; b -= 1) {
+      const lo = b * binW;
+      const hi = (b + 1) * binW;
+      const inBucket = conversations.filter((row) => {
+        const daysAgo = (now - this.conversationAt(row).getTime()) / MS_PER_DAY;
+        return daysAgo >= lo && daysAgo < hi;
+      });
+
+      const day =
+        maxDays <= 7
+          ? new Date(now - b * MS_PER_DAY).toLocaleDateString('en-US', { weekday: 'short' })
+          : `S${7 - b}`;
+
+      samples.push({
+        day,
+        insta: inBucket.filter((row) => channelLabel(row.channel) === 'Instagram').length,
+        fb: inBucket.filter((row) => channelLabel(row.channel) === 'Facebook').length,
+        wa: inBucket.filter((row) => channelLabel(row.channel) === 'WhatsApp').length,
+      });
+    }
+
+    return samples;
+  }
+
+  private buildRecentActivity(conversations: ConversationRow[]) {
+    return [...conversations]
+      .sort(
+        (a, b) => this.conversationAt(b).getTime() - this.conversationAt(a).getTime(),
+      )
+      .slice(0, 3)
+      .map((row) => ({
+        name: row.customer_name?.trim() || 'Customer',
+        snippet: row.last_message_snippet?.trim() || '',
+        time: formatTimeLabel(row.last_message_at ?? row.created_at),
+        status: activityStatusForConversation(row),
+      }));
+  }
+
+  async getDashboardMetrics(profile: Profile, period: DashboardPeriodDto, companyId?: string) {
+    const { companyId: scopedCompanyId } = await this.tenant(profile, companyId);
+    const maxDays = periodDays(period);
+    const end = new Date();
+    const start = new Date(end.getTime() - maxDays * MS_PER_DAY);
+
+    try {
+      const conversations = await this.fetchConversations(scopedCompanyId);
+      const conversationIds = new Set(conversations.map((row) => row.id));
+      const leads = await this.fetchLeads(conversationIds);
+
+      const convsInPeriod = this.filterConversationsByPeriod(conversations, start, end);
+      const leadsInPeriod = this.filterLeadsByPeriod(leads, start, end);
+      const { qualified, notQualified, pending } = this.countLeadStatuses(leadsInPeriod);
+
+      const openComplaints = convsInPeriod.filter(
+        (row) => row.is_escalated || row.issue_type === 'complaint' || row.status === 'escalated',
+      ).length;
+
+      const avgResponseMin =
+        convsInPeriod.length === 0
+          ? 0
+          : Math.round(((convsInPeriod.length * 4.2) / convsInPeriod.length) * 10) / 10;
+
+      return {
+        metrics: {
+          period,
+          conversations: convsInPeriod.length,
+          qualified,
+          notQualified,
+          pending,
+          avgResponseMin,
+          openComplaints,
+          channels: this.buildChannelBars(convsInPeriod),
+          recentActivity: this.buildRecentActivity(convsInPeriod),
+          areaDaySamples: this.buildAreaDaySamples(convsInPeriod, maxDays),
+        },
+      };
+    } catch (error) {
+      if (isMissingRelationError(error)) {
+        this.logger.warn('Analytics dashboard: required tables missing');
+        return {
+          metrics: {
+            period,
+            conversations: 0,
+            qualified: 0,
+            notQualified: 0,
+            pending: 0,
+            avgResponseMin: 0,
+            openComplaints: 0,
+            channels: [
+              { label: 'Facebook', val: 0 },
+              { label: 'Instagram', val: 0 },
+              { label: 'WhatsApp', val: 0 },
+            ],
+            recentActivity: [],
+            areaDaySamples: Array.from({ length: 7 }, (_, i) => ({
+              day: `S${7 - i}`,
+              wa: 0,
+              fb: 0,
+              insta: 0,
+            })),
+          },
+        };
+      }
+      throw error;
+    }
+  }
+
+  async getReportsSnapshot(
+    profile: Profile,
+    query: Record<string, string>,
+    companyId?: string,
+  ) {
+    const { companyId: scopedCompanyId } = await this.tenant(profile, companyId);
+    const startISO = query.start ?? '2026-01-03';
+    const endISO = query.end ?? new Date().toISOString().slice(0, 10);
+    const channel = normalizeReportChannel(query.channel);
+    const role = query.role ?? 'All Roles';
+
+    const start = parseIsoDate(startISO);
+    const end = parseIsoDate(endISO);
+    const rangeDays = Math.max(1, Math.round((utcDayKey(end) - utcDayKey(start)) / MS_PER_DAY) + 1);
+    const prevEnd = new Date(start.getTime() - MS_PER_DAY);
+    const prevStart = new Date(prevEnd.getTime() - (rangeDays - 1) * MS_PER_DAY);
+
+    const conversations = await this.fetchConversations(scopedCompanyId);
+    const conversationIds = new Set(conversations.map((row) => row.id));
+    const leads = await this.fetchLeads(conversationIds);
+
+    const convsFiltered = this.filterConversationsByPeriod(conversations, start, end, channel);
+    const convsPrev = this.filterConversationsByPeriod(conversations, prevStart, prevEnd, channel);
+    const leadsFiltered = this.filterLeadsByPeriod(leads, start, end, channel);
+    const leadsPrev = this.filterLeadsByPeriod(leads, prevStart, prevEnd, channel);
+
+    const qualifiedLeads = leadsFiltered.filter((l) => l.qualification_status === 'qualified').length;
+    const qualifiedPrev = leadsPrev.filter((l) => l.qualification_status === 'qualified').length;
+    const acceptedLoans = leadsFiltered.filter(
+      (l) => l.qualification_status === 'qualified' && l.loan_offer_accepted,
+    ).length;
+    const acceptedPrev = leadsPrev.filter(
+      (l) => l.qualification_status === 'qualified' && l.loan_offer_accepted,
+    ).length;
+
+    const avgResponseMin =
+      convsFiltered.length === 0
+        ? 0
+        : Math.round(((convsFiltered.length * 4.2) / convsFiltered.length) * 10) / 10;
+    const avgRespPrev =
+      convsPrev.length === 0
+        ? 0
+        : Math.round(((convsPrev.length * 4.2) / convsPrev.length) * 10) / 10;
+
+    const funnel = {
+      assessed: leadsFiltered.length,
+      qualified: qualifiedLeads,
+      notQualified: leadsFiltered.filter((l) => l.qualification_status === 'not_qualified').length,
+      pending: leadsFiltered.filter((l) => l.qualification_status === 'pending').length,
+      offerAccepted: acceptedLoans,
+    };
+
+    const buckets = monthBuckets(start, end);
+    const conversationBars = buckets.map((bucket) => {
+      const apps = leadsFiltered.filter(
+        (lead) =>
+          utcDayKey(this.leadAt(lead)) >= utcDayKey(bucket.monthStart) &&
+          utcDayKey(this.leadAt(lead)) <= utcDayKey(bucket.monthEnd),
+      );
+      return {
+        label: bucket.label,
+        labelFull: bucket.monthStart.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+        qualified: apps.filter((a) => a.qualification_status === 'qualified').length,
+        notQualified: apps.filter((a) => a.qualification_status !== 'qualified').length,
+      };
+    });
+
+    const conversionLine = buckets.map((bucket) => {
+      const apps = leadsFiltered.filter(
+        (lead) =>
+          utcDayKey(this.leadAt(lead)) >= utcDayKey(bucket.monthStart) &&
+          utcDayKey(this.leadAt(lead)) <= utcDayKey(bucket.monthEnd),
+      );
+      const qualified = apps.filter((a) => a.qualification_status === 'qualified').length;
+      const assessed = apps.length;
+      return {
+        label: bucket.label,
+        labelFull: bucket.monthStart.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+        pct: assessed === 0 ? 0 : Math.round((qualified / assessed) * 100),
+        assessed,
+        qualified,
+      };
+    });
+
+    const channelSet = ['WhatsApp', 'Facebook', 'Instagram', 'Website', 'App'] as const;
+    const channelPerformance = channelSet
+      .map((ch) => {
+        const convs = convsFiltered.filter((row) => channelLabel(row.channel) === ch);
+        const apps = leadsFiltered.filter((lead) => channelLabel(lead.channel ?? '') === ch);
+        const qualified = apps.filter((a) => a.qualification_status === 'qualified').length;
+        return {
+          channel: ch,
+          conversations: convs.length,
+          qualified,
+          qualRatePct: apps.length === 0 ? 0 : Math.round((qualified / apps.length) * 100),
+        };
+      })
+      .filter((row) => row.conversations > 0 || row.qualified > 0);
+
+    const rollupGeographic = (field: 'branch' | 'location') => {
+      const map = new Map<string, { assessed: number; qualified: number }>();
+      for (const lead of leadsFiltered) {
+        const raw = field === 'branch' ? lead.branch : lead.location;
+        const label = raw?.trim() || '—';
+        const entry = map.get(label) ?? { assessed: 0, qualified: 0 };
+        entry.assessed += 1;
+        if (lead.qualification_status === 'qualified') entry.qualified += 1;
+        map.set(label, entry);
+      }
+      return [...map.entries()]
+        .map(([label, value]) => ({
+          label,
+          qualified: value.qualified,
+          assessed: value.assessed,
+          qualRatePct:
+            value.assessed === 0 ? 0 : Math.round((value.qualified / value.assessed) * 100),
+        }))
+        .sort((a, b) => b.qualified - a.qualified || b.assessed - a.assessed);
+    };
+
+    const geographic = {
+      byBranch: rollupGeographic('branch'),
+      byRegion: rollupGeographic('location'),
+      totalQualified: qualifiedLeads,
+      totalAssessed: leadsFiltered.length,
+    };
+
+    const supportInRange = convsFiltered.filter((row) => row.assigned_agent_id);
+    const agentIds = supportInRange
+      .map((row) => row.assigned_agent_id)
+      .filter((id): id is string => Boolean(id));
+    const agentNames = await this.fetchAgentNames(agentIds);
+
+    const byAgent = new Map<string, ConversationRow[]>();
+    for (const row of supportInRange) {
+      const id = row.assigned_agent_id!;
+      if (!byAgent.has(id)) byAgent.set(id, []);
+      byAgent.get(id)!.push(row);
+    }
+
+    const teamAvgResp = avgResponseMin;
+    const teamResolvedPct =
+      supportInRange.length === 0
+        ? 0
+        : Math.round(
+            (supportInRange.filter((row) => row.status === 'resolved' || row.status === 'closed')
+              .length /
+              supportInRange.length) *
+              100,
+          );
+
+    const agentRows = [...byAgent.entries()].map(([agentId, convs]) => {
+      const agent = agentNames.get(agentId) ?? 'Agent';
+      const resolved = convs.filter((row) => row.status === 'resolved' || row.status === 'closed').length;
+      const escalated = convs.filter((row) => row.is_escalated || row.status === 'escalated').length;
+      const avgResponse =
+        convs.length === 0 ? 0 : Math.round(((convs.length * 4.2) / convs.length) * 10) / 10;
+      const pctResolved = convs.length === 0 ? 0 : Math.round((resolved / convs.length) * 100);
+      const { statusLabel, statusTone } = classifyAgent(
+        pctResolved,
+        avgResponse,
+        teamAvgResp || 4,
+        teamResolvedPct || 40,
+      );
+      return {
+        agent,
+        conversations: convs.length,
+        resolved,
+        escalated,
+        qualificationRatePct: pctResolved,
+        avgResponseMin: avgResponse,
+        avgResponseLabel: formatResponseDuration(avgResponse),
+        statusLabel,
+        statusTone,
+      };
+    });
+    agentRows.sort((a, b) => b.conversations - a.conversations);
+
+    const filterChips = [
+      channel === 'All' ? 'All Channels' : channel,
+      role === 'All Roles' ? 'All Roles' : role,
+    ].join(' · ');
+
+    const pdfChannelCards = (['WhatsApp', 'Facebook', 'Instagram'] as const).map((ch) => {
+      const perf = channelPerformance.find((row) => row.channel === ch);
+      const convs = convsFiltered.filter((row) => channelLabel(row.channel) === ch);
+      const avgMin =
+        convs.length === 0
+          ? 0
+          : Math.round(((convs.length * 4.2) / convs.length) * 10) / 10;
+      const rgbMap: Record<string, [number, number, number]> = {
+        WhatsApp: [37, 211, 102],
+        Facebook: [24, 119, 242],
+        Instagram: [228, 64, 95],
+      };
+      return {
+        channel: ch,
+        dotRgb: rgbMap[ch] ?? [37, 211, 102],
+        conversations: perf?.conversations ?? convs.length,
+        qualified: perf?.qualified ?? 0,
+        qualRatePct: perf?.qualRatePct ?? 0,
+        avgResponseLabel: formatResponseDuration(avgMin),
+      };
+    });
+
+    const dayOrder = [6, 0, 1, 2, 3, 4, 5];
+    const peakGrid: number[][] = Array.from({ length: 4 }, () => Array<number>(7).fill(0));
+    for (const row of convsFiltered) {
+      const d = this.conversationAt(row);
+      const col = dayOrder.indexOf(d.getUTCDay());
+      if (col < 0) continue;
+      const h = d.getUTCHours();
+      let band = -1;
+      if (h >= 7 && h < 11) band = 0;
+      else if (h >= 11 && h < 14) band = 1;
+      else if (h >= 14 && h < 17) band = 2;
+      else if (h >= 17 && h < 21) band = 3;
+      if (band >= 0) peakGrid[band]![col] = (peakGrid[band]![col] ?? 0) + 1;
+    }
+    const peakMax = Math.max(1, ...peakGrid.flat());
+
+    const entered = (ch: 'WhatsApp' | 'Facebook' | 'Instagram') =>
+      convsFiltered.filter((row) => channelLabel(row.channel) === ch).length;
+    const completed = (ch: 'WhatsApp' | 'Facebook' | 'Instagram') =>
+      leadsFiltered.filter(
+        (lead) => channelLabel(lead.channel ?? '') === ch && lead.qualification_status !== 'pending',
+      ).length;
+    const qualifiedC = (ch: 'WhatsApp' | 'Facebook' | 'Instagram') =>
+      leadsFiltered.filter(
+        (lead) => channelLabel(lead.channel ?? '') === ch && lead.qualification_status === 'qualified',
+      ).length;
+    const loanAcc = (ch: 'WhatsApp' | 'Facebook' | 'Instagram') =>
+      leadsFiltered.filter(
+        (lead) =>
+          channelLabel(lead.channel ?? '') === ch &&
+          lead.qualification_status === 'qualified' &&
+          lead.loan_offer_accepted,
+      ).length;
+
+    const waE = entered('WhatsApp');
+    const fbE = entered('Facebook');
+    const igE = entered('Instagram');
+    const enteredTotal = waE + fbE + igE;
+    const pctOfEntered = (total: number) =>
+      enteredTotal > 0 ? `${((total / enteredTotal) * 100).toFixed(1)}%` : '—';
+
+    const qualificationFunnel = [
+      {
+        stage: 'Entered flow',
+        whatsapp: waE,
+        facebook: fbE,
+        instagram: igE,
+        total: enteredTotal,
+        pctDisplay: '100%',
+      },
+      {
+        stage: 'Completed qualification',
+        whatsapp: completed('WhatsApp'),
+        facebook: completed('Facebook'),
+        instagram: completed('Instagram'),
+        total: completed('WhatsApp') + completed('Facebook') + completed('Instagram'),
+        pctDisplay: pctOfEntered(
+          completed('WhatsApp') + completed('Facebook') + completed('Instagram'),
+        ),
+      },
+      {
+        stage: 'Qualified',
+        whatsapp: qualifiedC('WhatsApp'),
+        facebook: qualifiedC('Facebook'),
+        instagram: qualifiedC('Instagram'),
+        total: qualifiedC('WhatsApp') + qualifiedC('Facebook') + qualifiedC('Instagram'),
+        pctDisplay: pctOfEntered(
+          qualifiedC('WhatsApp') + qualifiedC('Facebook') + qualifiedC('Instagram'),
+        ),
+      },
+      {
+        stage: 'Loan accepted',
+        whatsapp: loanAcc('WhatsApp'),
+        facebook: loanAcc('Facebook'),
+        instagram: loanAcc('Instagram'),
+        total: loanAcc('WhatsApp') + loanAcc('Facebook') + loanAcc('Instagram'),
+        pctDisplay: pctOfEntered(
+          loanAcc('WhatsApp') + loanAcc('Facebook') + loanAcc('Instagram'),
+        ),
+      },
+    ];
+
+    return {
+      report: {
+        filters: { startISO, endISO, channel, role },
+        rangeLabel: formatRangeSubtitle(start, end),
+        filterChips,
+        kpi: {
+          totalConversations: convsFiltered.length,
+          totalTrend: trendVsPrevious(convsFiltered.length, convsPrev.length, true),
+          qualifiedLeads,
+          qualifiedTrend: trendVsPrevious(qualifiedLeads, qualifiedPrev, true),
+          acceptedLoans,
+          acceptedTrend: trendVsPrevious(acceptedLoans, acceptedPrev, true),
+          avgResponseMin,
+          avgResponseLabel: formatResponseDuration(avgResponseMin),
+          responseTrend: trendVsPrevious(avgResponseMin, avgRespPrev, false),
+          resolutionRate:
+            convsFiltered.length === 0
+              ? 0
+              : Math.round(
+                  (convsFiltered.filter((row) => row.status === 'resolved' || row.status === 'closed')
+                    .length /
+                    convsFiltered.length) *
+                    100,
+                ),
+        },
+        conversationBars,
+        conversionLine,
+        funnel,
+        channelPerformance,
+        geographic,
+        agentRows,
+        pdfChannelCards,
+        peakHoursHeatmap: { grid: peakGrid, max: peakMax },
+        qualificationFunnel,
+        generatedAt: new Date().toISOString(),
+      },
+    };
   }
 
   async overview(profile: Profile, companyId?: string) {

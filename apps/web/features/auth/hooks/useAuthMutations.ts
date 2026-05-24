@@ -8,6 +8,8 @@ import {
   forgotPasswordRequest,
   loginRequest,
   logoutRequest,
+  resetPasswordRequest,
+  setPasswordRequest,
   signupRequest,
 } from "../services/authApi";
 import { useAuthStore } from "../store/authStore";
@@ -17,6 +19,7 @@ import type {
   ForgotPasswordPayload,
   LoginCredentials,
   SignupCredentials,
+  TokenPasswordPayload,
 } from "../types/authTypes";
 
 export function getErrorMessage(error: unknown, fallback: string) {
@@ -57,6 +60,18 @@ export function useSignupMutation() {
 export function useForgotPasswordMutation() {
   return useMutation({
     mutationFn: (payload: ForgotPasswordPayload) => forgotPasswordRequest(payload),
+  });
+}
+
+export function useSetPasswordMutation() {
+  return useMutation({
+    mutationFn: (payload: TokenPasswordPayload) => setPasswordRequest(payload),
+  });
+}
+
+export function useResetPasswordMutation() {
+  return useMutation({
+    mutationFn: (payload: TokenPasswordPayload) => resetPasswordRequest(payload),
   });
 }
 

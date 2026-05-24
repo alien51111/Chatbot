@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import {
   AuthErrorBanner,
@@ -11,15 +12,25 @@ import {
   AuthFormBody,
   AuthFormHeader,
   AuthSubmitButton,
+  AuthSuccessBanner,
   AuthTextLink,
 } from "../components/AuthExperienceLayout";
 import { getErrorMessage, useLoginMutation } from "../hooks/useAuthMutations";
 
 export default function LoginPage() {
   const { t } = useLanguage();
+  const searchParams = useSearchParams();
   const loginMutation = useLoginMutation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+
+  const successFlag = searchParams.get("success");
+  const successMessage =
+    successFlag === "password-set"
+      ? t("auth.login.passwordSetSuccess")
+      : successFlag === "password-reset"
+        ? t("auth.login.passwordResetSuccess")
+        : null;
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -36,6 +47,7 @@ export default function LoginPage() {
 
       <form onSubmit={handleSubmit}>
         <AuthFormBody>
+          {successMessage ? <AuthSuccessBanner message={successMessage} /> : null}
           {errorMessage ? <AuthErrorBanner message={errorMessage} /> : null}
 
           <AuthField

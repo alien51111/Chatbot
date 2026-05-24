@@ -55,12 +55,46 @@ export class ForgotPasswordDto {
 export class ResetPasswordDto {
   @ApiProperty()
   @IsString()
-  accessToken!: string;
+  token!: string;
 
   @ApiProperty({ minLength: 8 })
   @IsString()
   @MinLength(8)
   password!: string;
+}
+
+export class SetPasswordDto {
+  @ApiProperty()
+  @IsString()
+  token!: string;
+
+  @ApiProperty({ minLength: 8 })
+  @IsString()
+  @MinLength(8)
+  password!: string;
+}
+
+export class UpdateProfileDto {
+  @ApiPropertyOptional({ example: 'Jane Agent' })
+  @IsOptional()
+  @IsString()
+  fullName?: string;
+
+  @ApiPropertyOptional({ example: 'agent@company.com' })
+  @IsOptional()
+  @IsEmail()
+  email?: string;
+}
+
+export class UpdatePasswordDto {
+  @ApiProperty()
+  @IsString()
+  currentPassword!: string;
+
+  @ApiProperty({ minLength: 6 })
+  @IsString()
+  @MinLength(6)
+  newPassword!: string;
 }
 
 export class AuthUserResponseDto {

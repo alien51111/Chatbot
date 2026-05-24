@@ -1,10 +1,21 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import styles from "./TopHeader.module.css";
 import { SearchIcon, BellIcon, ChevronDownIcon } from "@/components/icons";
 import { useTheme } from "./DashboardLayout";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
+import { useAuthStore } from "@/features/auth/store/authStore";
+import { memberInitials } from "@/lib/roleLabels";
+import { useNotificationsStore, type InAppNotification } from "@/stores/notificationsStore";
+import {
+  useMarkAllNotificationsReadMutation,
+  useMarkNotificationReadMutation,
+  useNotificationsPanelQuery,
+  useNotificationsQuery,
+} from "@/features/settings/services/notificationsApi";
+import NotificationsPanel from "./NotificationsPanel";
 
 function TranslateGlobeIcon({ size = 20, color = "currentColor" }: { size?: number; color?: string }) {
   return (
@@ -40,9 +51,86 @@ function SunMoonIcon({ isDark, size = 20 }: { isDark: boolean; size?: number }) 
 }
 
 export default function TopHeader() {
+  const router = useRouter();
   const { theme, toggleTheme } = useTheme();
   const { locale, toggleLocale, t } = useLanguage();
+  const user = useAuthStore((state) => state.user);
+  const unreadCount = useNotificationsStore((state) => state.unreadCount);
+  const items = useNotificationsStore((state) => state.items);
+  const hydrated = useNotificationsStore((state) => state.hydrated);
+  const hydrateNotifications = useNotificationsStore((state) => state.hydrate);
+  const markAllRead = useNotificationsStore((state) => state.markAllRead);
+  const markRead = useNotificationsStore((state) => state.markRead);
+  const removeExpired = useNotificationsStore((state) => state.removeExpired);
+  const notificationsQuery = useNotificationsQuery();
+  const [panelOpen, setPanelOpen] = useState(false);
+  const panelQuery = useNotificationsPanelQuery(panelOpen);
+  const markAllReadMutation = useMarkAllNotificationsReadMutation();
+  const markReadMutation = useMarkNotificationReadMutation();
+  const notificationsRef = useRef<HTMLDivElement>(null);
   const languageBadge = locale === "ar" ? "EN" : "AR";
+
+  useEffect(() => {
+    if (hydrated || !notificationsQuery.data?.notifications) return;
+    hydrateNotifications(notificationsQuery.data.notifications);
+  }, [hydrateNotifications, hydrated, notificationsQuery.data?.notifications]);
+
+  useEffect(() => {
+    if (!panelOpen || !panelQuery.data?.notifications) return;
+    hydrateNotifications(panelQuery.data.notifications);
+    removeExpired();
+  }, [hydrateNotifications, panelOpen, panelQuery.data?.notifications, removeExpired]);
+
+  useEffect(() => {
+    if (!panelOpen) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (!notificationsRef.current?.contains(event.target as Node)) {
+        setPanelOpen(false);
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPanelOpen(false);
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [panelOpen]);
+
+  const displayName = user?.fullName?.trim() || t("header.defaultUserName");
+  const displayEmail = user?.email?.trim() || "";
+  const initials = useMemo(() => memberInitials(user?.fullName), [user?.fullName]);
+  const badgeLabel = unreadCount > 99 ? "99+" : String(unreadCount);
+
+  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter") return;
+    const query = event.currentTarget.value.trim();
+    if (!query) return;
+    router.push(`/customer-support?search=${encodeURIComponent(query)}`);
+  };
+
+  const handleNotificationsClick = () => {
+    const nextOpen = !panelOpen;
+    setPanelOpen(nextOpen);
+    if (!nextOpen) return;
+
+    removeExpired();
+    markAllRead();
+    markAllReadMutation.mutate();
+  };
+
+  const handleNotificationSelect = (notification: InAppNotification) => {
+    if (!notification.read) {
+      markRead(notification.id);
+      markReadMutation.mutate(notification.id);
+    }
+    setPanelOpen(false);
+  };
 
   return (
     <header className={styles.header} id="top-header">
@@ -54,6 +142,7 @@ export default function TopHeader() {
             placeholder={t("header.search")}
             className={styles.searchInput}
             id="global-search-input"
+            onKeyDown={handleSearchKeyDown}
           />
         </div>
       </div>
@@ -84,24 +173,37 @@ export default function TopHeader() {
           <SunMoonIcon isDark={theme === "dark"} size={19} />
         </button>
 
-        <button
-          className={styles.iconBtn}
-          id="notifications-bell"
-          type="button"
-          title={t("header.notifications")}
-          aria-label={t("header.notifications")}
-        >
-          <BellIcon size={19} />
-          <span className={styles.notifBadge}>3</span>
-        </button>
+        <div className={styles.notificationsWrapper} ref={notificationsRef}>
+          <button
+            className={styles.iconBtn}
+            id="notifications-bell"
+            type="button"
+            title={t("header.notifications")}
+            aria-label={t("header.notifications")}
+            aria-expanded={panelOpen}
+            aria-haspopup="dialog"
+            onClick={handleNotificationsClick}
+          >
+            <BellIcon size={19} />
+            {unreadCount > 0 ? <span className={styles.notifBadge}>{badgeLabel}</span> : null}
+          </button>
+
+          {panelOpen ? (
+            <NotificationsPanel
+              items={items}
+              showEmpty={panelQuery.isSuccess && items.length === 0}
+              onSelect={handleNotificationSelect}
+            />
+          ) : null}
+        </div>
 
         <div className={styles.userProfile} id="user-profile-dropdown">
           <div className={styles.avatar}>
-            <div className={styles.avatarPlaceholder}>NS</div>
+            <div className={styles.avatarPlaceholder}>{initials}</div>
           </div>
           <div className={styles.userInfo}>
-            <span className={styles.userName}>Noor Saadi</span>
-            <span className={styles.userHandle}>@reallygreatsite</span>
+            <span className={styles.userName}>{displayName}</span>
+            {displayEmail ? <span className={styles.userHandle}>{displayEmail}</span> : null}
           </div>
           <ChevronDownIcon size={14} color="#6b6b6d" />
         </div>

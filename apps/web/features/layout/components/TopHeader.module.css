@@ -107,6 +107,11 @@
   line-height: 1;
 }
 
+.notificationsWrapper {
+  position: relative;
+  display: flex;
+}
+
 /* ── User Profile ── */
 .userProfile {
   display: flex;

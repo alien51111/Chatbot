@@ -6,6 +6,7 @@ import { randomUUID } from 'crypto';
 import { SupabaseService } from '../../../../config/supabase.service';
 import { QUEUE_NAMES } from '../../../../common/constants/roles';
 import { SocketEventsService } from '../../../../socket/socket-events.service';
+import { IntegrationsService } from '../../integrations/integrations.service';
 import { ClientMessage } from '../domain/flow.types';
 
 @Injectable()
@@ -16,6 +17,7 @@ export class FlowOutboundService {
     private readonly supabase: SupabaseService,
     private readonly socketEvents: SocketEventsService,
     private readonly config: ConfigService,
+    private readonly integrations: IntegrationsService,
     @InjectQueue(QUEUE_NAMES.OUTBOUND) private readonly outboundQueue: Queue,
   ) {}
 
@@ -67,6 +69,11 @@ export class FlowOutboundService {
       })
       .eq('id', conversationId);
 
+    const outboundCredentials = await this.integrations.resolveOutboundCredentials(
+      (conversation.company_id as string | null | undefined) ?? null,
+      String(conversation.channel),
+    );
+
     await this.outboundQueue.add('send', {
       messageId: row.id,
       conversationId,
@@ -74,10 +81,8 @@ export class FlowOutboundService {
       channel: conversation.channel,
       recipientRef: conversation.customer_ref,
       text,
-      phoneNumberId: this.config.get('WHATSAPP_PHONE_NUMBER_ID'),
-      accessToken:
-        this.config.get<string>('WHATSAPP_ACCESS_TOKEN') ??
-        this.config.get<string>('WHATSAPP_TOKEN'),
+      phoneNumberId: outboundCredentials.phoneNumberId,
+      accessToken: outboundCredentials.accessToken,
     });
 
     this.socketEvents.emitToConversation(conversationId, 'message:new', {

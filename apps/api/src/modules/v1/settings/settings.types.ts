@@ -66,13 +66,15 @@ export const DEFAULT_AI_BEHAVIOR: AiBehaviorSettings = {
 
 export const AI_MODEL_LABELS: Record<string, string> = {
   'gemini-pro': 'Gemini Pro',
-  'gemini-2.0-flash': 'Gemini Flash',
+  'gemini-2.5-pro': 'Gemini Pro',
   'gemini-1.5-pro': 'Gemini Pro',
+  'gemini-2.0-flash': 'Gemini Flash',
+  'gemini-2.5-flash': 'Gemini Flash',
 };
 
 export function modelLabelToId(label: string): string {
-  if (label === 'Gemini Flash') return 'gemini-2.0-flash';
-  return 'gemini-pro';
+  if (label === 'Gemini Flash') return 'gemini-2.5-flash';
+  return 'gemini-2.5-pro';
 }
 
 export function modelIdToLabel(id: string): string {

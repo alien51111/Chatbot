@@ -6,6 +6,7 @@ import type {
   ForgotPasswordPayload,
   LoginCredentials,
   SignupCredentials,
+  TokenPasswordPayload,
 } from "../types/authTypes";
 
 const DEV_DELAY_MS = 600;
@@ -213,6 +214,40 @@ export async function forgotPasswordRequest(
   return publicAuthFetch<AuthMessageResponse>("/auth/forgot-password", {
     method: "POST",
     body: JSON.stringify({ email: payload.email.trim() }),
+  });
+}
+
+export async function setPasswordRequest(
+  payload: TokenPasswordPayload,
+): Promise<AuthMessageResponse> {
+  if (isDevAuthFallbackEnabled()) {
+    await delay(DEV_DELAY_MS);
+    if (!payload.token || payload.password.length < 8) {
+      throw new ApiError("Invalid token or password", 400);
+    }
+    return { message: "Password set successfully" };
+  }
+
+  return publicAuthFetch<AuthMessageResponse>("/auth/set-password", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function resetPasswordRequest(
+  payload: TokenPasswordPayload,
+): Promise<AuthMessageResponse> {
+  if (isDevAuthFallbackEnabled()) {
+    await delay(DEV_DELAY_MS);
+    if (!payload.token || payload.password.length < 8) {
+      throw new ApiError("Invalid token or password", 400);
+    }
+    return { message: "Password reset successfully" };
+  }
+
+  return publicAuthFetch<AuthMessageResponse>("/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
 }
 

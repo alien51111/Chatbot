@@ -12,12 +12,17 @@ export function formatRoleLabel(role: string | undefined | null): string {
   return ROLE_LABELS[role] ?? role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-export function memberInitials(fullName: string): string {
-  return fullName
+export function memberInitials(fullName: string | undefined | null): string {
+  const trimmed = fullName?.trim();
+  if (!trimmed) return "?";
+
+  const initials = trimmed
     .split(/\s+/)
     .filter(Boolean)
     .map((part) => part[0])
     .join("")
     .slice(0, 2)
     .toUpperCase();
+
+  return initials || "?";
 }

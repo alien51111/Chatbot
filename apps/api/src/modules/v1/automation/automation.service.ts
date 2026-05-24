@@ -1,10 +1,12 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { SupabaseService } from '../../../config/supabase.service';
 import { REALTIME_EVENTS } from '../../../common/constants/platform';
+import { isMissingRelationError } from '../../../common/helpers/supabase-errors';
 import { TenantAwareService } from '../../../common/services/tenant-aware.service';
 import { TenantScopeService } from '../../../common/services/tenant-scope.service';
 import { Profile } from '../../../common/types/profile.types';
@@ -50,6 +52,8 @@ function formatFlow(row: Record<string, unknown>) {
 
 @Injectable()
 export class AutomationService extends TenantAwareService {
+  private readonly logger = new Logger(AutomationService.name);
+
   constructor(
     supabase: SupabaseService,
     tenantScope: TenantScopeService,
@@ -71,7 +75,15 @@ export class AutomationService extends TenantAwareService {
       .eq('company_id', scopedCompanyId)
       .order('created_at', { ascending: false });
 
-    if (error) throw error;
+    if (error) {
+      if (isMissingRelationError(error)) {
+        this.logger.warn(
+          'automation_flows table is missing — apply apps/api/schema-multitenant.sql and schema-flows.sql',
+        );
+        return { flows: [] };
+      }
+      throw error;
+    }
     return { flows: (data ?? []).map(formatFlow) };
   }
 

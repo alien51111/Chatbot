@@ -121,7 +121,7 @@ export class InboundProcessor extends WorkerHost {
       });
     }
 
-    if (conversation.source === 'ai' && !flowHandled) {
+    if (!flowHandled) {
       await this.aiQueue.add('process', {
         conversationId: conversation.id,
         messageId,

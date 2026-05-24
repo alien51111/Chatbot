@@ -10,6 +10,7 @@ import {
   useUpdateAiSettingsMutation,
 } from "../hooks/useSettingsMutations";
 import { AI_MODEL_OPTIONS, type AiBehaviorSettings } from "../types/settingsTypes";
+import { ApiError, getApiErrorMessage } from "@/services/api/client";
 
 const BEHAVIOR_ROWS: { key: string; labelKey: TranslationKey }[] = [
   { key: "tone", labelKey: "aiConfig.behavior.tone" },
@@ -17,6 +18,12 @@ const BEHAVIOR_ROWS: { key: string; labelKey: TranslationKey }[] = [
   { key: "escalate", labelKey: "aiConfig.behavior.escalate" },
   { key: "history", labelKey: "aiConfig.behavior.history" },
 ];
+
+function looksLikeMaskedSecret(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  return trimmed.includes("•") || trimmed.includes("●") || /^\*+$/.test(trimmed);
+}
 
 function SelectChevronWrap({
   children,
@@ -38,10 +45,12 @@ function SelectChevronWrap({
 export default function AiConfigurationPage() {
   const { t } = useLanguage();
   const tempId = useId();
-  const { data, isLoading } = useAiSettingsQuery();
+  const { data, isLoading, isError, error } = useAiSettingsQuery();
   const updateMutation = useUpdateAiSettingsMutation();
 
-  const [apiKey, setApiKey] = useState("");
+  const [apiKeyDraft, setApiKeyDraft] = useState("");
+  const [hasStoredApiKey, setHasStoredApiKey] = useState(false);
+  const [enabled, setEnabled] = useState(false);
   const [model, setModel] = useState<string>(AI_MODEL_OPTIONS[0]);
   const [temp, setTemp] = useState(0.7);
   const [maxTokens, setMaxTokens] = useState(1024);
@@ -52,11 +61,14 @@ export default function AiConfigurationPage() {
     history: false,
   });
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [saveIsError, setSaveIsError] = useState(false);
 
   useEffect(() => {
     if (!data?.settings) return;
 
-    setApiKey(data.settings.apiKeyMasked);
+    setHasStoredApiKey(data.settings.hasApiKey);
+    setApiKeyDraft("");
+    setEnabled(data.settings.enabled);
     setModel(data.settings.model);
     setTemp(data.settings.temperature);
     setMaxTokens(data.settings.maxTokens);
@@ -69,13 +81,26 @@ export default function AiConfigurationPage() {
 
   const onSave = async () => {
     setSaveMessage(null);
+    setSaveIsError(false);
+
+    const trimmedKey = apiKeyDraft.trim();
+    const shouldSendApiKey = Boolean(trimmedKey) && !looksLikeMaskedSecret(trimmedKey);
+
+    if (!hasStoredApiKey && !shouldSendApiKey) {
+      setSaveMessage("Enter a Gemini API key before saving.");
+      setSaveIsError(true);
+      return;
+    }
+
+    const safeMaxTokens = Number.isFinite(maxTokens) && maxTokens >= 256 ? maxTokens : 1024;
+
     try {
-      await updateMutation.mutateAsync({
-        apiKey: apiKey.trim() ? apiKey : undefined,
+      const result = await updateMutation.mutateAsync({
+        apiKey: shouldSendApiKey ? trimmedKey : undefined,
         model,
         temperature: temp,
-        maxTokens,
-        enabled: true,
+        maxTokens: safeMaxTokens,
+        enabled,
         behavior: {
           tone: behavior.tone,
           sources: behavior.sources,
@@ -83,11 +108,22 @@ export default function AiConfigurationPage() {
           history: behavior.history,
         },
       });
+      setHasStoredApiKey(result.settings.hasApiKey);
+      setApiKeyDraft("");
       setSaveMessage(t("general.saved"));
-    } catch {
-      setSaveMessage(t("general.saveError"));
+      setSaveIsError(false);
+    } catch (err) {
+      setSaveMessage(getApiErrorMessage(err, t("general.saveError")));
+      setSaveIsError(true);
     }
   };
+
+  const loadErrorMessage =
+    error instanceof ApiError
+      ? getApiErrorMessage(error, t("queryBoundary.errorDefault"))
+      : error
+        ? getApiErrorMessage(error, t("queryBoundary.errorDefault"))
+        : null;
 
   return (
     <div className={styles.page}>
@@ -95,6 +131,10 @@ export default function AiConfigurationPage() {
         <h1 className={styles.pageTitle}>{t("aiConfig.title")}</h1>
         <p className={styles.pageSubtitle}>{t("aiConfig.subtitle")}</p>
       </header>
+
+      {isError ? (
+        <p className={styles.loadError}>{loadErrorMessage ?? t("queryBoundary.errorDefault")}</p>
+      ) : null}
 
       <div className={styles.stack}>
         <section className={styles.card}>
@@ -104,19 +144,50 @@ export default function AiConfigurationPage() {
           </div>
 
           <div className={styles.formGroup}>
-            <label className={styles.label} htmlFor="api-key">
-              {t("aiConfig.apiKey")}
-            </label>
+            <div className={styles.labelRow}>
+              <label className={styles.label} htmlFor="api-key">
+                {t("aiConfig.apiKey")}
+              </label>
+              {hasStoredApiKey ? (
+                <span className={styles.keyStatusBadge}>Key configured</span>
+              ) : (
+                <span className={styles.keyStatusBadgeMuted}>Not set</span>
+              )}
+            </div>
             <input
               id="api-key"
               type="password"
               className={styles.input}
-              value={apiKey}
+              value={apiKeyDraft}
               disabled={isLoading}
               autoComplete="off"
-              placeholder={data?.settings.hasApiKey ? "••••••••••••" : ""}
-              onChange={(e) => setApiKey(e.target.value)}
+              placeholder={hasStoredApiKey ? "Enter a new key to replace the saved one" : "Paste your Gemini API key"}
+              onChange={(e) => setApiKeyDraft(e.target.value)}
             />
+            <p className={styles.fieldHint}>
+              {hasStoredApiKey
+                ? "Leave blank to keep the current key. Enter a new value only when you want to replace it."
+                : "Required for AI replies and knowledge base preview."}
+            </p>
+          </div>
+
+          <div className={styles.formGroup}>
+            <div className={styles.toggleRowInline}>
+              <span className={styles.label}>Enable AI for this workspace</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={enabled}
+                disabled={isLoading}
+                className={`${styles.pillToggle} ${enabled ? styles.pillToggleOn : ""}`}
+                onClick={() => setEnabled((value) => !value)}
+              >
+                <span className={styles.pillKnob} />
+              </button>
+            </div>
+            <p className={styles.fieldHint}>
+              When enabled, the AI responds on WhatsApp, Facebook, and Instagram using your saved configuration.
+            </p>
           </div>
 
           <div className={styles.formGroup}>
@@ -170,8 +241,12 @@ export default function AiConfigurationPage() {
               className={styles.input}
               value={maxTokens}
               min={256}
+              max={8192}
               disabled={isLoading}
-              onChange={(e) => setMaxTokens(Number(e.target.value))}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                setMaxTokens(Number.isFinite(next) ? next : 1024);
+              }}
             />
           </div>
         </section>
@@ -203,11 +278,13 @@ export default function AiConfigurationPage() {
       </div>
 
       <div className={styles.footerActions}>
-        {saveMessage ? <p className={styles.saveMessage}>{saveMessage}</p> : null}
+        {saveMessage ? (
+          <p className={saveIsError ? styles.saveError : styles.saveMessage}>{saveMessage}</p>
+        ) : null}
         <button
           type="button"
           className={styles.saveBtn}
-          disabled={updateMutation.isPending || isLoading}
+          disabled={updateMutation.isPending || isLoading || isError}
           onClick={() => void onSave()}
         >
           {updateMutation.isPending ? t("general.saving") : t("general.saveChanges")}

@@ -17,12 +17,14 @@ import { UploadsModule } from './uploads/uploads.module';
 import { NotesModule } from './notes/notes.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { SettingsModule } from './settings/settings.module';
+import { IntegrationsModule } from './integrations/integrations.module';
 
 @Module({
   imports: [
     AuthModule,
     CompaniesModule,
     SettingsModule,
+    IntegrationsModule,
     UsersModule,
     ChannelsModule,
     ConversationsModule,

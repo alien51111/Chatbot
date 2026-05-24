@@ -1,4 +1,8 @@
-import { apiFetch, getApiBaseUrl } from "@/services/api/client";
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { apiFetch, isApiConfigured, isTenantApiReady } from "@/services/api/client";
+import { queryKeys } from "@/services/api/queryKeys";
 import { memberInitials } from "@/lib/roleLabels";
 
 export type TeamMemberOption = {
@@ -17,11 +21,11 @@ export const MOCK_TEAM_MEMBERS: TeamMemberOption[] = [
 ];
 
 function isApiEnabled() {
-  return Boolean(getApiBaseUrl());
+  return isTenantApiReady();
 }
 
 export async function fetchTeamMembers(): Promise<TeamMemberOption[]> {
-  if (!isApiEnabled()) {
+  if (!isApiConfigured()) {
     return MOCK_TEAM_MEMBERS;
   }
 
@@ -36,4 +40,12 @@ export async function fetchTeamMembers(): Promise<TeamMemberOption[]> {
     email: user.email,
     initials: memberInitials(user.fullName),
   }));
+}
+
+export function useTeamMembersQuery(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.settings.team({ limit: "100" }),
+    queryFn: fetchTeamMembers,
+    enabled: enabled && isApiEnabled(),
+  });
 }

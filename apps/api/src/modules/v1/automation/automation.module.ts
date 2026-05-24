@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { ConversationsModule } from '../../../conversations/conversations.module';
+import { IntegrationsModule } from '../integrations/integrations.module';
 import { AutomationController } from './automation.controller';
 import { AutomationService } from './automation.service';
 import { FlowGraphBuilder } from './builder/flow-graph.builder';
@@ -12,6 +14,7 @@ import { FlowRouterService } from './engine/flow-router.service';
 import { QualificationWriterService } from './qualifications/qualification-writer.service';
 
 @Module({
+  imports: [ConversationsModule, IntegrationsModule],
   controllers: [AutomationController],
   providers: [
     AutomationService,

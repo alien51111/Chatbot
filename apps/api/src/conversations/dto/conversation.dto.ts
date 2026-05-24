@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, IsUUID } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, IsUUID } from 'class-validator';
 
 export class TransferConversationDto {
   @ApiProperty({ format: 'uuid', description: 'Target agent profile ID' })
@@ -56,4 +56,16 @@ export class UpdateConversationDto {
   @IsOptional()
   @IsString()
   activityStatus?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  inTrash?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  isEscalated?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  needsAiReview?: boolean;
 }

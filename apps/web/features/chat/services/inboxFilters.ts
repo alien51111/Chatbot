@@ -24,7 +24,15 @@ export function effectiveSupportStatus(c: PlatformConversation): SupportStatusFi
   return c.supportStatus ?? "unread";
 }
 
-function matchesSupportMenu(c: PlatformConversation, menu: SupportMenuFilter): boolean {
+function isAssignedToUser(c: PlatformConversation, currentUserId?: string | null): boolean {
+  return Boolean(currentUserId && c.assignedAgentId === currentUserId);
+}
+
+function matchesSupportMenu(
+  c: PlatformConversation,
+  menu: SupportMenuFilter,
+  currentUserId?: string | null,
+): boolean {
   if (!c.inTrash && menu === "trash") return false;
   if (c.inTrash) return menu === "trash";
 
@@ -38,9 +46,9 @@ function matchesSupportMenu(c: PlatformConversation, menu: SupportMenuFilter): b
     case "trash":
       return false;
     case "myAssigned":
-      return !!c.assignedToMe;
+      return isAssignedToUser(c, currentUserId);
     case "teamQueue":
-      return !c.assignedToMe;
+      return !isAssignedToUser(c, currentUserId);
     default:
       return true;
   }
@@ -51,10 +59,11 @@ export function filterSupportInbox(
   menu: SupportMenuFilter,
   channel: InboxChannelFilter,
   status: SupportStatusFilter,
-  issue: SupportIssueFilter
+  issue: SupportIssueFilter,
+  currentUserId?: string | null,
 ): PlatformConversation[] {
   return conversations.filter((c) => {
-    if (!matchesSupportMenu(c, menu)) return false;
+    if (!matchesSupportMenu(c, menu, currentUserId)) return false;
 
     if (channel !== "all") {
       const want = inboxChannelToPlatformChannel(channel);
@@ -70,18 +79,21 @@ export function filterSupportInbox(
 }
 
 /** Badge counts for each filter row (single-dimension, same semantics as filtering). */
-export function getSupportInboxFilterCounts(conversations: PlatformConversation[]) {
+export function getSupportInboxFilterCounts(
+  conversations: PlatformConversation[],
+  currentUserId?: string | null,
+) {
   const countSupport = (predicate: (c: PlatformConversation) => boolean) =>
     conversations.filter(predicate).length;
 
   return {
     menu: {
-      inbox: countSupport((c) => matchesSupportMenu(c, "inbox")),
-      important: countSupport((c) => matchesSupportMenu(c, "important")),
-      drafts: countSupport((c) => matchesSupportMenu(c, "drafts")),
+      inbox: countSupport((c) => matchesSupportMenu(c, "inbox", currentUserId)),
+      important: countSupport((c) => matchesSupportMenu(c, "important", currentUserId)),
+      drafts: countSupport((c) => matchesSupportMenu(c, "drafts", currentUserId)),
       trash: countSupport((c) => !!c.inTrash),
-      myAssigned: countSupport((c) => matchesSupportMenu(c, "myAssigned")),
-      teamQueue: countSupport((c) => matchesSupportMenu(c, "teamQueue")),
+      myAssigned: countSupport((c) => matchesSupportMenu(c, "myAssigned", currentUserId)),
+      teamQueue: countSupport((c) => matchesSupportMenu(c, "teamQueue", currentUserId)),
     },
     channels: {
       facebook: countSupport((c) => !c.inTrash && c.channel === "Facebook"),

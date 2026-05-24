@@ -56,7 +56,12 @@ Copy and fill `apps/api/.env`:
 | `PORT` | Optional | HTTP port (default `3001`) |
 | `WORKERS_ENABLED` | Optional | Set `false` to run API without BullMQ workers |
 
-Apply the database schema via Supabase SQL Editor: [`schema.sql`](./schema.sql), then [`schema-auth.sql`](./schema-auth.sql) for JWT login.
+Apply the database schema via Supabase SQL Editor (in order):
+
+1. [`schema.sql`](./schema.sql)
+2. [`schema-auth.sql`](./schema-auth.sql)
+3. [`schema-multitenant.sql`](./schema-multitenant.sql)
+4. [`schema-profiles-fk-fix.sql`](./schema-profiles-fk-fix.sql) — required so dashboard users can have profiles/companies
 
 Create the first admin user from local env (credentials are **not** stored in SQL files):
 

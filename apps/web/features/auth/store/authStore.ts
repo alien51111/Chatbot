@@ -11,6 +11,7 @@ interface AuthState {
   refreshExpiresAt: number | null;
   user: AuthUser | null;
   setSession: (session: AuthSession) => void;
+  updateUser: (user: AuthUser) => void;
   clearSession: () => void;
   isAuthenticated: () => boolean;
   isAccessTokenExpired: () => boolean;
@@ -33,6 +34,10 @@ export const useAuthStore = create<AuthState>()(
           refreshExpiresAt: session.refreshExpiresAt,
           user: session.user,
         }),
+      updateUser: (user) =>
+        set((state) => ({
+          user: state.user ? { ...state.user, ...user } : user,
+        })),
       clearSession: () =>
         set({
           accessToken: null,

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import { ApiAuth } from '../../../common/decorators/api-auth.decorator';
@@ -8,7 +8,7 @@ import { Permissions } from '../../../common/decorators/permissions.decorator';
 import { PERMISSIONS } from '../../../common/constants/permissions';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { Profile } from '../../../common/types/profile.types';
-import { UpdateUserRoleDto } from './dto/user.dto';
+import { InviteUserDto, UpdateUserDto, UpdateUserRoleDto } from './dto/user.dto';
 
 @ApiTags('Users')
 @ApiAuth()
@@ -36,6 +36,29 @@ export class UsersController {
     @CurrentCompany() companyId?: string,
   ) {
     return this.usersService.get(profile, id, companyId);
+  }
+
+  @Post('invite')
+  @Permissions(PERMISSIONS.USERS_WRITE)
+  @ApiOperation({ summary: 'Invite a new team member' })
+  invite(
+    @CurrentProfile() profile: Profile,
+    @Body() dto: InviteUserDto,
+    @CurrentCompany() companyId?: string,
+  ) {
+    return this.usersService.invite(profile, dto, companyId);
+  }
+
+  @Patch(':id')
+  @Permissions(PERMISSIONS.USERS_WRITE)
+  @ApiOperation({ summary: 'Update team member profile or status' })
+  update(
+    @CurrentProfile() profile: Profile,
+    @Param('id') id: string,
+    @Body() dto: UpdateUserDto,
+    @CurrentCompany() companyId?: string,
+  ) {
+    return this.usersService.update(profile, id, dto, companyId);
   }
 
   @Patch(':id/role')

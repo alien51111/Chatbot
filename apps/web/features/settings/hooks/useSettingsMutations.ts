@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
 import {
   fetchAiSettings,
@@ -20,6 +21,7 @@ export function useGeneralSettingsQuery() {
   return useQuery({
     queryKey: queryKeys.settings.general,
     queryFn: fetchGeneralSettings,
+    enabled: isTenantApiReady(),
   });
 }
 
@@ -38,6 +40,7 @@ export function useNotificationPreferencesQuery() {
   return useQuery({
     queryKey: queryKeys.settings.notifications,
     queryFn: fetchNotificationPreferences,
+    enabled: isTenantApiReady(),
   });
 }
 
@@ -57,6 +60,7 @@ export function useAiSettingsQuery() {
   return useQuery({
     queryKey: queryKeys.settings.ai,
     queryFn: fetchAiSettings,
+    enabled: isTenantApiReady(),
   });
 }
 

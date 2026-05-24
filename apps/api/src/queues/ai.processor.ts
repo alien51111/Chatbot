@@ -1,10 +1,53 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
-import { Logger } from '@nestjs/common';
+import { BadRequestException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Job } from 'bullmq';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Job, Queue } from 'bullmq';
+import { randomUUID } from 'crypto';
 import { SupabaseService } from '../config/supabase.service';
 import { QUEUE_NAMES } from '../common/constants/roles';
+import { ConversationsService } from '../conversations/conversations.service';
 import { SocketEventsService } from '../socket/socket-events.service';
+import {
+  AiGenerationService,
+  ESCALATION_SUGGESTION,
+} from '../modules/v1/ai/ai-generation.service';
+import { GeminiApiError } from '../modules/v1/ai/gemini.util';
+import { IntegrationsService } from '../modules/v1/integrations/integrations.service';
+
+const ESCALATION_KEYWORDS = [
+  'talk to someone',
+  'talk to agent',
+  'human',
+  'real person',
+  'support',
+  'representative',
+  'help me please',
+  'not helpful',
+  'speak to someone',
+  'أريد أتكلم مع شخص',
+  'وصلني على موظف',
+  'أريد موظف',
+  'تكلم معي انسان',
+  'مو مفيد',
+  'ما ساعدتني',
+  'أريد دعم',
+  'كلمني شخص',
+  'محتاج مساعدة بشرية',
+  'ابي اتكلم مع احد',
+  'وين الدعم',
+];
+
+const HANDOFF_MESSAGE =
+  'جاري تحويلك إلى موظف الدعم، يرجى الانتظار. / Connecting you to a support agent now. Please hold on.';
+
+function containsKeyword(text: string, keywords: string[]): boolean {
+  const lower = text.toLowerCase();
+  return keywords.some((keyword) => {
+    if (/[\u0600-\u06FF]/.test(keyword)) return text.includes(keyword);
+    return lower.includes(keyword.toLowerCase());
+  });
+}
 
 @Processor(QUEUE_NAMES.AI)
 export class AiProcessor extends WorkerHost {
@@ -14,6 +57,10 @@ export class AiProcessor extends WorkerHost {
     private readonly supabase: SupabaseService,
     private readonly socketEvents: SocketEventsService,
     private readonly config: ConfigService,
+    private readonly conversations: ConversationsService,
+    private readonly aiGeneration: AiGenerationService,
+    private readonly integrations: IntegrationsService,
+    @InjectQueue(QUEUE_NAMES.OUTBOUND) private readonly outboundQueue: Queue,
   ) {
     super();
   }
@@ -24,63 +71,218 @@ export class AiProcessor extends WorkerHost {
       return { skipped: true };
     }
 
-    const apiKey = this.config.get<string>('GEMINI_API_KEY');
-    if (!apiKey) {
-      this.logger.warn('GEMINI_API_KEY not set — skipping AI job');
-      return { skipped: true, reason: 'no_api_key' };
-    }
-
     const { conversationId, messageId } = job.data;
 
-    const { data: message } = await this.supabase.client
+    const { data: conversation, error: convError } = await this.supabase.client
+      .from('conversations')
+      .select('id, channel, company_id, customer_ref')
+      .eq('id', conversationId)
+      .single();
+
+    if (convError || !conversation) {
+      throw new Error(`Conversation not found: ${conversationId}`);
+    }
+
+    const companyId = conversation.company_id as string | null;
+    const aiConfig = await this.aiGeneration.loadWorkspaceAiConfig(companyId);
+
+    if (!aiConfig.enabled) {
+      this.logger.warn({ conversationId }, 'AI disabled for workspace — skipping');
+      return { skipped: true, reason: 'ai_disabled' };
+    }
+
+    const { data: message, error: msgError } = await this.supabase.client
       .from('messages')
       .select('body')
       .eq('id', messageId)
       .single();
 
-    const prompt = message?.body ?? '';
-
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-        }),
-      },
-    );
-
-    if (!response.ok) {
-      throw new Error(`Gemini API error: ${response.status}`);
+    if (msgError || !message) {
+      throw new Error(`Message not found: ${messageId}`);
     }
 
-    const result = await response.json();
-    const aiText =
-      result.candidates?.[0]?.content?.parts?.[0]?.text ??
-      'Sorry, I could not generate a response.';
+    const customerMessage = message.body ?? '';
 
-    const { data: aiMessage } = await this.supabase.client
+    if (containsKeyword(customerMessage, ESCALATION_KEYWORDS)) {
+      await this.conversations.escalateConversation(conversationId);
+      const handoffMessage = await this.persistAndDeliverAiReply({
+        conversation,
+        body: HANDOFF_MESSAGE,
+        sourceMessageId: messageId,
+        needsAiReview: false,
+        escalated: true,
+      });
+
+      return { conversationId, escalated: true, aiMessageId: handoffMessage?.id };
+    }
+
+    let history:
+      | Array<{ role: 'user' | 'assistant'; text: string }>
+      | undefined;
+
+    if (aiConfig.useCustomerHistory) {
+      history = await this.buildHistoryContext(conversationId, messageId);
+    }
+
+    let aiText: string;
+    let needsAiReview = false;
+
+    try {
+      const result = await this.aiGeneration.generateReply({
+        companyId: companyId ?? '',
+        customerMessage,
+        history,
+      });
+      aiText = result.text;
+      needsAiReview = result.needsAiReview;
+    } catch (error) {
+      if (error instanceof BadRequestException) {
+        this.logger.warn({ conversationId, err: error.message }, 'AI generation skipped');
+        return { skipped: true, reason: 'configuration_error' };
+      }
+      if (error instanceof GeminiApiError) {
+        this.logger.error(
+          { conversationId, status: error.status, err: error.detail },
+          'Gemini API failed',
+        );
+        return { skipped: true, reason: 'gemini_error' };
+      }
+      throw error;
+    }
+
+    if (needsAiReview) {
+      await this.supabase.client
+        .from('conversations')
+        .update({ needs_ai_review: true })
+        .eq('id', conversationId);
+    }
+
+    const aiMessage = await this.persistAndDeliverAiReply({
+      conversation,
+      body: aiText,
+      sourceMessageId: messageId,
+      needsAiReview,
+    });
+
+    return { conversationId, aiMessageId: aiMessage?.id, needsAiReview };
+  }
+
+  private async buildHistoryContext(
+    conversationId: string,
+    currentMessageId: string,
+  ): Promise<Array<{ role: 'user' | 'assistant'; text: string }>> {
+    const { data: rows } = await this.supabase.client
+      .from('messages')
+      .select('sender_type, body, created_at')
+      .eq('conversation_id', conversationId)
+      .neq('id', currentMessageId)
+      .order('created_at', { ascending: false })
+      .limit(10);
+
+    if (!rows?.length) return [];
+
+    return [...rows]
+      .reverse()
+      .map((row) => {
+        const text = row.body ?? '';
+        if (!text.trim()) return null;
+        const role: 'user' | 'assistant' =
+          row.sender_type === 'customer' ? 'user' : 'assistant';
+        return { role, text };
+      })
+      .filter((row): row is { role: 'user' | 'assistant'; text: string } => row !== null);
+  }
+
+  private async resolveChannelCredentials(
+    companyId: string | null,
+    channel: string,
+  ): Promise<{ phoneNumberId?: string; accessToken?: string }> {
+    return this.integrations.resolveOutboundCredentials(companyId, channel);
+  }
+
+  private async persistAndDeliverAiReply(params: {
+    conversation: Record<string, unknown>;
+    body: string;
+    sourceMessageId: string;
+    needsAiReview?: boolean;
+    escalated?: boolean;
+  }) {
+    const conversationId = String(params.conversation.id);
+    const channel = String(params.conversation.channel);
+    const companyId = (params.conversation.company_id as string | null) ?? null;
+    const idempotencyKey = randomUUID();
+    const text = params.body.trim();
+    if (!text) return null;
+
+    const { data: row, error } = await this.supabase.client
       .from('messages')
       .insert({
         conversation_id: conversationId,
-        channel: 'whatsapp',
+        idempotency_key: idempotencyKey,
+        channel,
         sender_type: 'ai',
         content_type: 'text',
-        body: aiText,
-        status: 'delivered',
-        metadata: { sourceMessageId: messageId, draft: true },
+        body: text,
+        status: 'queued',
+        sent_at: new Date().toISOString(),
+        metadata: {
+          sourceMessageId: params.sourceMessageId,
+          draft: params.needsAiReview ?? false,
+          escalated: params.escalated ?? false,
+        },
       })
       .select('*')
       .single();
 
-    this.socketEvents.emitToConversation(conversationId, 'ai:response_ready', {
+    if (error || !row) {
+      this.logger.error({ conversationId, err: error }, 'Failed to persist AI message');
+      return null;
+    }
+
+    await this.supabase.client
+      .from('conversations')
+      .update({
+        last_message_at: row.created_at,
+        last_message_snippet: text.slice(0, 120),
+        unread_count: 0,
+        source: 'ai',
+      })
+      .eq('id', conversationId);
+
+    const credentials = await this.resolveChannelCredentials(companyId, channel);
+
+    await this.outboundQueue.add('send', {
+      messageId: row.id,
       conversationId,
-      messageId: aiMessage?.id,
-      body: aiText,
-      draft: true,
+      idempotencyKey,
+      channel,
+      recipientRef: params.conversation.customer_ref,
+      text,
+      phoneNumberId: credentials.phoneNumberId,
+      accessToken: credentials.accessToken,
     });
 
-    return { conversationId, aiMessageId: aiMessage?.id };
+    this.socketEvents.emitToConversation(conversationId, 'message:new', {
+      id: row.id,
+      conversationId,
+      body: text,
+      senderType: row.sender_type,
+      contentType: row.content_type,
+      status: row.status,
+      createdAt: row.created_at,
+    });
+
+    this.socketEvents.emitToConversation(conversationId, 'ai:response_ready', {
+      conversationId,
+      messageId: row.id,
+      body: text,
+      draft: params.needsAiReview ?? false,
+      needsAiReview: params.needsAiReview ?? false,
+      escalated: params.escalated ?? false,
+    });
+
+    return row;
   }
 }
+
+export { ESCALATION_SUGGESTION, HANDOFF_MESSAGE };

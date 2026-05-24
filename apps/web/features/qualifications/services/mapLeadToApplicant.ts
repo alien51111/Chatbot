@@ -62,9 +62,11 @@ export function mapLeadToApplicant(lead: ApiLead, index: number): Applicant {
     criteria: EMPTY_CRITERIA,
   });
 
+  const withLead = { ...base, leadId: lead.id, createdAt: lead.createdAt };
+
   if (criteriaRows.length > 0) {
-    return { ...base, criteriaRows };
+    return { ...withLead, criteriaRows };
   }
 
-  return { ...base, criteriaRows: criteriaRowsFrom(EMPTY_CRITERIA) };
+  return { ...withLead, criteriaRows: criteriaRowsFrom(EMPTY_CRITERIA) };
 }

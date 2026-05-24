@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { connectSocket } from "@/services/socket/client";
 import { ensureValidAccessSession, meRequest } from "../services/authApi";
 import { useAuthStore, waitForAuthHydration } from "../store/authStore";
+import { isApiConfigured } from "@/services/api/client";
 import styles from "./AuthGate.module.css";
 
 const AUTH_ROUTES = new Set(["/login", "/signup", "/forgot-password"]);
@@ -39,7 +40,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
         const { user: freshUser } = await meRequest();
         if (!cancelled) {
           setSession({ ...session, user: freshUser });
-          connectSocket(session.accessToken);
+          if (freshUser.companyId || !isApiConfigured()) {
+            connectSocket(session.accessToken);
+          }
         }
       } catch {
         if (!cancelled) clearSession();

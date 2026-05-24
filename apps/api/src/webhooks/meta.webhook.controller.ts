@@ -6,10 +6,10 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import { RawBodyRequest } from '../common/types/raw-body.types';
 import { Public } from '../common/decorators/roles.decorator';
+import { IntegrationsService } from '../modules/v1/integrations/integrations.service';
 import { WebhooksService } from './webhooks.service';
 
 @Controller('webhooks/meta')
@@ -17,18 +17,22 @@ import { WebhooksService } from './webhooks.service';
 export class MetaWebhookController {
   constructor(
     private readonly webhooksService: WebhooksService,
-    private readonly config: ConfigService,
+    private readonly integrations: IntegrationsService,
   ) {}
 
   @Get()
-  verify(
+  async verify(
     @Query('hub.mode') mode: string,
     @Query('hub.verify_token') token: string,
     @Query('hub.challenge') challenge: string,
   ) {
-    const verifyToken = this.config.get<string>('META_VERIFY_TOKEN');
-    if (mode === 'subscribe' && token === verifyToken) {
-      return challenge;
+    const channels = ['facebook', 'instagram'] as const;
+    if (mode === 'subscribe') {
+      for (const channel of channels) {
+        if (await this.integrations.matchesVerifyToken(channel, token)) {
+          return challenge;
+        }
+      }
     }
     throw new ForbiddenException('Verification failed');
   }
@@ -39,11 +43,14 @@ export class MetaWebhookController {
     const rawBody = req.rawBody ?? Buffer.from(JSON.stringify(req.body));
     const signature = req.headers['x-hub-signature-256'] as string | undefined;
 
-    if (!this.webhooksService.verifySignature(rawBody, signature)) {
+    const integration = await this.webhooksService.resolveMetaIntegration(req.body);
+    const appSecret = this.integrations.resolveAppSecret(integration);
+
+    if (!this.webhooksService.verifySignature(rawBody, signature, appSecret)) {
       throw new ForbiddenException('Invalid webhook signature');
     }
 
-    await this.webhooksService.handleMetaPayload(req.body);
+    await this.webhooksService.handleMetaPayload(req.body, integration);
     return { status: 'ok' };
   }
 }

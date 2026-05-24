@@ -1,8 +1,13 @@
-import { apiFetch, getApiBaseUrl } from "@/services/api/client";
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { apiFetch, isTenantApiReady } from "@/services/api/client";
+import { queryKeys } from "@/services/api/queryKeys";
+import type { FlowAnswerRecord } from "@/lib/flowAnswersStore";
 import type { QualificationPayload } from "@/features/automated-flows/types/flowTypes";
 
 function isApiEnabled() {
-  return Boolean(getApiBaseUrl());
+  return isTenantApiReady();
 }
 
 export async function submitQualification(payload: QualificationPayload): Promise<void> {
@@ -55,12 +60,19 @@ export type FlowAnswerRow = {
   createdAt: string;
 };
 
-export async function fetchLeads(params?: {
+export type LeadsListParams = {
   limit?: number;
   offset?: number;
   qualificationStatus?: string;
   search?: string;
-}): Promise<{ leads: ApiLead[]; total: number }> {
+};
+
+export type LeadsListResponse = {
+  leads: ApiLead[];
+  total: number;
+};
+
+export async function fetchLeads(params?: LeadsListParams): Promise<LeadsListResponse> {
   if (!isApiEnabled()) {
     return { leads: [], total: 0 };
   }
@@ -80,6 +92,44 @@ export async function fetchLeadFlowAnswers(leadId: string): Promise<{ answers: F
     return { answers: [] };
   }
   return apiFetch(`/leads/${leadId}/flow-answers`);
+}
+
+function mapNodeType(raw: string | null): FlowAnswerRecord["nodeType"] {
+  if (raw === "questionYesNo" || raw === "questionFreeText" || raw === "questionMultipleChoice") {
+    return raw;
+  }
+  return "questionFreeText";
+}
+
+export function mapFlowAnswerRows(rows: FlowAnswerRow[]): FlowAnswerRecord[] {
+  return rows.map((row) => ({
+    questionText: row.questionText,
+    answer: row.answerValue,
+    flowName: row.nodeType ?? "Automated Flow",
+    nodeType: mapNodeType(row.nodeType),
+    answeredAt: row.createdAt,
+  }));
+}
+
+export function useLeadsQuery(params?: LeadsListParams) {
+  return useQuery({
+    queryKey: queryKeys.qualifications.applicants({
+      limit: String(params?.limit ?? 100),
+      offset: String(params?.offset ?? 0),
+      qualificationStatus: params?.qualificationStatus ?? "",
+      search: params?.search ?? "",
+    }),
+    queryFn: () => fetchLeads(params),
+    enabled: isApiEnabled(),
+  });
+}
+
+export function useLeadFlowAnswersQuery(leadId: string | null | undefined) {
+  return useQuery({
+    queryKey: queryKeys.qualifications.flowAnswers(leadId ?? ""),
+    queryFn: () => fetchLeadFlowAnswers(leadId!),
+    enabled: isApiEnabled() && Boolean(leadId),
+  });
 }
 
 export { isApiEnabled as isQualificationsApiEnabled };

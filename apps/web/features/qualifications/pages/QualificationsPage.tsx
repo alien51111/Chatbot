@@ -4,16 +4,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import styles from "./QualificationsPage.module.css";
 import { DownloadIcon, FilterIcon, SearchIcon } from "@/components/icons";
 import {
-  QUALIFICATION_APPLICANTS as APPLICANTS,
   type Status,
   type Channel,
   type Period,
   type CriterionRow,
-  type Applicant,
 } from "@/features/qualifications/services/qualificationApplicants";
 import {
-  fetchLeads,
-  isQualificationsApiEnabled,
+  useLeadsQuery,
+  useLeadFlowAnswersQuery,
+  mapFlowAnswerRows,
 } from "@/features/qualifications/services/qualificationsApi";
 import { mapLeadToApplicant } from "@/features/qualifications/services/mapLeadToApplicant";
 import {
@@ -21,10 +20,11 @@ import {
   getQualificationLeadsByChannel,
   getQualificationPreviousVolume,
   qualTrendLabel,
-} from "@/features/dashboard/services/platformActivity";
+} from "@/features/qualifications/services/qualificationMetrics";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import { QUAL_PERIOD_KEYS } from "@/lib/i18n/translations";
-import { getFlowAnswersForLead, type FlowAnswerRecord } from "@/lib/flowAnswersStore";
+import { QueryBoundary } from "@/features/layout";
+import { usePageQuery } from "@/lib/hooks/usePageQuery";
 
 const BRAND_GREEN = "#c2cd23";
 const NOT_QUALIFIED_RED = "#e05252";
@@ -142,7 +142,17 @@ function scorePercent(rows: CriterionRow[]) {
 
 export default function QualificationsPage() {
   const { t } = useLanguage();
-  const [applicants, setApplicants] = useState<Applicant[]>(APPLICANTS);
+  const leadsQuery = useLeadsQuery({ limit: 100 });
+  const pageQuery = usePageQuery(leadsQuery, {
+    isEmpty: () => false,
+    errorFallback: t("qual.error.loadLeadsFailed"),
+  });
+
+  const applicants = useMemo(
+    () => leadsQuery.data?.leads.map((lead, index) => mapLeadToApplicant(lead, index)) ?? [],
+    [leadsQuery.data?.leads],
+  );
+
   const [activeTime, setActiveTime] = useState<Period>("week");
   const [periodFilterOpen, setPeriodFilterOpen] = useState(false);
   const periodFilterRef = useRef<HTMLDivElement>(null);
@@ -157,19 +167,12 @@ export default function QualificationsPage() {
   const [applicantFiltersOpen, setApplicantFiltersOpen] = useState(false);
   const applicantFilterRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!isQualificationsApiEnabled()) return;
-    void fetchLeads({ limit: 100 })
-      .then(({ leads }) => {
-        if (leads.length === 0) return;
-        setApplicants(leads.map((lead, index) => mapLeadToApplicant(lead, index)));
-      })
-      .catch(() => undefined);
-  }, []);
+  const leadsByChannel = useMemo(() => getQualificationLeadsByChannel(applicants), [applicants]);
 
-  const leadsByChannel = useMemo(() => getQualificationLeadsByChannel(), []);
-
-  const activeData = useMemo(() => getQualificationVolumeSeries(activeTime), [activeTime]);
+  const activeData = useMemo(
+    () => getQualificationVolumeSeries(applicants, activeTime),
+    [applicants, activeTime],
+  );
   const chartLabels = activeData.labels;
   const periodPhrase = t(QUAL_PERIOD_KEYS[activeTime]);
 
@@ -210,7 +213,7 @@ export default function QualificationsPage() {
   }, [activeData]);
 
   const statTiles = useMemo(() => {
-    const prev = getQualificationPreviousVolume(activeTime);
+    const prev = getQualificationPreviousVolume(applicants, activeTime);
     const tA = qualTrendLabel(
       latestTotals.totalAssessed,
       prev.q + prev.nq + prev.p
@@ -248,7 +251,7 @@ export default function QualificationsPage() {
         tone: "neutralLight" as const,
       },
     ];
-  }, [latestTotals, activeTime, t]);
+  }, [latestTotals, activeTime, applicants, t]);
 
   const chartWidth = 560;
   const chartHeight = 260;
@@ -358,15 +361,11 @@ export default function QualificationsPage() {
 
   const selectedApplicant = applicants.find((applicant) => applicant.id === selectedApplicantId) ?? null;
   const selectedScore = selectedApplicant ? scorePercent(selectedApplicant.criteriaRows) : null;
-  const [flowAnswers, setFlowAnswers] = useState<FlowAnswerRecord[]>([]);
-
-  useEffect(() => {
-    if (!selectedApplicant) {
-      setFlowAnswers([]);
-      return;
-    }
-    setFlowAnswers(getFlowAnswersForLead(String(selectedApplicant.id)));
-  }, [selectedApplicant]);
+  const flowAnswersQuery = useLeadFlowAnswersQuery(selectedApplicant?.leadId);
+  const flowAnswers = useMemo(
+    () => mapFlowAnswerRows(flowAnswersQuery.data?.answers ?? []),
+    [flowAnswersQuery.data?.answers],
+  );
 
   const handleCopy = async (value: string, field: "phone" | "email") => {
     try {
@@ -457,6 +456,14 @@ export default function QualificationsPage() {
         </div>
       </header>
 
+      <QueryBoundary
+        isLoading={pageQuery.isLoading}
+        isError={pageQuery.isError}
+        errorMessage={pageQuery.errorMessage}
+        isEmpty={pageQuery.isEmpty}
+        skeletonRows={10}
+        skeletonShowHeader
+      >
       <section className={styles.mainSplit}>
         <div className={styles.leftPane}>
           <section className={styles.statsRow}>
@@ -818,6 +825,7 @@ export default function QualificationsPage() {
           </section>
         </div>
       </section>
+      </QueryBoundary>
 
       {selectedApplicant && selectedScore && scoreCirc && (
         <div className={styles.panelLayer} role="presentation">
