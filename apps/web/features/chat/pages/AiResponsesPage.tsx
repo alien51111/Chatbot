@@ -64,6 +64,7 @@ import { buildAiReviewThread } from "@/features/chat/services/mapMessagesToThrea
 import { useTeamMembersQuery, type TeamMemberOption } from "@/features/chat/services/teamApi";
 import type { PlatformConversation } from "@/features/chat/services/platformConversations";
 import type { ApiConversation } from "@/services/socket/types";
+import { useCompanySettings } from "@/lib/context/CompanySettingsContext";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import type { TranslationKey } from "@/lib/i18n/translations";
 import { useIsNarrowMobile } from "@/hooks/useIsNarrowMobile";
@@ -157,12 +158,13 @@ function aiListHeading(
 function mapApiAiConversations(
   rows: ApiConversation[],
   teamMembers: TeamMemberOption[],
+  timeZone: string,
 ): PlatformConversation[] {
   return rows
     .filter((row) => row.source === "ai")
     .map((row) => {
       const member = teamMembers.find((m) => m.id === row.assignedAgentId);
-      return mapConversationToPlatform(row, member?.fullName);
+      return mapConversationToPlatform(row, member?.fullName, timeZone);
     });
 }
 
@@ -179,6 +181,7 @@ function datasetPayloadFromRecord(dataset: KnowledgeDataset): UpdateKnowledgeDat
 
 export default function AIResponsesPage() {
   const { t } = useLanguage();
+  const { workspaceTimezone } = useCompanySettings();
   const router = useRouter();
   const isMobile = useIsNarrowMobile();
   const [mode, setMode] = useState<"chat" | "knowledge">("chat");
@@ -222,7 +225,7 @@ export default function AIResponsesPage() {
 
   const isTrashView = menuFilter === "trash";
   const inboxQuery = useConversationsQuery({ limit: 100, inTrash: false });
-  const trashQuery = useConversationsQuery({ limit: 100, inTrash: true });
+  const trashQuery = useConversationsQuery({ limit: 100, inTrash: true }, { enabled: isTrashView });
   const activeListQuery = isTrashView ? trashQuery : inboxQuery;
 
   const knowledgeQuery = useKnowledgeDatasetsQuery();
@@ -250,18 +253,18 @@ export default function AIResponsesPage() {
   );
 
   const aiConversations = useMemo(
-    () => mapApiAiConversations(activeListQuery.data?.conversations ?? [], teamMembers),
-    [activeListQuery.data?.conversations, teamMembers],
+    () => mapApiAiConversations(activeListQuery.data?.conversations ?? [], teamMembers, workspaceTimezone),
+    [activeListQuery.data?.conversations, teamMembers, workspaceTimezone],
   );
 
   const inboxAiConversations = useMemo(
-    () => mapApiAiConversations(inboxQuery.data?.conversations ?? [], teamMembers),
-    [inboxQuery.data?.conversations, teamMembers],
+    () => mapApiAiConversations(inboxQuery.data?.conversations ?? [], teamMembers, workspaceTimezone),
+    [inboxQuery.data?.conversations, teamMembers, workspaceTimezone],
   );
 
   const trashAiConversations = useMemo(
-    () => mapApiAiConversations(trashQuery.data?.conversations ?? [], teamMembers),
-    [trashQuery.data?.conversations, teamMembers],
+    () => mapApiAiConversations(trashQuery.data?.conversations ?? [], teamMembers, workspaceTimezone),
+    [trashQuery.data?.conversations, teamMembers, workspaceTimezone],
   );
 
   useEffect(() => {
@@ -395,8 +398,12 @@ export default function AIResponsesPage() {
 
   const thread: AiReviewThread | undefined = useMemo(() => {
     if (!selectedId || !selectedApiConversation) return undefined;
-    return buildAiReviewThread(selectedApiConversation, messagesQuery.data?.messages ?? []);
-  }, [selectedId, selectedApiConversation, messagesQuery.data?.messages]);
+    return buildAiReviewThread(
+      selectedApiConversation,
+      messagesQuery.data?.messages ?? [],
+      workspaceTimezone,
+    );
+  }, [selectedId, selectedApiConversation, messagesQuery.data?.messages, workspaceTimezone]);
 
   const afterFilterNav = (goList: boolean) => {
     if (isMobile) setMobilePanel(goList ? "list" : "filters");

@@ -12,7 +12,6 @@ import { UserRole } from '../common/constants/roles';
 import {
   ForgotPasswordDto,
   LoginDto,
-  RegisterDto,
   ResetPasswordDto,
   SetPasswordDto,
   UpdatePasswordDto,
@@ -229,60 +228,6 @@ export class AuthService {
     return this.issueSession(user);
   }
 
-  async register(dto: RegisterDto) {
-    const email = this.normalizeEmail(dto.email);
-    const existing = await this.findUserByEmail(email);
-    if (existing) {
-      throw new BadRequestException('Email is already registered');
-    }
-
-    const name = dto.fullName?.trim() || email.split('@')[0] || 'User';
-    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
-
-    const { data: user, error } = await this.supabase.client
-      .from('users')
-      .insert({
-        name,
-        email,
-        password_hash: passwordHash,
-        role: 'agent',
-        status: 'active',
-      })
-      .select('id, name, email, password_hash, role, status, created_at')
-      .single();
-
-    if (error || !user) {
-      throw new BadRequestException(error?.message ?? 'Registration failed');
-    }
-
-    await this.supabase.client.from('profiles').upsert(
-      {
-        id: user.id,
-        email: user.email,
-        full_name: name,
-        role: 'agent',
-        is_active: true,
-        ...(dto.companyId ? { company_id: dto.companyId } : {}),
-      },
-      { onConflict: 'id' },
-    ).then(({ error: profileError }) => {
-      if (profileError) {
-        console.warn(JSON.stringify({ level: 'warn', msg: 'profiles upsert skipped', error: profileError.message }));
-      }
-    });
-
-    if (dto.companyId) {
-      await this.supabase.client.from('company_members').insert({
-        company_id: dto.companyId,
-        profile_id: user.id,
-        role: 'agent',
-        is_active: true,
-      });
-    }
-
-    return this.issueSession(user as AuthUserRecord);
-  }
-
   async logout(accessToken: string, refreshToken?: string) {
     if (accessToken && !this.tokenRevocation.isRevoked(accessToken)) {
       const decoded = jwt.decode(accessToken);
@@ -402,50 +347,41 @@ export class AuthService {
   }
 
   async updateProfile(profile: Profile, dto: UpdateProfileDto) {
-    const fullName = dto.fullName?.trim();
-    const email = dto.email ? this.normalizeEmail(dto.email) : undefined;
-
-    if (!fullName && !email) {
-      throw new BadRequestException('Nothing to update');
-    }
-
-    if (email && email !== profile.email) {
-      const existing = await this.findUserByEmail(email);
-      if (existing && existing.id !== profile.id) {
-        throw new ConflictException('Email is already in use');
+    if (dto.email !== undefined) {
+      const requestedEmail = dto.email ? this.normalizeEmail(dto.email) : '';
+      if (requestedEmail && requestedEmail !== profile.email) {
+        throw new BadRequestException('Email address cannot be changed from profile settings');
       }
     }
 
-    const userPatch: Record<string, unknown> = {};
-    if (fullName) userPatch.name = fullName;
-    if (email) userPatch.email = email;
+    const fullName = dto.fullName?.trim();
 
-    if (Object.keys(userPatch).length > 0) {
-      const { error: userError } = await this.supabase.client
-        .from('users')
-        .update(userPatch)
-        .eq('id', profile.id);
-
-      if (userError) throw new BadRequestException(userError.message);
+    if (!fullName) {
+      throw new BadRequestException('Nothing to update');
     }
 
-    const profilePatch: Record<string, unknown> = {};
-    if (fullName) profilePatch.full_name = fullName;
-    if (email) profilePatch.email = email;
+    const userPatch: Record<string, unknown> = { name: fullName };
 
-    if (Object.keys(profilePatch).length > 0) {
-      await this.supabase.client.from('profiles').upsert(
-        {
-          id: profile.id,
-          email: email ?? profile.email,
-          full_name: fullName ?? profile.full_name,
-          role: profile.role,
-          is_active: profile.is_active,
-          company_id: profile.company_id,
-        },
-        { onConflict: 'id' },
-      );
-    }
+    const { error: userError } = await this.supabase.client
+      .from('users')
+      .update(userPatch)
+      .eq('id', profile.id);
+
+    if (userError) throw new BadRequestException(userError.message);
+
+    const { error: profileError } = await this.supabase.client.from('profiles').upsert(
+      {
+        id: profile.id,
+        email: profile.email,
+        full_name: fullName,
+        role: profile.role,
+        is_active: profile.is_active,
+        company_id: profile.company_id,
+      },
+      { onConflict: 'id' },
+    );
+
+    if (profileError) throw new BadRequestException(profileError.message);
 
     this.invalidateProfileCache(profile.id);
     const updated = await this.loadProfile(profile.id, { skipCache: true });

@@ -66,6 +66,9 @@ export type GenerateAiReplyInput = {
   history?: KnowledgePreviewHistoryItem[];
   datasetDraft?: KnowledgeDataset;
   previewDatasetId?: string;
+  workspaceInstruction?: string;
+  /** When false, omit automatic human-handoff suggestions (e.g. outside business hours). */
+  allowHumanEscalation?: boolean;
 };
 
 export type GenerateAiReplyResult = {
@@ -171,8 +174,15 @@ export class AiGenerationService {
     };
   }
 
-  buildSystemInstruction(systemPrompt: string, knowledgeContext: string): string {
+  buildSystemInstruction(
+    systemPrompt: string,
+    knowledgeContext: string,
+    workspaceInstruction?: string,
+  ): string {
     const parts = [systemPrompt.trim()];
+    if (workspaceInstruction?.trim()) {
+      parts.push(workspaceInstruction.trim());
+    }
     if (knowledgeContext.trim()) {
       parts.push(
         'Use the following company knowledge when answering. Prefer facts from this knowledge over general assumptions. If the answer is not in the knowledge base, say you do not have that information.',
@@ -231,7 +241,11 @@ export class AiGenerationService {
     });
 
     const knowledgeContext = buildKnowledgeContext(datasets, { includeDatasetIds: includeIds });
-    const systemInstruction = this.buildSystemInstruction(aiConfig.systemPrompt, knowledgeContext);
+    const systemInstruction = this.buildSystemInstruction(
+      aiConfig.systemPrompt,
+      knowledgeContext,
+      input.workspaceInstruction,
+    );
 
     const history =
       aiConfig.useCustomerHistory || input.history?.length ? (input.history ?? []) : [];
@@ -267,7 +281,8 @@ export class AiGenerationService {
       'Sorry, I could not generate a response.';
 
     let needsAiReview = false;
-    if (aiConfig.suggestEscalation && detectEscalationSignals(text)) {
+    const allowHumanEscalation = input.allowHumanEscalation ?? true;
+    if (aiConfig.suggestEscalation && allowHumanEscalation && detectEscalationSignals(text)) {
       text = `${text.trim()}\n\n${ESCALATION_SUGGESTION}`;
       needsAiReview = true;
     }

@@ -112,11 +112,14 @@ function listParamsKey(params?: ConversationsListParams): Record<string, string>
   };
 }
 
-export function useConversationsQuery(params?: ConversationsListParams) {
+export function useConversationsQuery(
+  params?: ConversationsListParams,
+  options?: { enabled?: boolean },
+) {
   return useQuery({
     queryKey: queryKeys.conversations.list(listParamsKey(params)),
     queryFn: () => fetchConversations(params),
-    enabled: isApiEnabled(),
+    enabled: isApiEnabled() && (options?.enabled ?? true),
   });
 }
 

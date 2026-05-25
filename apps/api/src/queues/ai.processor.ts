@@ -14,6 +14,7 @@ import {
 } from '../modules/v1/ai/ai-generation.service';
 import { GeminiApiError } from '../modules/v1/ai/gemini.util';
 import { IntegrationsService } from '../modules/v1/integrations/integrations.service';
+import { loadWorkspaceContext } from '../common/helpers/workspace-context';
 
 const ESCALATION_KEYWORDS = [
   'talk to someone',
@@ -40,6 +41,10 @@ const ESCALATION_KEYWORDS = [
 
 const HANDOFF_MESSAGE =
   'جاري تحويلك إلى موظف الدعم، يرجى الانتظار. / Connecting you to a support agent now. Please hold on.';
+
+function buildOutsideHoursMessage(nextOpenLabel: string): string {
+  return `شكراً لتواصلكم. نحن حالياً خارج ساعات العمل وسنعود إليكم ${nextOpenLabel}. / Thank you for reaching out. We're currently closed and will get back to you ${nextOpenLabel}.`;
+}
 
 function containsKeyword(text: string, keywords: string[]): boolean {
   const lower = text.toLowerCase();
@@ -84,6 +89,7 @@ export class AiProcessor extends WorkerHost {
     }
 
     const companyId = conversation.company_id as string | null;
+    const workspace = await loadWorkspaceContext(this.supabase, companyId);
     const aiConfig = await this.aiGeneration.loadWorkspaceAiConfig(companyId);
 
     if (!aiConfig.enabled) {
@@ -104,6 +110,28 @@ export class AiProcessor extends WorkerHost {
     const customerMessage = message.body ?? '';
 
     if (containsKeyword(customerMessage, ESCALATION_KEYWORDS)) {
+      if (workspace && !workspace.isOpen) {
+        const outsideHoursMessage = await this.persistAndDeliverAiReply({
+          conversation,
+          body: buildOutsideHoursMessage(workspace.nextOpenLabel),
+          sourceMessageId: messageId,
+          needsAiReview: true,
+          outsideHours: true,
+        });
+
+        await this.supabase.client
+          .from('conversations')
+          .update({ needs_ai_review: true, status: 'open' })
+          .eq('id', conversationId);
+
+        return {
+          conversationId,
+          escalated: false,
+          outsideHours: true,
+          aiMessageId: outsideHoursMessage?.id,
+        };
+      }
+
       await this.conversations.escalateConversation(conversationId);
       const handoffMessage = await this.persistAndDeliverAiReply({
         conversation,
@@ -132,6 +160,8 @@ export class AiProcessor extends WorkerHost {
         companyId: companyId ?? '',
         customerMessage,
         history,
+        workspaceInstruction: workspace?.aiInstruction,
+        allowHumanEscalation: workspace?.isOpen ?? true,
       });
       aiText = result.text;
       needsAiReview = result.needsAiReview;
@@ -206,6 +236,7 @@ export class AiProcessor extends WorkerHost {
     sourceMessageId: string;
     needsAiReview?: boolean;
     escalated?: boolean;
+    outsideHours?: boolean;
   }) {
     const conversationId = String(params.conversation.id);
     const channel = String(params.conversation.channel);
@@ -229,6 +260,7 @@ export class AiProcessor extends WorkerHost {
           sourceMessageId: params.sourceMessageId,
           draft: params.needsAiReview ?? false,
           escalated: params.escalated ?? false,
+          outsideHours: params.outsideHours ?? false,
         },
       })
       .select('*')

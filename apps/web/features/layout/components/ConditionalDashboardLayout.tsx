@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { AuthGate } from "@/features/auth/components/AuthGate";
 import DashboardLayout from "./DashboardLayout";
 
-const AUTH_ROUTES = new Set(["/login", "/signup", "/forgot-password"]);
+const AUTH_ROUTES = new Set(["/login", "/forgot-password", "/set-password", "/reset-password"]);
 
 export default function ConditionalDashboardLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();

@@ -1,3 +1,4 @@
+import { formatRelativeTimeInTimeZone } from "@/lib/datetime/formatInTimeZone";
 import type { ApiConversation } from "@/services/socket/types";
 import type {
   PlatformChannel,
@@ -11,18 +12,6 @@ function mapChannel(raw: string): PlatformChannel {
   if (c === "facebook" || c === "messenger") return "Facebook";
   if (c === "instagram") return "Instagram";
   return "WhatsApp";
-}
-
-function formatTimeLabel(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const diffMs = Date.now() - new Date(iso).getTime();
-  const mins = Math.floor(diffMs / 60_000);
-  if (mins < 1) return "Just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 48) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  return `${days}d ago`;
 }
 
 function ageDays(iso: string | null | undefined): number {
@@ -55,6 +44,7 @@ function mapActivityStatus(
 export function mapConversationToPlatform(
   conv: ApiConversation,
   assigneeName?: string | null,
+  timeZone?: string,
 ): PlatformConversation {
   const tags = conv.tags ?? [];
   const lastAt = conv.lastMessageAt ?? conv.updatedAt ?? conv.createdAt;
@@ -64,7 +54,7 @@ export function mapConversationToPlatform(
     source: conv.source === "ai" ? "ai" : "support",
     name: conv.customerName?.trim() || "Customer",
     snippet: conv.lastMessageSnippet?.trim() || "",
-    timeLabel: formatTimeLabel(lastAt),
+    timeLabel: formatRelativeTimeInTimeZone(lastAt, timeZone),
     daysAgo: ageDays(lastAt),
     channel: mapChannel(conv.channel),
     responseTimeMin: 0,

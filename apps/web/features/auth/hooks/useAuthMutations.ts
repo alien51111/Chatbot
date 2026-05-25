@@ -10,15 +10,11 @@ import {
   logoutRequest,
   resetPasswordRequest,
   setPasswordRequest,
-  signupRequest,
 } from "../services/authApi";
 import { useAuthStore } from "../store/authStore";
 import type {
-  AuthMessageResponse,
-  AuthSession,
   ForgotPasswordPayload,
   LoginCredentials,
-  SignupCredentials,
   TokenPasswordPayload,
 } from "../types/authTypes";
 
@@ -36,23 +32,6 @@ export function useLoginMutation() {
       setSession(session);
       connectSocket(session.accessToken);
       router.push("/dashboard");
-    },
-  });
-}
-
-export function useSignupMutation() {
-  const router = useRouter();
-  const setSession = useAuthStore((state) => state.setSession);
-
-  return useMutation({
-    mutationFn: (credentials: SignupCredentials) => signupRequest(credentials),
-    onSuccess: (result) => {
-      if ("accessToken" in result && result.accessToken) {
-        const session = result as AuthSession;
-        setSession(session);
-        connectSocket(session.accessToken);
-        router.push("/dashboard");
-      }
     },
   });
 }
@@ -91,5 +70,3 @@ export function useLogout() {
     router.push("/login");
   };
 }
-
-export type SignupMutationResult = AuthMessageResponse | AuthSession;

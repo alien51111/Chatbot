@@ -41,11 +41,11 @@ export async function markAllNotificationsRead(): Promise<void> {
   });
 }
 
-export function useNotificationsQuery(limit = 50) {
+export function useNotificationsQuery(limit = 50, enabled = true) {
   return useQuery({
     queryKey: queryKeys.notifications.list({ limit: String(limit) }),
     queryFn: () => fetchNotifications(limit),
-    enabled: isApiEnabled(),
+    enabled: isApiEnabled() && enabled,
   });
 }
 

@@ -38,7 +38,6 @@ export function apiRoleToUiRoleId(role: string): string {
 export function uiRoleIdToApiRole(roleId: string): string {
   if (roleId === "admin") return "admin";
   if (roleId === "loan_officer") return "loan_officer";
-  if (roleId === "custom") return "agent";
   return "support";
 }
 

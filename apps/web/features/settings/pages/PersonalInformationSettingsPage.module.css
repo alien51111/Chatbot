@@ -62,6 +62,18 @@
   box-shadow: 0 0 0 3px rgba(194, 205, 35, 0.12);
 }
 
+.inputLocked {
+  background: var(--content-bg-subtle, #f4f4f5);
+  color: var(--text-secondary);
+  cursor: not-allowed;
+}
+
+.fieldHint {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+}
+
 .primaryBtn,
 .secondaryBtn {
   border: none;

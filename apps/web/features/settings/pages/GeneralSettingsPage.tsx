@@ -61,8 +61,14 @@ export default function GeneralSettingsPage() {
   const [hours, setHours] = useState<DayState[]>(() => hoursFromApi(DEFAULT_BUSINESS_HOURS));
   const [timezone, setTimezone] = useState("Asia/Baghdad");
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
-  const { companyName, companyLogo, setCompanyName, setCompanyLogoFromFile, setCompanyLogoUrl } =
-    useCompanySettings();
+  const {
+    companyName,
+    companyLogo,
+    setCompanyName,
+    setCompanyLogoFromFile,
+    setCompanyLogoUrl,
+    setWorkspaceTimezone,
+  } = useCompanySettings();
   const { locale, setLocale, t } = useLanguage();
   const { data, isLoading } = useGeneralSettingsQuery();
   const updateMutation = useUpdateGeneralSettingsMutation();
@@ -75,11 +81,12 @@ export default function GeneralSettingsPage() {
       setCompanyLogoUrl(data.settings.logoUrl);
     }
     setTimezone(data.settings.timezone);
+    setWorkspaceTimezone(data.settings.timezone);
     setHours(hoursFromApi(data.settings.businessHours));
     if (data.settings.language === "en" || data.settings.language === "ar") {
       setLocale(data.settings.language as AppLocale);
     }
-  }, [data, setCompanyLogoUrl, setCompanyName, setLocale]);
+  }, [data, setCompanyLogoUrl, setCompanyName, setLocale, setWorkspaceTimezone]);
 
   const previewLetter = useMemo(() => firstGraphicLetter(companyName), [companyName]);
   const logoPreview = companyLogo || data?.settings.logoUrl || "";

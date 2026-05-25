@@ -18,6 +18,8 @@ export type TeamUser = {
 export type UsersListParams = {
   limit?: number;
   offset?: number;
+  /** When true, returns deactivated members as well (default: active only). */
+  includeInactive?: boolean;
 };
 
 export type UsersListResponse = {
@@ -57,6 +59,7 @@ function buildUsersQuery(params?: UsersListParams): string {
   const query = new URLSearchParams();
   if (params?.limit != null) query.set("limit", String(params.limit));
   if (params?.offset != null) query.set("offset", String(params.offset));
+  if (params?.includeInactive) query.set("includeInactive", "true");
   const suffix = query.toString();
   return suffix ? `?${suffix}` : "";
 }
@@ -117,7 +120,13 @@ export async function updateUserRole(
 }
 
 export async function deactivateUser(userId: string): Promise<UserResponse> {
-  return updateUser(userId, { isActive: false });
+  if (!isApiEnabled()) {
+    throw new Error("API is not configured");
+  }
+
+  return apiFetch<UserResponse>(`/users/${userId}`, {
+    method: "DELETE",
+  });
 }
 
 export function useUsersQuery(params?: UsersListParams) {

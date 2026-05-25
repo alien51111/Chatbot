@@ -16,6 +16,7 @@ import ChatLayout, {
 import AssignConversationPopover from "@/features/chat/components/AssignConversationPopover";
 import { useCanAssignConversations } from "@/features/auth/hooks/useFeatureAccess";
 import { useAuthStore } from "@/features/auth/store/authStore";
+import { useCompanySettings } from "@/lib/context/CompanySettingsContext";
 import { memberInitials } from "@/lib/roleLabels";
 import { useTeamMembersQuery, type TeamMemberOption } from "@/features/chat/services/teamApi";
 import {
@@ -144,17 +145,19 @@ function platformToInboxChannel(ch: PlatformChannel): InboxChannelFilter {
 function mapApiConversations(
   rows: import("@/services/socket/types").ApiConversation[],
   teamMembers: TeamMemberOption[],
+  timeZone: string,
 ): PlatformConversation[] {
   return rows
     .filter((row) => row.source !== "ai")
     .map((row) => {
       const member = teamMembers.find((m) => m.id === row.assignedAgentId);
-      return mapConversationToPlatform(row, member?.fullName);
+      return mapConversationToPlatform(row, member?.fullName, timeZone);
     });
 }
 
 function CustomerSupportPageContent() {
   const { t } = useLanguage();
+  const { workspaceTimezone } = useCompanySettings();
   const queryClient = useQueryClient();
   const canAssignConversations = useCanAssignConversations();
   const currentUserId = useAuthStore((state) => state.user?.id);
@@ -181,7 +184,7 @@ function CustomerSupportPageContent() {
 
   const isTrashView = menuFilter === "trash";
   const inboxQuery = useConversationsQuery({ limit: 100, inTrash: false });
-  const trashQuery = useConversationsQuery({ limit: 100, inTrash: true });
+  const trashQuery = useConversationsQuery({ limit: 100, inTrash: true }, { enabled: isTrashView });
   const trashCountQuery = useConversationsQuery({ limit: 1, inTrash: true });
   const activeListQuery = isTrashView ? trashQuery : inboxQuery;
   const pageQuery = usePageQuery(activeListQuery, {
@@ -199,13 +202,13 @@ function CustomerSupportPageContent() {
   const sendMessageMutation = useSendMessageMutation();
 
   const conversations = useMemo(
-    () => mapApiConversations(activeListQuery.data?.conversations ?? [], teamMembers),
-    [activeListQuery.data?.conversations, teamMembers],
+    () => mapApiConversations(activeListQuery.data?.conversations ?? [], teamMembers, workspaceTimezone),
+    [activeListQuery.data?.conversations, teamMembers, workspaceTimezone],
   );
 
   const inboxConversations = useMemo(
-    () => mapApiConversations(inboxQuery.data?.conversations ?? [], teamMembers),
-    [inboxQuery.data?.conversations, teamMembers],
+    () => mapApiConversations(inboxQuery.data?.conversations ?? [], teamMembers, workspaceTimezone),
+    [inboxQuery.data?.conversations, teamMembers, workspaceTimezone],
   );
 
   const [assignOpenId, setAssignOpenId] = useState<string | null>(null);
@@ -461,8 +464,12 @@ function CustomerSupportPageContent() {
 
   const thread: SupportThread | undefined = useMemo(() => {
     if (!selectedId || !selectedApiConversation) return undefined;
-    return buildSupportThread(selectedApiConversation, messagesQuery.data?.messages ?? []);
-  }, [selectedId, selectedApiConversation, messagesQuery.data?.messages]);
+    return buildSupportThread(
+      selectedApiConversation,
+      messagesQuery.data?.messages ?? [],
+      workspaceTimezone,
+    );
+  }, [selectedId, selectedApiConversation, messagesQuery.data?.messages, workspaceTimezone]);
 
   const activeRow = filtered.find((c) => c.id === selectedId) ?? conversations.find((c) => c.id === selectedId);
 

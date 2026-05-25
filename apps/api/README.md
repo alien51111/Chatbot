@@ -77,7 +77,7 @@ pnpm seed:admin
 - `POST /api/v1/auth/refresh` — rotate refresh token, issue new access token
 - `POST /api/v1/auth/logout` — revoke tokens (Bearer + optional refresh token body)
 - `GET /api/v1/auth/me` — current user from access JWT
-- `POST /api/v1/auth/register` — create user (bcrypt hash stored in `users` table)
+- `POST /api/v1/auth/set-password` — accept workspace invite and set password
 
 Sessions stay signed in for up to **365 days** via refresh tokens. Access JWTs expire every **15 minutes** and are renewed automatically by the web app.
 

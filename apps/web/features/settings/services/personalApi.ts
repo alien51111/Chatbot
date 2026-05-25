@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiFetch, isTenantApiReady } from "@/services/api/client";
+import { apiFetch, isApiConfigured } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
 import type { AuthUser } from "@/features/auth/types/authTypes";
 
@@ -11,7 +11,6 @@ export type ProfileResponse = {
 
 export type UpdateProfilePayload = {
   fullName: string;
-  email: string;
 };
 
 export type UpdatePasswordPayload = {
@@ -24,7 +23,7 @@ export type PersonalMessageResponse = {
 };
 
 function isApiEnabled() {
-  return isTenantApiReady();
+  return isApiConfigured();
 }
 
 export async function updateProfile(payload: UpdateProfilePayload): Promise<ProfileResponse> {
@@ -36,7 +35,6 @@ export async function updateProfile(payload: UpdateProfilePayload): Promise<Prof
     method: "PATCH",
     body: JSON.stringify({
       fullName: payload.fullName.trim(),
-      email: payload.email.trim(),
     }),
   });
 }

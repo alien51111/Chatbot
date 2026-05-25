@@ -8,6 +8,7 @@ import { SupabaseService } from '../config/supabase.service';
 import { QUEUE_NAMES, ROLES } from '../common/constants/roles';
 import { SocketEventsService } from '../socket/socket-events.service';
 import { FlowRouterService } from '../modules/v1/automation/engine/flow-router.service';
+import { loadWorkspaceContext } from '../common/helpers/workspace-context';
 
 @Processor(QUEUE_NAMES.INBOUND)
 export class InboundProcessor extends WorkerHost {
@@ -63,7 +64,11 @@ export class InboundProcessor extends WorkerHost {
     }
 
     let assignedAgent: Record<string, unknown> | null = null;
-    if (!conversation.assigned_agent_id) {
+    const companyId = (conversation.company_id as string | null) ?? null;
+    const workspace = await loadWorkspaceContext(this.supabase, companyId);
+    const agentsAvailable = workspace?.isOpen ?? true;
+
+    if (!conversation.assigned_agent_id && agentsAvailable) {
       assignedAgent = await this.autoAssignAgent(conversation.id);
     }
 

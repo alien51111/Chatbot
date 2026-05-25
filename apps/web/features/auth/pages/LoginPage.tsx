@@ -7,7 +7,6 @@ import {
   AuthErrorBanner,
   AuthExperienceLayout,
   AuthField,
-  AuthFooterLink,
   AuthFormActions,
   AuthFormBody,
   AuthFormHeader,
@@ -83,12 +82,6 @@ export default function LoginPage() {
           </AuthSubmitButton>
         </AuthFormActions>
       </form>
-
-      <AuthFooterLink
-        prompt={t("auth.login.noAccount")}
-        href="/signup"
-        linkLabel={t("auth.login.createAccount")}
-      />
     </AuthExperienceLayout>
   );
 }

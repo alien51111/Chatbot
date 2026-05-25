@@ -1,15 +1,12 @@
+import { formatTimeInTimeZone } from "@/lib/datetime/formatInTimeZone";
 import type { ApiMessage } from "./messagesApi";
 import type { ApiConversation } from "@/services/socket/types";
 import type { AiReviewThread, SupportThread, ThreadMessage } from "./chatThreadContent";
 
-function formatMessageTime(iso: string | null | undefined): string {
-  if (!iso) return "";
-  return new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-}
-
 function mapMessageToThreadMessage(
   msg: ApiMessage,
   customerName: string,
+  timeZone?: string,
 ): ThreadMessage {
   const isAgent = msg.senderType === "agent" || msg.senderType === "system";
   const attachmentKind =
@@ -22,7 +19,7 @@ function mapMessageToThreadMessage(
   return {
     sender: isAgent ? "You" : customerName,
     text: msg.body ?? "",
-    time: formatMessageTime(msg.sentAt ?? msg.receivedAt ?? msg.createdAt),
+    time: formatTimeInTimeZone(msg.sentAt ?? msg.receivedAt ?? msg.createdAt, timeZone),
     isAgent,
     attachmentUrl: msg.mediaUrl ?? undefined,
     attachmentKind,
@@ -36,6 +33,7 @@ function mapMessageToThreadMessage(
 export function buildSupportThread(
   conversation: ApiConversation,
   messages: ApiMessage[],
+  timeZone?: string,
 ): SupportThread {
   const customerName = conversation.customerName?.trim() || "Customer";
 
@@ -44,7 +42,7 @@ export function buildSupportThread(
     ticketId: conversation.customerRef ?? conversation.id.slice(0, 8).toUpperCase(),
     avatarUrl: `https://i.pravatar.cc/150?u=${encodeURIComponent(conversation.id)}`,
     issueLabel: conversation.issueType ?? undefined,
-    messages: messages.map((msg) => mapMessageToThreadMessage(msg, customerName)),
+    messages: messages.map((msg) => mapMessageToThreadMessage(msg, customerName, timeZone)),
   };
 }
 
@@ -55,6 +53,7 @@ function isAiSender(msg: ApiMessage): boolean {
 export function buildAiReviewThread(
   conversation: ApiConversation,
   messages: ApiMessage[],
+  timeZone?: string,
 ): AiReviewThread {
   const customerName = conversation.customerName?.trim() || "Customer";
   const avatarUrl = `https://i.pravatar.cc/150?u=${encodeURIComponent(conversation.id)}`;
@@ -73,7 +72,7 @@ export function buildAiReviewThread(
       return {
         sender: ai ? "AI Assistant" : customerName,
         text: msg.body ?? "",
-        time: formatMessageTime(msg.sentAt ?? msg.receivedAt ?? msg.createdAt),
+        time: formatTimeInTimeZone(msg.sentAt ?? msg.receivedAt ?? msg.createdAt, timeZone),
         isAgent: ai,
         avatarUrl: ai ? undefined : avatarUrl,
       };

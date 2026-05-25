@@ -62,13 +62,26 @@ export default function TopHeader() {
   const markAllRead = useNotificationsStore((state) => state.markAllRead);
   const markRead = useNotificationsStore((state) => state.markRead);
   const removeExpired = useNotificationsStore((state) => state.removeExpired);
-  const notificationsQuery = useNotificationsQuery();
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  const notificationsQuery = useNotificationsQuery(50, notificationsEnabled);
   const [panelOpen, setPanelOpen] = useState(false);
   const panelQuery = useNotificationsPanelQuery(panelOpen);
   const markAllReadMutation = useMarkAllNotificationsReadMutation();
   const markReadMutation = useMarkNotificationReadMutation();
   const notificationsRef = useRef<HTMLDivElement>(null);
   const languageBadge = locale === "ar" ? "EN" : "AR";
+
+  useEffect(() => {
+    const enable = () => setNotificationsEnabled(true);
+
+    if (typeof requestIdleCallback !== "undefined") {
+      const id = requestIdleCallback(enable, { timeout: 2000 });
+      return () => cancelIdleCallback(id);
+    }
+
+    const timer = window.setTimeout(enable, 100);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     if (hydrated || !notificationsQuery.data?.notifications) return;

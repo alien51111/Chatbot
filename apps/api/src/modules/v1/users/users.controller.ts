@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import { ApiAuth } from '../../../common/decorators/api-auth.decorator';
@@ -6,9 +6,9 @@ import { CurrentCompany } from '../../../common/decorators/current-company.decor
 import { CurrentProfile } from '../../../common/decorators/current-profile.decorator';
 import { Permissions } from '../../../common/decorators/permissions.decorator';
 import { PERMISSIONS } from '../../../common/constants/permissions';
-import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { Profile } from '../../../common/types/profile.types';
 import { InviteUserDto, UpdateUserDto, UpdateUserRoleDto } from './dto/user.dto';
+import { UsersListQueryDto } from './dto/users-list-query.dto';
 
 @ApiTags('Users')
 @ApiAuth()
@@ -21,7 +21,7 @@ export class UsersController {
   @ApiOperation({ summary: 'List agents and members in the company' })
   list(
     @CurrentProfile() profile: Profile,
-    @Query() query: PaginationQueryDto,
+    @Query() query: UsersListQueryDto,
     @CurrentCompany() companyId?: string,
   ) {
     return this.usersService.list(profile, query, companyId);
@@ -59,6 +59,17 @@ export class UsersController {
     @CurrentCompany() companyId?: string,
   ) {
     return this.usersService.update(profile, id, dto, companyId);
+  }
+
+  @Delete(':id')
+  @Permissions(PERMISSIONS.USERS_WRITE)
+  @ApiOperation({ summary: 'Soft-remove team member (deactivate, keep history)' })
+  deactivate(
+    @CurrentProfile() profile: Profile,
+    @Param('id') id: string,
+    @CurrentCompany() companyId?: string,
+  ) {
+    return this.usersService.deactivate(profile, id, companyId);
   }
 
   @Patch(':id/role')

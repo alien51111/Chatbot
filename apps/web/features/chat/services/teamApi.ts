@@ -31,7 +31,7 @@ export async function fetchTeamMembers(): Promise<TeamMemberOption[]> {
 
   const res = await apiFetch<{
     users: { id: string; fullName: string; role: string; email: string }[];
-  }>("/users?limit=100");
+  }>("/users?limit=100&includeInactive=false");
 
   return (res.users ?? []).map((user) => ({
     id: String(user.id),

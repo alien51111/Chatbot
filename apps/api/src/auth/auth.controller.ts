@@ -20,7 +20,6 @@ import {
   LoginDto,
   LogoutDto,
   RefreshTokenDto,
-  RegisterDto,
   ResetPasswordDto,
   SetPasswordDto,
   UpdatePasswordDto,
@@ -62,14 +61,6 @@ export class AuthController {
   @ApiResponse({ status: 201, type: AuthSessionResponseDto })
   login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
-  }
-
-  @Public()
-  @Post('register')
-  @Throttle({ default: { limit: 5, ttl: 900000 } })
-  @ApiOperation({ summary: 'Register a new agent account' })
-  register(@Body() dto: RegisterDto) {
-    return this.authService.register(dto);
   }
 
   @Post('logout')

@@ -32,20 +32,19 @@ export default function PersonalInformationSettingsPage() {
   const saveProfile = async () => {
     setError(null);
     setMessage(null);
-    if (!fullName.trim() || !email.trim()) {
-      setError(t("settings.personal.requiredFields"));
+    if (!fullName.trim()) {
+      setError(t("settings.personal.nameRequired"));
       return;
     }
 
     try {
       const result = await updateProfileMutation.mutateAsync({
         fullName: fullName.trim(),
-        email: email.trim(),
       });
       updateUser(result.user);
       setMessage(t("settings.personal.profileSaved"));
     } catch (err) {
-      setError(getApiErrorMessage(err, t("settings.personal.requiredFields")));
+      setError(getApiErrorMessage(err, t("settings.personal.nameRequired")));
     }
   };
 
@@ -56,7 +55,7 @@ export default function PersonalInformationSettingsPage() {
       setError(t("settings.personal.passwordRequired"));
       return;
     }
-    if (newPassword.length < 6) {
+    if (newPassword.length < 8) {
       setError(t("settings.personal.passwordMin"));
       return;
     }
@@ -105,14 +104,23 @@ export default function PersonalInformationSettingsPage() {
           <input
             id="personal-email"
             type="email"
-            className={styles.input}
+            className={`${styles.input} ${styles.inputLocked}`}
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            readOnly
+            aria-readonly="true"
             autoComplete="email"
           />
+          <p className={styles.fieldHint}>{t("settings.personal.emailLocked")}</p>
         </div>
-        <button type="button" className={styles.primaryBtn} onClick={saveProfile}>
-          {t("settings.personal.saveProfile")}
+        <button
+          type="button"
+          className={styles.primaryBtn}
+          disabled={updateProfileMutation.isPending}
+          onClick={() => void saveProfile()}
+        >
+          {updateProfileMutation.isPending
+            ? t("settings.personal.savingProfile")
+            : t("settings.personal.saveProfile")}
         </button>
       </section>
 
@@ -153,8 +161,15 @@ export default function PersonalInformationSettingsPage() {
             autoComplete="new-password"
           />
         </div>
-        <button type="button" className={styles.secondaryBtn} onClick={changePassword}>
-          {t("settings.personal.updatePassword")}
+        <button
+          type="button"
+          className={styles.secondaryBtn}
+          disabled={updatePasswordMutation.isPending}
+          onClick={() => void changePassword()}
+        >
+          {updatePasswordMutation.isPending
+            ? t("settings.personal.updatingPassword")
+            : t("settings.personal.updatePassword")}
         </button>
       </section>
 

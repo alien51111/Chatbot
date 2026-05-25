@@ -12,27 +12,6 @@ export class LoginDto {
   password!: string;
 }
 
-export class RegisterDto {
-  @ApiProperty({ example: 'agent@company.com' })
-  @IsEmail()
-  email!: string;
-
-  @ApiProperty({ minLength: 8 })
-  @IsString()
-  @MinLength(8)
-  password!: string;
-
-  @ApiPropertyOptional({ example: 'Jane Agent' })
-  @IsOptional()
-  @IsString()
-  fullName?: string;
-
-  @ApiPropertyOptional({ description: 'Company/workspace to join on signup' })
-  @IsOptional()
-  @IsString()
-  companyId?: string;
-}
-
 export class RefreshTokenDto {
   @ApiProperty()
   @IsString()
@@ -91,9 +70,9 @@ export class UpdatePasswordDto {
   @IsString()
   currentPassword!: string;
 
-  @ApiProperty({ minLength: 6 })
+  @ApiProperty({ minLength: 8 })
   @IsString()
-  @MinLength(6)
+  @MinLength(8)
   newPassword!: string;
 }
 

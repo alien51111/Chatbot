@@ -2,7 +2,6 @@ export const ROLES = {
   ADMIN: "admin",
   LOAN_OFFICER: "loan_officer",
   SUPPORT: "support",
-  CUSTOM: "custom",
 } as const;
 
 export type AppRole = (typeof ROLES)[keyof typeof ROLES];
@@ -18,7 +17,6 @@ export const PERMISSION_FEATURES = [
   { key: "exportReports", label: "Export Reports" },
   { key: "viewAiResponses", label: "View AI-Powered Responses" },
   { key: "settingsPersonal", label: "Personal Information (Settings)" },
-  { key: "settingsNotifications", label: "Notifications (Settings)" },
   { key: "settingsCompanyGeneral", label: "Company General (Settings)" },
   { key: "settingsIntegrations", label: "Integrations (Settings)" },
   { key: "settingsAiConfiguration", label: "AI Configuration (Settings)" },
@@ -49,13 +47,6 @@ export function getDefaultRoleAccess(role: string): FeatureAccessMap {
         viewReports: true,
         exportReports: true,
         settingsPersonal: true,
-        settingsNotifications: true,
-      });
-    case ROLES.CUSTOM:
-      return roleAccess({
-        viewDashboard: true,
-        settingsPersonal: true,
-        settingsNotifications: true,
       });
     case ROLES.SUPPORT:
     default:
@@ -63,7 +54,6 @@ export function getDefaultRoleAccess(role: string): FeatureAccessMap {
         viewDashboard: true,
         handleConversations: true,
         settingsPersonal: true,
-        settingsNotifications: true,
       });
   }
 }
@@ -72,7 +62,6 @@ export const DEFAULT_ROLE_ACCESS: Record<string, FeatureAccessMap> = {
   admin: getDefaultRoleAccess(ROLES.ADMIN),
   loan_officer: getDefaultRoleAccess(ROLES.LOAN_OFFICER),
   support: getDefaultRoleAccess(ROLES.SUPPORT),
-  custom: getDefaultRoleAccess(ROLES.CUSTOM),
 };
 
 export function normalizeRole(role: string | undefined | null): string {
@@ -122,7 +111,6 @@ const NAV_FEATURE_MAP: Record<NavItemId, FeatureKey[]> = {
   reports: ["viewReports"],
   settings: [
     "settingsPersonal",
-    "settingsNotifications",
     "settingsCompanyGeneral",
     "settingsIntegrations",
     "settingsAiConfiguration",
@@ -138,7 +126,6 @@ export function canAccessNav(access: FeatureAccessMap, item: NavItemId): boolean
 export type SettingsSubPageId =
   | "personal"
   | "general"
-  | "notifications"
   | "integrations"
   | "ai-configuration"
   | "roles";
@@ -146,7 +133,6 @@ export type SettingsSubPageId =
 const SETTINGS_FEATURE_MAP: Record<SettingsSubPageId, FeatureKey> = {
   personal: "settingsPersonal",
   general: "settingsCompanyGeneral",
-  notifications: "settingsNotifications",
   integrations: "settingsIntegrations",
   "ai-configuration": "settingsAiConfiguration",
   roles: "settingsRolesPermissions",
@@ -159,7 +145,6 @@ export const SETTINGS_SUB_PAGES: {
 }[] = [
   { id: "personal", href: "/settings/personal", labelKey: "settings.personal" },
   { id: "general", href: "/settings/general", labelKey: "settings.general" },
-  { id: "notifications", href: "/settings/notifications", labelKey: "settings.notifications" },
   { id: "integrations", href: "/settings/integrations", labelKey: "settings.integrations" },
   { id: "ai-configuration", href: "/settings/ai-configuration", labelKey: "settings.aiConfiguration" },
   { id: "roles", href: "/settings/roles", labelKey: "settings.roles" },
@@ -209,29 +194,22 @@ export const ROLE_CARD_DEFINITIONS = [
   {
     id: "admin",
     name: "Admin",
-    description: "Full system access including manual conversation assignment.",
+    description: "Full platform access, settings, and conversation assignment.",
     icon: "admin" as const,
     locked: true,
   },
   {
     id: "loan_officer",
     name: "Loan Officer",
-    description: "Qualifications, read-only flows, reports, and personal settings.",
+    description: "Qualifications, reports, read-only flows, and personal settings.",
     icon: "officer" as const,
     locked: true,
   },
   {
     id: "support",
     name: "Customer Support",
-    description: "Handle customer conversations and manage personal settings.",
+    description: "Inbox conversations, assignment when allowed, and personal settings.",
     icon: "support" as const,
     locked: true,
   },
-  {
-    id: "custom",
-    name: "Custom",
-    description: "Per-user overrides applied via the team member kebab menu.",
-    icon: "custom" as const,
-    locked: true,
-  },
-];
+] as const;

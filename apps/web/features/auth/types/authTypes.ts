@@ -20,12 +20,6 @@ export interface LoginCredentials {
   password: string;
 }
 
-export interface SignupCredentials {
-  fullName: string;
-  email: string;
-  password: string;
-}
-
 export interface ForgotPasswordPayload {
   email: string;
 }

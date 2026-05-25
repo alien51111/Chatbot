@@ -6,16 +6,10 @@ import { queryKeys } from "@/services/api/queryKeys";
 import {
   fetchAiSettings,
   fetchGeneralSettings,
-  fetchNotificationPreferences,
   updateAiSettings,
   updateGeneralSettings,
-  updateNotificationPreferences,
 } from "../services/settingsApi";
-import type {
-  UpdateAiSettingsPayload,
-  UpdateGeneralSettingsPayload,
-  UpdateNotificationPreferencesPayload,
-} from "../types/settingsTypes";
+import type { UpdateAiSettingsPayload, UpdateGeneralSettingsPayload } from "../types/settingsTypes";
 
 export function useGeneralSettingsQuery() {
   return useQuery({
@@ -32,26 +26,6 @@ export function useUpdateGeneralSettingsMutation() {
     mutationFn: (payload: UpdateGeneralSettingsPayload) => updateGeneralSettings(payload),
     onSuccess: (data) => {
       queryClient.setQueryData(queryKeys.settings.general, data);
-    },
-  });
-}
-
-export function useNotificationPreferencesQuery() {
-  return useQuery({
-    queryKey: queryKeys.settings.notifications,
-    queryFn: fetchNotificationPreferences,
-    enabled: isTenantApiReady(),
-  });
-}
-
-export function useUpdateNotificationPreferencesMutation() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (payload: UpdateNotificationPreferencesPayload) =>
-      updateNotificationPreferences(payload),
-    onSuccess: (data) => {
-      queryClient.setQueryData(queryKeys.settings.notifications, data);
     },
   });
 }

@@ -230,6 +230,16 @@ export function FilterIcon({ size = defaults.size, color = defaults.color, class
   );
 }
 
+export function InfoHintIcon({ size = defaults.size, color = defaults.color, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className}>
+      <circle cx="12" cy="12" r="9" stroke={color} strokeWidth="1.8" />
+      <path d="M12 7.5V13" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
+      <circle cx="12" cy="16.25" r="1.05" fill={color} />
+    </svg>
+  );
+}
+
 export function DownloadIcon({ size = defaults.size, color = defaults.color, className }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className}>

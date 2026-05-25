@@ -15,6 +15,7 @@ import type {
   CompanySettingsPersistence,
   CompanySettingsSnapshot,
 } from "./companySettingsTypes";
+import { getDefaultWorkspaceTimezone } from "@/lib/datetime/formatInTimeZone";
 import {
   COMPANY_SETTINGS_STORAGE_KEY,
   DEFAULT_COMPANY_SETTINGS,
@@ -27,9 +28,11 @@ export interface CompanySettingsContextValue {
   companyName: string;
   /** Resolved preview URL (`blob:` while uploading, persisted `data:`, otherwise `""`). */
   companyLogo: string;
+  workspaceTimezone: string;
   setCompanyName: (next: string) => void;
   setCompanyLogoFromFile: (file: File | null) => void;
   setCompanyLogoUrl: (url: string) => void;
+  setWorkspaceTimezone: (timezone: string) => void;
   clearCompanyLogo: () => void;
 }
 
@@ -102,6 +105,10 @@ export function CompanySettingsProvider({
 
   const [persistedLogo, setPersistedLogoState] = useState(
     DEFAULT_COMPANY_SETTINGS.companyLogo,
+  );
+
+  const [workspaceTimezone, setWorkspaceTimezoneState] = useState(
+    getDefaultWorkspaceTimezone(),
   );
 
   const [ephemeralBlobUrl, setEphemeralBlobUrl] = useState<string | null>(
@@ -215,14 +222,20 @@ export function CompanySettingsProvider({
     setPersistedLogoState(url);
   }, [invalidateInFlightLogoWork]);
 
+  const setWorkspaceTimezone = useCallback((timezone: string) => {
+    setWorkspaceTimezoneState(timezone || getDefaultWorkspaceTimezone());
+  }, []);
+
   const value = useMemo<CompanySettingsContextValue>(() => {
     return {
       isRehydrated,
       companyName,
       companyLogo: companyLogoDisplay,
+      workspaceTimezone,
       setCompanyName,
       setCompanyLogoFromFile,
       setCompanyLogoUrl,
+      setWorkspaceTimezone,
       clearCompanyLogo,
     };
   }, [
@@ -233,6 +246,8 @@ export function CompanySettingsProvider({
     setCompanyLogoFromFile,
     setCompanyLogoUrl,
     setCompanyName,
+    setWorkspaceTimezone,
+    workspaceTimezone,
   ]);
 
   return (

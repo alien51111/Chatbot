@@ -5,7 +5,6 @@ import type {
   AuthUser,
   ForgotPasswordPayload,
   LoginCredentials,
-  SignupCredentials,
   TokenPasswordPayload,
 } from "../types/authTypes";
 
@@ -173,31 +172,6 @@ export async function logoutRequest(refreshToken?: string | null): Promise<void>
     method: "POST",
     body: JSON.stringify(refreshToken ? { refreshToken } : {}),
   });
-}
-
-export async function signupRequest(credentials: SignupCredentials): Promise<AuthMessageResponse | AuthSession> {
-  if (isDevAuthFallbackEnabled()) {
-    await delay(DEV_DELAY_MS);
-    if (credentials.password.length < 8) {
-      throw new ApiError("Password must be at least 8 characters", 400);
-    }
-    return { message: "Confirmation email sent" };
-  }
-
-  const response = await publicAuthFetch<AuthSession | AuthMessageResponse>("/auth/register", {
-    method: "POST",
-    body: JSON.stringify({
-      email: credentials.email.trim(),
-      password: credentials.password,
-      fullName: credentials.fullName.trim(),
-    }),
-  });
-
-  if ("accessToken" in response && response.accessToken) {
-    return normalizeSession(response);
-  }
-
-  return response;
 }
 
 export async function forgotPasswordRequest(

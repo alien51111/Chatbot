@@ -10,12 +10,13 @@ import { SupabaseService } from '../../../config/supabase.service';
 import { ROLE_PERMISSIONS } from '../../../common/constants/permissions';
 import { TenantAwareService } from '../../../common/services/tenant-aware.service';
 import { TenantScopeService } from '../../../common/services/tenant-scope.service';
-import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { Profile } from '../../../common/types/profile.types';
 import { UserRole } from '../../../common/constants/roles';
 import { InviteTokensService } from '../../../auth/invite-tokens.service';
+import { RefreshTokenService } from '../../../auth/refresh-token.service';
 import { EmailService } from '../../../email/email.service';
 import { InviteUserDto, UpdateUserDto, UpdateUserRoleDto } from './dto/user.dto';
+import { UsersListQueryDto } from './dto/users-list-query.dto';
 
 const BCRYPT_ROUNDS = 12;
 
@@ -39,20 +40,27 @@ export class UsersService extends TenantAwareService {
     supabase: SupabaseService,
     tenantScope: TenantScopeService,
     private readonly inviteTokens: InviteTokensService,
+    private readonly refreshTokens: RefreshTokenService,
     private readonly email: EmailService,
   ) {
     super(supabase, tenantScope);
   }
 
-  async list(profile: Profile, query: PaginationQueryDto, companyId?: string) {
+  async list(profile: Profile, query: UsersListQueryDto, companyId?: string) {
     const { companyId: scopedCompanyId } = await this.tenant(profile, companyId);
     const limit = query.limit ?? 50;
     const offset = query.offset ?? 0;
 
-    const { data, error } = await this.db
+    let membersQuery = this.db
       .from('company_members')
       .select('*, profiles!inner(id, email, full_name)')
-      .eq('company_id', scopedCompanyId)
+      .eq('company_id', scopedCompanyId);
+
+    if (!query.includeInactive) {
+      membersQuery = membersQuery.eq('is_active', true);
+    }
+
+    const { data, error } = await membersQuery
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1);
 
@@ -122,19 +130,62 @@ export class UsersService extends TenantAwareService {
     }
 
     if (dto.isActive !== undefined) {
-      const { error: activeError } = await this.db
-        .from('company_members')
-        .update({ is_active: dto.isActive })
-        .eq('company_id', scopedCompanyId)
-        .eq('profile_id', id);
-
-      if (activeError) throw new BadRequestException(activeError.message);
-
-      await this.db.from('users').update({ status: dto.isActive ? 'active' : 'inactive' }).eq('id', id);
-      await this.db.from('profiles').update({ is_active: dto.isActive }).eq('id', id);
+      if (!dto.isActive) {
+        return this.deactivate(profile, id, companyId);
+      }
+      await this.setMemberActive(scopedCompanyId, id, true);
     }
 
     return this.get(profile, id, companyId);
+  }
+
+  async deactivate(profile: Profile, id: string, companyId?: string) {
+    if (profile.id === id) {
+      throw new BadRequestException('You cannot remove yourself from the team');
+    }
+
+    const { companyId: scopedCompanyId } = await this.tenant(profile, companyId);
+
+    const { data: member, error: memberError } = await this.db
+      .from('company_members')
+      .select('profile_id, is_active')
+      .eq('company_id', scopedCompanyId)
+      .eq('profile_id', id)
+      .single();
+
+    if (memberError || !member) throw new NotFoundException('User not found');
+    if (member.is_active === false) {
+      return this.get(profile, id, companyId);
+    }
+
+    await this.setMemberActive(scopedCompanyId, id, false);
+    await this.refreshTokens.revokeAllForUser(id);
+
+    return this.get(profile, id, companyId);
+  }
+
+  private async setMemberActive(companyId: string, profileId: string, isActive: boolean) {
+    const { error: activeError } = await this.db
+      .from('company_members')
+      .update({ is_active: isActive })
+      .eq('company_id', companyId)
+      .eq('profile_id', profileId);
+
+    if (activeError) throw new BadRequestException(activeError.message);
+
+    const { error: userError } = await this.db
+      .from('users')
+      .update({ status: isActive ? 'active' : 'inactive' })
+      .eq('id', profileId);
+
+    if (userError) throw new BadRequestException(userError.message);
+
+    const { error: profileError } = await this.db
+      .from('profiles')
+      .update({ is_active: isActive })
+      .eq('id', profileId);
+
+    if (profileError) throw new BadRequestException(profileError.message);
   }
 
   async invite(profile: Profile, dto: InviteUserDto, companyId?: string) {
