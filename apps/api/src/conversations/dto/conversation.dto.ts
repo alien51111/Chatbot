@@ -1,5 +1,41 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsOptional, IsString, IsUUID } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
+import { PaginationQueryDto } from '../../common/dto/pagination.dto';
+
+function queryBoolean(value: unknown): boolean | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (value === true || value === 'true') return true;
+  if (value === false || value === 'false') return false;
+  return undefined;
+}
+
+export class ListConversationsQueryDto extends PaginationQueryDto {
+  @ApiPropertyOptional({ description: 'Filter by trash state' })
+  @IsOptional()
+  @Transform(({ value }) => queryBoolean(value))
+  inTrash?: boolean;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Filter by assigned agent' })
+  @IsOptional()
+  @IsUUID()
+  assignedAgentId?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by conversation status' })
+  @IsOptional()
+  @IsString()
+  status?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by channel' })
+  @IsOptional()
+  @IsString()
+  channel?: string;
+
+  @ApiPropertyOptional({ enum: ['support', 'ai'], description: 'Filter by conversation source' })
+  @IsOptional()
+  @IsIn(['support', 'ai'])
+  source?: 'support' | 'ai';
+}
 
 export class TransferConversationDto {
   @ApiProperty({ format: 'uuid', description: 'Target agent profile ID' })

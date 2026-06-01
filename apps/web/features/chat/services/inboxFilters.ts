@@ -65,6 +65,8 @@ export function filterSupportInbox(
   return conversations.filter((c) => {
     if (!matchesSupportMenu(c, menu, currentUserId)) return false;
 
+    if (menu === "trash") return true;
+
     if (channel !== "all") {
       const want = inboxChannelToPlatformChannel(channel);
       if (!want || c.channel !== want) return false;

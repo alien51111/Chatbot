@@ -18,6 +18,7 @@ import { ROLES } from '../common/constants/roles';
 import { PaginationQueryDto } from '../common/dto/pagination.dto';
 import { Profile } from '../common/types/profile.types';
 import {
+  ListConversationsQueryDto,
   SendMessageDto,
   TransferConversationDto,
   UpdateConversationDto,
@@ -32,11 +33,16 @@ export class ConversationsController {
   @Get()
   @Permissions(PERMISSIONS.CONVERSATIONS_READ)
   @ApiOperation({ summary: 'List inbox conversations' })
-  list(@CurrentProfile() profile: Profile, @Query() query: PaginationQueryDto) {
-    return this.conversationsService.listConversations(
-      profile,
-      query as Record<string, string>,
-    );
+  list(@CurrentProfile() profile: Profile, @Query() query: ListConversationsQueryDto) {
+    return this.conversationsService.listConversations(profile, query);
+  }
+
+  @Post('trash/empty')
+  @Roles(ROLES.ADMIN)
+  @Permissions(PERMISSIONS.CONVERSATIONS_WRITE)
+  @ApiOperation({ summary: 'Permanently delete all conversations in trash (admin only)' })
+  emptyTrash(@CurrentProfile() profile: Profile) {
+    return this.conversationsService.emptyTrash(profile);
   }
 
   @Get(':id/messages')

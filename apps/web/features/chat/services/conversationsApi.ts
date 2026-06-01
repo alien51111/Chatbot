@@ -17,6 +17,7 @@ export type ConversationsListParams = {
   search?: string;
   assignedAgentId?: string;
   inTrash?: boolean;
+  source?: "support" | "ai";
 };
 
 export type UpdateConversationPayload = {
@@ -43,6 +44,7 @@ function buildConversationsQuery(params?: ConversationsListParams): string {
   if (params?.search) query.set("search", params.search);
   if (params?.assignedAgentId) query.set("assignedAgentId", params.assignedAgentId);
   if (params?.inTrash != null) query.set("inTrash", String(params.inTrash));
+  if (params?.source) query.set("source", params.source);
   const suffix = query.toString();
   return suffix ? `?${suffix}` : "";
 }
@@ -100,6 +102,28 @@ export async function archiveConversation(
   });
 }
 
+export async function reopenConversation(
+  conversationId: string,
+): Promise<ConversationDetailResponse> {
+  if (!isApiEnabled()) {
+    throw new Error("API is not configured");
+  }
+
+  return apiFetch<ConversationDetailResponse>(`/conversations/${conversationId}/reopen`, {
+    method: "POST",
+  });
+}
+
+export async function emptyTrash(): Promise<{ deleted: boolean }> {
+  if (!isApiEnabled()) {
+    throw new Error("API is not configured");
+  }
+
+  return apiFetch<{ deleted: boolean }>("/conversations/trash/empty", {
+    method: "POST",
+  });
+}
+
 function listParamsKey(params?: ConversationsListParams): Record<string, string> {
   return {
     limit: String(params?.limit ?? 100),
@@ -109,6 +133,7 @@ function listParamsKey(params?: ConversationsListParams): Record<string, string>
     search: params?.search ?? "",
     assignedAgentId: params?.assignedAgentId ?? "",
     inTrash: params?.inTrash != null ? String(params.inTrash) : "false",
+    source: params?.source ?? "",
   };
 }
 
@@ -145,6 +170,28 @@ export function useArchiveConversationMutation() {
 
   return useMutation({
     mutationFn: (conversationId: string) => archiveConversation(conversationId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.conversations.all });
+    },
+  });
+}
+
+export function useReopenConversationMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (conversationId: string) => reopenConversation(conversationId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.conversations.all });
+    },
+  });
+}
+
+export function useEmptyTrashMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () => emptyTrash(),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.conversations.all });
     },

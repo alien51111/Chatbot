@@ -24,6 +24,7 @@ export type SupportConversationMenuAction =
   | { type: "setConversationIssue"; issue: SupportIssueType }
   | { type: "markImportant" }
   | { type: "moveToTrash" }
+  | { type: "restoreFromTrash" }
   | { type: "applyRowFilters" };
 
 const REPLY_EMOJIS = ["😀", "😊", "🙏", "👍", "👋", "❤️", "😂", "🎉", "✅", "📎", "☎️", "✨", "🔥", "💬", "🙌"];
@@ -287,6 +288,7 @@ export function ConversationCard({
   assignButtonLabel = "Assign To",
   reassignButtonLabel = "Reassign",
   unassignedLabel = "Unassigned",
+  inTrash = false,
 }: {
   name: string;
   snippet: string;
@@ -316,6 +318,7 @@ export function ConversationCard({
   assignButtonLabel?: string;
   reassignButtonLabel?: string;
   unassignedLabel?: string;
+  inTrash?: boolean;
 }) {
   const channelLabels: Record<string, { abbr: string; className: string | undefined }> = {
     facebook: { abbr: "FB", className: styles.channelBadgeFb },
@@ -325,6 +328,7 @@ export function ConversationCard({
   };
 
   const badge = channelLabels[channel];
+  const { t } = useLanguage();
 
   const [contextMenu, setContextMenu] = React.useState<{ x: number; y: number } | null>(null);
   const [ctxMenuPos, setCtxMenuPos] = React.useState<{ top: number; left: number }>({ top: 0, left: 0 });
@@ -523,9 +527,13 @@ export function ConversationCard({
           <button
             type="button"
             className={`${styles.ctxMenuRow} ${styles.ctxMenuRowDanger}`}
-            onClick={() => (onSupportContextAction ? runSupportAction({ type: "moveToTrash" }) : closeMenu())}
+            onClick={() =>
+              onSupportContextAction
+                ? runSupportAction({ type: inTrash ? "restoreFromTrash" : "moveToTrash" })
+                : closeMenu()
+            }
           >
-            Move to trash
+            {inTrash ? t("support.restoreFromTrash") : t("support.moveToTrash")}
           </button>
         </div>
       ) : null}

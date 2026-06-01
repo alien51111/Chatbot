@@ -86,7 +86,19 @@ export class ConversationsService {
     @InjectQueue(QUEUE_NAMES.OUTBOUND) private readonly outboundQueue: Queue,
   ) {}
 
-  async listConversations(profile: Profile, query: Record<string, string>) {
+  async listConversations(
+    profile: Profile,
+    query: {
+      limit?: number;
+      offset?: number;
+      search?: string;
+      inTrash?: boolean;
+      assignedAgentId?: string;
+      status?: string;
+      channel?: string;
+      source?: string;
+    },
+  ) {
     if (profile.role === ROLES.LOAN_OFFICER) {
       throw new ForbiddenException('Loan officers cannot access conversations');
     }
@@ -100,7 +112,7 @@ export class ConversationsService {
       .order('last_message_at', { ascending: false, nullsFirst: false })
       .range(offset, offset + limit - 1);
 
-    if (query.inTrash === 'true') {
+    if (query.inTrash === true) {
       dbQuery = dbQuery.eq('in_trash', true);
     } else {
       dbQuery = dbQuery.eq('in_trash', false);
@@ -109,6 +121,8 @@ export class ConversationsService {
     if (isSupportAgentRole(profile.role)) {
       dbQuery = dbQuery.eq('assigned_agent_id', profile.id);
     }
+
+    if (query.source) dbQuery = dbQuery.eq('source', query.source);
 
     if (query.status) dbQuery = dbQuery.eq('status', query.status);
     if (query.channel) dbQuery = dbQuery.eq('channel', query.channel);
@@ -455,6 +469,22 @@ export class ConversationsService {
     });
 
     return { conversation: formatConversation(data) };
+  }
+
+  async emptyTrash(profile: Profile) {
+    if (profile.role !== ROLES.ADMIN) {
+      throw new ForbiddenException('Only admins can empty trash');
+    }
+
+    let query = this.supabase.client.from('conversations').delete().eq('in_trash', true);
+    if (profile.company_id) {
+      query = query.eq('company_id', profile.company_id);
+    }
+
+    const { error } = await query;
+    if (error) throw error;
+
+    return { deleted: true };
   }
 
   async archiveConversation(profile: Profile, conversationId: string) {

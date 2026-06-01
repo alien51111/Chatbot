@@ -9,6 +9,69 @@
   border-bottom: 1px solid var(--content-border);
 }
 
+.convListHeaderSearchOpen {
+  gap: var(--space-sm);
+}
+
+.convListInlineSearch {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--content-border);
+  background: var(--content-bg);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+}
+
+.convListInlineSearch::placeholder {
+  color: var(--text-tertiary);
+}
+
+.emptyTrashBtn {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-md);
+  background: var(--content-bg);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.emptyTrashBtn:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: var(--text-tertiary);
+}
+
+.emptyTrashBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.threadSearchRow {
+  padding: var(--space-sm) var(--space-lg);
+  border-bottom: 1px solid var(--content-border);
+  background: var(--content-bg);
+}
+
+.threadSearchInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--content-border);
+  background: var(--surface-bg, var(--content-bg));
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+}
+
+.threadSearchInput::placeholder {
+  color: var(--text-tertiary);
+}
+
 .convListTitle {
   font-size: var(--font-size-md);
   color: var(--text-primary);
