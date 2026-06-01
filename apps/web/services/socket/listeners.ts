@@ -1,6 +1,10 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { Socket } from "socket.io-client";
 import { queryKeys } from "@/services/api/queryKeys";
+import {
+  isConversationNotificationType,
+  isLeadNotificationType,
+} from "@/lib/notifications/types";
 import { useNotificationsStore } from "@/stores/notificationsStore";
 import { useTypingStore } from "@/stores/typingStore";
 import type {
@@ -142,18 +146,11 @@ function invalidateQualifications(queryClient: QueryClient): void {
 }
 
 function isQualificationsNotification(payload: NotificationNewPayload): boolean {
-  const type = payload.type?.toLowerCase() ?? "";
-  return (
-    type.includes("lead") ||
-    type.includes("qualification") ||
-    type.includes("qualified") ||
-    payload.metadata?.leadId != null
-  );
+  return isLeadNotificationType(payload.type) || payload.metadata?.leadId != null;
 }
 
 function isConversationNotification(payload: NotificationNewPayload): boolean {
-  const type = payload.type?.toLowerCase() ?? "";
-  return type.includes("conversation") || type.includes("message") || payload.metadata?.conversationId != null;
+  return isConversationNotificationType(payload.type) || payload.metadata?.conversationId != null;
 }
 
 function handleConversationUpdated(

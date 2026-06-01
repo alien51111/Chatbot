@@ -1,9 +1,11 @@
 const ROLE_LABELS: Record<string, string> = {
   admin: "Admin",
-  supervisor: "Supervisor",
-  agent: "Agent",
-  support: "Customer Support",
+  support_agent: "Customer Support",
   loan_officer: "Loan Officer",
+  // Legacy slugs (display only until DB is migrated)
+  supervisor: "Admin",
+  agent: "Customer Support",
+  support: "Customer Support",
   customer_support: "Customer Support",
 };
 

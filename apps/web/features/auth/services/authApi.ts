@@ -18,8 +18,8 @@ function devRoleFromEmail(email: string): string {
   const value = email.toLowerCase();
   if (value.includes("admin")) return "admin";
   if (value.includes("loan") || value.includes("officer")) return "loan_officer";
-  if (value.includes("support")) return "support";
-  return "support";
+  if (value.includes("support") || value.includes("agent")) return "support_agent";
+  return "support_agent";
 }
 
 function devUserIdFromEmail(email: string, role: string): string {
@@ -29,7 +29,7 @@ function devUserIdFromEmail(email: string, role: string): string {
   if (value.includes("sara") || value === "sara.ali@vitas.iq") return "m3";
   if (role === "admin") return "m1";
   if (role === "loan_officer") return "m2";
-  if (role === "support") return "m3";
+  if (role === "support_agent") return "m3";
   return "dev-user";
 }
 

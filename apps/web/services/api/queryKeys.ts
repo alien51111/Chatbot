@@ -35,7 +35,6 @@ export const queryKeys = {
   settings: {
     general: ["settings", "general"] as const,
     notifications: ["settings", "notifications"] as const,
-    ai: ["settings", "ai"] as const,
     company: ["settings", "company"] as const,
     team: (params?: Record<string, string>) =>
       ["settings", "team", params ?? {}] as const,
@@ -62,10 +61,6 @@ export const queryKeys = {
   channels: {
     all: ["channels"] as const,
     list: () => [...queryKeys.channels.all, "list"] as const,
-  },
-  integrations: {
-    all: ["integrations"] as const,
-    list: () => [...queryKeys.integrations.all, "list"] as const,
   },
   notifications: {
     all: ["notifications"] as const,

@@ -9,9 +9,7 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 DO $$ BEGIN
   CREATE TYPE user_role AS ENUM (
     'admin',
-    'supervisor',
-    'agent',
-    'support',
+    'support_agent',
     'loan_officer'
   );
 EXCEPTION
@@ -23,7 +21,7 @@ CREATE TABLE IF NOT EXISTS users (
   name          TEXT NOT NULL,
   email         TEXT NOT NULL,
   password_hash TEXT NOT NULL,
-  role          user_role NOT NULL DEFAULT 'agent',
+  role          user_role NOT NULL DEFAULT 'support_agent',
   status        TEXT NOT NULL DEFAULT 'active'
                 CHECK (status IN ('active', 'inactive')),
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),

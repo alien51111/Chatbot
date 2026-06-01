@@ -1,24 +1,17 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { SupabaseService } from '../../../config/supabase.service';
 import { TenantScopeService } from '../../../common/services/tenant-scope.service';
 import { Profile } from '../../../common/types/profile.types';
-import { isMissingRelationError } from '../../../common/helpers/supabase-errors';
-import { normalizeSecretInput } from '../../../common/helpers/secrets';
 import { CompaniesService } from '../companies/companies.service';
 import {
-  DEFAULT_AI_BEHAVIOR,
   DEFAULT_BUSINESS_HOURS,
   DEFAULT_LANGUAGE,
   DEFAULT_NOTIFICATION_PREFERENCES,
   DEFAULT_TIMEZONE,
-  AiSettingsData,
   GeneralSettingsData,
   NotificationPreferencesData,
-  modelIdToLabel,
-  modelLabelToId,
 } from './settings.types';
 import {
-  UpdateAiSettingsDto,
   UpdateGeneralSettingsDto,
   UpdateNotificationPreferencesDto,
 } from './dto/settings.dto';
@@ -178,94 +171,5 @@ export class SettingsService {
     });
 
     return this.getNotifications(profile, scopedCompanyId);
-  }
-
-  async getAi(profile: Profile, companyId?: string): Promise<{ settings: AiSettingsData; companyId: string }> {
-    const scopedCompanyId = await this.resolveCompanyId(profile, companyId);
-
-    const { data, error } = await this.db
-      .from('ai_configs')
-      .select('*')
-      .eq('company_id', scopedCompanyId)
-      .maybeSingle();
-
-    if (error && !isMissingRelationError(error)) {
-      throw error;
-    }
-
-    const settings = (data?.settings ?? {}) as Record<string, unknown>;
-    const behavior = (settings.behavior ?? {}) as Partial<AiSettingsData['behavior']>;
-    const apiKey = typeof settings.apiKey === 'string' ? settings.apiKey : '';
-
-    return {
-      companyId: scopedCompanyId,
-      settings: {
-        hasApiKey: apiKey.length > 0,
-        apiKeyMasked: apiKey ? '••••••••••••' : '',
-        model: modelIdToLabel((data?.model as string) ?? 'gemini-pro'),
-        temperature: Number(settings.temperature ?? 0.7),
-        maxTokens: Number(settings.maxTokens ?? 1024),
-        enabled: Boolean(data?.enabled ?? false),
-        behavior: {
-          ...DEFAULT_AI_BEHAVIOR,
-          ...behavior,
-        },
-      },
-    };
-  }
-
-  async updateAi(profile: Profile, dto: UpdateAiSettingsDto, companyId?: string) {
-    const scopedCompanyId = await this.resolveCompanyId(profile, companyId);
-
-    const { data: existing } = await this.db
-      .from('ai_configs')
-      .select('*')
-      .eq('company_id', scopedCompanyId)
-      .maybeSingle();
-
-    const currentSettings = (existing?.settings ?? {}) as Record<string, unknown>;
-    const currentBehavior = (currentSettings.behavior ?? {}) as Record<string, unknown>;
-
-    const nextSettings: Record<string, unknown> = {
-      ...currentSettings,
-      temperature: dto.temperature ?? currentSettings.temperature ?? 0.7,
-      maxTokens: dto.maxTokens ?? currentSettings.maxTokens ?? 1024,
-      behavior: {
-        ...currentBehavior,
-        ...dto.behavior,
-      },
-    };
-
-    const normalizedApiKey = normalizeSecretInput(dto.apiKey);
-    if (normalizedApiKey) {
-      nextSettings.apiKey = normalizedApiKey;
-    }
-
-    const modelInput = dto.model ?? (existing?.model as string | undefined) ?? 'gemini-pro';
-    const model = modelInput.includes('Gemini')
-      ? modelLabelToId(modelInput)
-      : modelInput;
-
-    const { error } = await this.db.from('ai_configs').upsert(
-      {
-        company_id: scopedCompanyId,
-        model,
-        enabled: dto.enabled ?? existing?.enabled ?? false,
-        settings: nextSettings,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'company_id' },
-    );
-
-    if (error) {
-      if (isMissingRelationError(error)) {
-        throw new BadRequestException(
-          'AI settings table is missing. Run apps/api/schema-multitenant.sql in Supabase, then try again.',
-        );
-      }
-      throw error;
-    }
-
-    return this.getAi(profile, scopedCompanyId);
   }
 }

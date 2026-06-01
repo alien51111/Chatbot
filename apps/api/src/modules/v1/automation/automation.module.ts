@@ -12,9 +12,10 @@ import { FlowOutboundService } from './engine/flow-outbound.service';
 import { FlowEngineService } from './engine/flow-engine.service';
 import { FlowRouterService } from './engine/flow-router.service';
 import { QualificationWriterService } from './qualifications/qualification-writer.service';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [ConversationsModule, IntegrationsModule],
+  imports: [ConversationsModule, IntegrationsModule, NotificationsModule],
   controllers: [AutomationController],
   providers: [
     AutomationService,

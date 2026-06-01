@@ -4,6 +4,11 @@ import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import { formatRelativeTime } from "@/features/chat/services/knowledgeBase";
+import {
+  getNotificationPresentation,
+  resolveNotificationHref,
+  type NotificationPresentation,
+} from "@/lib/notifications/types";
 import type { InAppNotification } from "@/stores/notificationsStore";
 import styles from "./NotificationsPanel.module.css";
 
@@ -13,26 +18,24 @@ type NotificationsPanelProps = {
   onSelect: (notification: InAppNotification) => void;
 };
 
-function resolveNotificationHref(notification: InAppNotification): string | null {
-  const conversationId = notification.metadata?.conversationId;
-  if (typeof conversationId === "string" && conversationId.trim()) {
-    return `/customer-support?conversation=${encodeURIComponent(conversationId)}`;
+function typeClassFor(cssClass: NotificationPresentation["cssClass"]): string {
+  const fallback = styles.notifOther ?? "";
+  switch (cssClass) {
+    case "notifAdmin":
+      return styles.notifAdmin ?? fallback;
+    case "notifAssignment":
+      return styles.notifAssignment ?? fallback;
+    case "notifMessage":
+      return styles.notifMessage ?? fallback;
+    case "notifEscalation":
+      return styles.notifEscalation ?? fallback;
+    case "notifAiReview":
+      return styles.notifAiReview ?? fallback;
+    case "notifLead":
+      return styles.notifLead ?? fallback;
+    default:
+      return fallback;
   }
-
-  const leadId = notification.metadata?.leadId;
-  if (typeof leadId === "string" && leadId.trim()) {
-    return `/qualifications?lead=${encodeURIComponent(leadId)}`;
-  }
-
-  const type = notification.type?.toLowerCase() ?? "";
-  if (type.includes("lead") || type.includes("qualification")) {
-    return "/qualifications";
-  }
-  if (type.includes("conversation") || type.includes("message") || type.includes("escalation")) {
-    return "/customer-support";
-  }
-
-  return null;
 }
 
 export default function NotificationsPanel({ items, showEmpty = false, onSelect }: NotificationsPanelProps) {
@@ -64,7 +67,9 @@ export default function NotificationsPanel({ items, showEmpty = false, onSelect 
           <p className={styles.empty}>{t("header.notificationsEmpty")}</p>
         ) : null}
         {sortedItems.length > 0
-          ? sortedItems.map((notification) => (
+          ? sortedItems.map((notification) => {
+              const presentation = getNotificationPresentation(notification.type);
+              return (
               <button
                 key={notification.id}
                 type="button"
@@ -74,13 +79,17 @@ export default function NotificationsPanel({ items, showEmpty = false, onSelect 
                 <div className={styles.itemRow}>
                   {!notification.read ? <span className={styles.unreadDot} aria-hidden /> : null}
                   <div className={styles.itemContent}>
+                    <span className={`${styles.typeBadge} ${typeClassFor(presentation.cssClass)}`}>
+                      {t(presentation.labelKey)}
+                    </span>
                     <span className={styles.itemTitle}>{notification.title}</span>
                     {notification.body ? <span className={styles.itemBody}>{notification.body}</span> : null}
                     <span className={styles.itemMeta}>{formatRelativeTime(notification.createdAt)}</span>
                   </div>
                 </div>
               </button>
-            ))
+            );
+            })
           : null}
       </div>
     </div>

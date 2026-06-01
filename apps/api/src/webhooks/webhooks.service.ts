@@ -66,7 +66,7 @@ export class WebhooksService {
     }
 
     const { data: existing } = await query.maybeSingle();
-    if (existing) return existing;
+    if (existing) return { id: existing.id as string, isNew: false };
 
     const { data, error } = await this.supabase.client
       .from('conversations')
@@ -82,7 +82,7 @@ export class WebhooksService {
       .single();
 
     if (error) throw error;
-    return data;
+    return { id: data.id as string, isNew: true };
   }
 
   async saveRawWhatsAppMessage(
@@ -121,13 +121,14 @@ export class WebhooksService {
       return null;
     }
     if (error) throw error;
-    return data;
+    return { id: data!.id as string, isNewConversation: conversation.isNew };
   }
 
-  async enqueueInbound(messageId: string, customerName?: string | null) {
+  async enqueueInbound(messageId: string, customerName?: string | null, isNewConversation?: boolean) {
     await this.inboundQueue.add('process', {
       messageId,
       customerName,
+      isNewConversation: isNewConversation ?? false,
       source: 'webhook',
     });
   }
@@ -153,7 +154,7 @@ export class WebhooksService {
           const saved = await this.saveRawWhatsAppMessage('whatsapp', normalized, integration);
 
           if (saved?.id) {
-            await this.enqueueInbound(saved.id, normalized.senderName);
+            await this.enqueueInbound(saved.id, normalized.senderName, saved.isNewConversation);
           }
         }
       }
@@ -240,7 +241,7 @@ export class WebhooksService {
         if (error?.code === '23505') continue;
         if (error) throw error;
         if (data?.id) {
-          await this.enqueueInbound(data.id, normalized.senderName);
+          await this.enqueueInbound(data.id, normalized.senderName, conversation.isNew);
         }
       }
     }

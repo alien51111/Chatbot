@@ -63,13 +63,13 @@ export function throwGeminiHttpException(error: GeminiApiError): never {
 
   if (error.status === 401 || error.status === 403) {
     throw new BadRequestException(
-      'Gemini API key is invalid or lacks permission. Update it in Settings → AI Configuration.',
+      'Gemini API key is invalid or lacks permission. Set GEMINI_API_KEY in the server environment.',
     );
   }
 
   if (error.status === 404) {
     throw new BadRequestException(
-      'The selected Gemini model is not available. Choose Gemini Flash or Gemini Pro in AI Configuration.',
+      'The selected Gemini model is not available. Set GEMINI_MODEL in the server environment.',
     );
   }
 
@@ -80,6 +80,6 @@ export function throwGeminiHttpException(error: GeminiApiError): never {
 
 export function throwMissingGeminiApiKey(): never {
   throw new BadRequestException(
-    'No Gemini API key configured. Add one in Settings → AI Configuration.',
+    'No Gemini API key configured. Set GEMINI_API_KEY in the server environment.',
   );
 }

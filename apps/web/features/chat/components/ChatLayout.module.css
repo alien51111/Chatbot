@@ -628,6 +628,15 @@
   justify-content: flex-end;
 }
 
+.msgInternalTag {
+  padding: 1px 8px;
+  border-radius: var(--radius-full);
+  background: rgba(194, 205, 35, 0.15);
+  color: var(--brand-primary);
+  font-size: 10px;
+  font-weight: 700;
+}
+
 .msgAvatar {
   width: 24px;
   height: 24px;
@@ -732,6 +741,14 @@
   border-top-right-radius: 0;
 }
 
+.msgAgentInternal {
+  background: var(--brand-primary);
+  color: #1a1a1a;
+  border-radius: var(--radius-xl);
+  border-top-right-radius: 0;
+  box-shadow: inset 0 0 0 2px rgba(26, 26, 26, 0.12);
+}
+
 .msgText {
   font-size: var(--font-size-base);
   color: inherit;
@@ -784,16 +801,48 @@
 }
 
 /* ── Reply Box ── */
+.replyBoxOuter {
+  position: relative;
+  margin: var(--space-md);
+  margin-top: auto;
+  flex-shrink: 0;
+}
+
 .replyBoxContainer {
   background: var(--content-bg-card);
   border-radius: var(--radius-xl);
   padding: var(--space-md) var(--space-xl);
-  margin: var(--space-md);
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
-  margin-top: auto;
-  flex-shrink: 0;
+  border: 1px solid transparent;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.replyBoxContainerInternal {
+  background: var(--brand-primary);
+  border-color: rgba(26, 26, 26, 0.12);
+}
+
+.replyBoxContainerInternal .replyTextarea {
+  color: #1a1a1a;
+}
+
+.replyBoxContainerInternal .replyTextarea::placeholder {
+  color: rgba(26, 26, 26, 0.55);
+}
+
+.replyBoxContainerInternal .replyEmojiBtn,
+.replyBoxContainerInternal .replySendBtn,
+.replyBoxContainerInternal .replyIconBtn {
+  color: rgba(26, 26, 26, 0.65);
+}
+
+.replyBoxContainerInternal .replyEmojiBtn:hover,
+.replyBoxContainerInternal .replySendBtn:hover,
+.replyBoxContainerInternal .replyIconBtn:hover {
+  color: #1a1a1a;
+  background: rgba(26, 26, 26, 0.08);
 }
 
 .replyAttachmentsRow {
@@ -948,16 +997,47 @@
 .replySendBtn {
   background: transparent;
   border: none;
-  color: var(--brand-primary);
+  color: var(--text-tertiary);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: opacity var(--transition-fast);
+  border-radius: var(--radius-sm);
+  transition: opacity var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
 }
 
 .replySendBtn:hover {
-  opacity: 0.8;
+  opacity: 0.9;
+  color: var(--text-primary);
+}
+
+.replyNoteBtn {
+  position: absolute;
+  top: -28px;
+  left: 0;
+  z-index: 2;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+
+.replyNoteBtn:hover {
+  color: var(--brand-primary);
+}
+
+.replyNoteBtnActive {
+  color: var(--brand-primary);
+}
+
+.replyNoteBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .replyToolsLine {

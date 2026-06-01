@@ -117,4 +117,53 @@
 .itemContent {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.typeBadge {
+  align-self: flex-start;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  line-height: 1.3;
+}
+
+.notifAdmin {
+  color: #5b4b8a;
+  background: rgba(91, 75, 138, 0.12);
+}
+
+.notifAssignment {
+  color: #1a6b4f;
+  background: rgba(26, 107, 79, 0.12);
+}
+
+.notifMessage {
+  color: #2563a8;
+  background: rgba(37, 99, 168, 0.12);
+}
+
+.notifEscalation {
+  color: #b45309;
+  background: rgba(180, 83, 9, 0.12);
+}
+
+.notifAiReview {
+  color: #7c3aed;
+  background: rgba(124, 58, 237, 0.12);
+}
+
+.notifLead {
+  color: #0f766e;
+  background: rgba(15, 118, 110, 0.12);
+}
+
+.notifOther {
+  color: var(--text-secondary);
+  background: rgba(0, 0, 0, 0.06);
 }

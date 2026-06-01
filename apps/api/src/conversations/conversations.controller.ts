@@ -55,7 +55,7 @@ export class ConversationsController {
   }
 
   @Post(':id/messages')
-  @Roles(ROLES.AGENT, ROLES.SUPPORT, ROLES.ADMIN)
+  @Roles(ROLES.SUPPORT_AGENT, ROLES.ADMIN)
   @Permissions(PERMISSIONS.MESSAGES_WRITE)
   @ApiOperation({ summary: 'Send an outbound message' })
   sendMessage(
@@ -67,7 +67,7 @@ export class ConversationsController {
   }
 
   @Patch(':id')
-  @Roles(ROLES.AGENT, ROLES.ADMIN)
+  @Roles(ROLES.SUPPORT_AGENT, ROLES.ADMIN)
   @Permissions(PERMISSIONS.CONVERSATIONS_WRITE)
   @ApiOperation({ summary: 'Update conversation metadata' })
   update(
@@ -103,7 +103,7 @@ export class ConversationsController {
   }
 
   @Post(':id/close')
-  @Roles(ROLES.AGENT, ROLES.SUPPORT, ROLES.ADMIN, ROLES.SUPERVISOR)
+  @Roles(ROLES.SUPPORT_AGENT, ROLES.ADMIN)
   @Permissions(PERMISSIONS.CONVERSATIONS_WRITE)
   @ApiOperation({ summary: 'Close a conversation' })
   close(@CurrentProfile() profile: Profile, @Param('id') id: string) {
@@ -111,7 +111,7 @@ export class ConversationsController {
   }
 
   @Post(':id/reopen')
-  @Roles(ROLES.AGENT, ROLES.SUPPORT, ROLES.ADMIN, ROLES.SUPERVISOR)
+  @Roles(ROLES.SUPPORT_AGENT, ROLES.ADMIN)
   @Permissions(PERMISSIONS.CONVERSATIONS_WRITE)
   @ApiOperation({ summary: 'Reopen a closed conversation' })
   reopen(@CurrentProfile() profile: Profile, @Param('id') id: string) {
@@ -119,7 +119,7 @@ export class ConversationsController {
   }
 
   @Post(':id/archive')
-  @Roles(ROLES.AGENT, ROLES.ADMIN, ROLES.SUPERVISOR)
+  @Roles(ROLES.SUPPORT_AGENT, ROLES.ADMIN)
   @Permissions(PERMISSIONS.CONVERSATIONS_WRITE)
   @ApiOperation({ summary: 'Archive a conversation' })
   archive(@CurrentProfile() profile: Profile, @Param('id') id: string) {
@@ -127,9 +127,9 @@ export class ConversationsController {
   }
 
   @Post(':id/transfer')
-  @Roles(ROLES.ADMIN, ROLES.SUPERVISOR, ROLES.AGENT)
+  @Roles(ROLES.ADMIN)
   @Permissions(PERMISSIONS.CONVERSATIONS_TRANSFER)
-  @ApiOperation({ summary: 'Transfer conversation to another agent' })
+  @ApiOperation({ summary: 'Transfer conversation to another support agent (admin only)' })
   transfer(
     @CurrentProfile() profile: Profile,
     @Param('id') id: string,

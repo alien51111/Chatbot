@@ -23,7 +23,6 @@ export type SupportConversationMenuAction =
   | { type: "setConversationStatus"; status: "unread" | "in_progress" | "resolved" | "escalated" }
   | { type: "setConversationIssue"; issue: SupportIssueType }
   | { type: "markImportant" }
-  | { type: "escalate" }
   | { type: "moveToTrash" }
   | { type: "applyRowFilters" };
 
@@ -523,13 +522,6 @@ export function ConversationCard({
 
           <button
             type="button"
-            className={styles.ctxMenuRow}
-            onClick={() => (onSupportContextAction ? runSupportAction({ type: "escalate" }) : closeMenu())}
-          >
-            Escalate
-          </button>
-          <button
-            type="button"
             className={`${styles.ctxMenuRow} ${styles.ctxMenuRowDanger}`}
             onClick={() => (onSupportContextAction ? runSupportAction({ type: "moveToTrash" }) : closeMenu())}
           >
@@ -596,6 +588,7 @@ export function MessageBubble({
   attachmentUrl,
   attachmentKind,
   attachmentName,
+  internalOnly = false,
 }: {
   sender: string;
   text: string;
@@ -608,6 +601,7 @@ export function MessageBubble({
   attachmentUrl?: string;
   attachmentKind?: "image" | "file";
   attachmentName?: string;
+  internalOnly?: boolean;
 }) {
   const { t } = useLanguage();
   const [aiSummary, setAiSummary] = React.useState<string | null>(null);
@@ -646,6 +640,7 @@ export function MessageBubble({
       {isAgent && (
         <div className={styles.msgHeaderAgent}>
           <span className={styles.msgSender}>{agentLabel ?? `Agent ${agentName}`}</span>
+          {internalOnly ? <span className={styles.msgInternalTag}>Internal</span> : null}
         </div>
       )}
       <div className={styles.msgBubbleRow}>
@@ -654,7 +649,15 @@ export function MessageBubble({
             <SparklesIcon size={13} />
           </button>
         )}
-        <div className={`${styles.msgBubble} ${isAgent ? styles.msgAgent : styles.msgCustomer}`}>
+        <div
+          className={`${styles.msgBubble} ${
+            isAgent
+              ? internalOnly
+                ? styles.msgAgentInternal
+                : styles.msgAgent
+              : styles.msgCustomer
+          }`}
+        >
           {attachmentUrl && attachmentKind === "image" ? (
             <div className={styles.msgAttachmentImgWrap}>
               <img src={attachmentUrl} alt={attachmentName || "Attachment"} className={styles.msgAttachmentImg} />
@@ -692,10 +695,12 @@ export function ReplyBox({
   onSend,
   disabled = false,
   placeholder = "Send your message…",
+  showAdminInternalToggle = false,
 }: {
-  onSend?: (payload: { text: string; attachments: ReplyAttachmentPayload[] }) => void;
+  onSend?: (payload: { text: string; attachments: ReplyAttachmentPayload[]; internalOnly?: boolean }) => void;
   disabled?: boolean;
   placeholder?: string;
+  showAdminInternalToggle?: boolean;
 }) {
   const { t } = useLanguage();
   const [text, setText] = React.useState("");
@@ -708,6 +713,7 @@ export function ReplyBox({
   const [newSavedBody, setNewSavedBody] = React.useState("");
   const [savedHydrated, setSavedHydrated] = React.useState(false);
   const [attachments, setAttachments] = React.useState<(ReplyAttachmentPayload & { id: string })[]>([]);
+  const [internalOnly, setInternalOnly] = React.useState(false);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const emojiWrapRef = React.useRef<HTMLDivElement>(null);
   const savedWrapRef = React.useRef<HTMLDivElement>(null);
@@ -843,7 +849,11 @@ export function ReplyBox({
   const send = () => {
     const t = text.trim();
     if ((!t && attachments.length === 0) || disabled) return;
-    onSend?.({ text: t, attachments: attachments.map(({ kind, url, name }) => ({ kind, url, name })) });
+    onSend?.({
+      text: t,
+      attachments: attachments.map(({ kind, url, name }) => ({ kind, url, name })),
+      internalOnly: showAdminInternalToggle ? internalOnly : undefined,
+    });
     setText("");
     attachments.forEach((a) => {
       if (a.url.startsWith("blob:")) URL.revokeObjectURL(a.url);
@@ -853,10 +863,27 @@ export function ReplyBox({
     setEmojiOpen(false);
     setSavedOpen(false);
     setSavedAddOpen(false);
+    setInternalOnly(false);
   };
 
+  const internalNoteHint = t("chat.internalNoteHint");
+
   return (
-    <div className={styles.replyBoxContainer}>
+    <div className={styles.replyBoxOuter}>
+      {showAdminInternalToggle ? (
+        <button
+          type="button"
+          className={`${styles.replyNoteBtn} ${internalOnly ? styles.replyNoteBtnActive : ""}`}
+          onClick={() => setInternalOnly((value) => !value)}
+          disabled={disabled}
+          aria-pressed={internalOnly}
+          title={internalNoteHint}
+          aria-label={`${t("chat.internalNote")}. ${internalNoteHint}`}
+        >
+          {t("chat.internalNote")}
+        </button>
+      ) : null}
+      <div className={`${styles.replyBoxContainer} ${internalOnly ? styles.replyBoxContainerInternal : ""}`}>
       {attachments.length > 0 ? (
         <div className={styles.replyAttachmentsRow}>
           {attachments.map((a) => (
@@ -911,7 +938,14 @@ export function ReplyBox({
             }
           }}
         />
-        <button type="button" className={styles.replySendBtn} id="chat-send-btn" onClick={send} disabled={disabled} aria-label="Send">
+        <button
+          type="button"
+          className={styles.replySendBtn}
+          id="chat-send-btn"
+          onClick={send}
+          disabled={disabled}
+          aria-label="Send"
+        >
           <SendIcon size={20} />
         </button>
       </div>
@@ -1039,6 +1073,7 @@ export function ReplyBox({
             </div>
           ) : null}
         </div>
+      </div>
       </div>
     </div>
   );

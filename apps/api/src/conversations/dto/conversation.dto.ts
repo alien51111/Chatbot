@@ -30,6 +30,11 @@ export class SendMessageDto {
   @IsOptional()
   @IsString()
   mediaUrl?: string;
+
+  @ApiPropertyOptional({ description: 'Send as internal note visible to admin/support only' })
+  @IsOptional()
+  @IsBoolean()
+  internalOnly?: boolean;
 }
 
 export class UpdateConversationDto {

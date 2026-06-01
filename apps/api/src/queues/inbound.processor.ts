@@ -5,10 +5,15 @@ import { Job } from 'bullmq';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { SupabaseService } from '../config/supabase.service';
+import { NOTIFICATION_TYPES } from '../common/constants/notification-types';
 import { QUEUE_NAMES, ROLES } from '../common/constants/roles';
 import { SocketEventsService } from '../socket/socket-events.service';
 import { FlowRouterService } from '../modules/v1/automation/engine/flow-router.service';
 import { loadWorkspaceContext } from '../common/helpers/workspace-context';
+import {
+  ConversationNotificationContext,
+  NotificationsService,
+} from '../modules/v1/notifications/notifications.service';
 
 @Processor(QUEUE_NAMES.INBOUND)
 export class InboundProcessor extends WorkerHost {
@@ -19,19 +24,22 @@ export class InboundProcessor extends WorkerHost {
     private readonly socketEvents: SocketEventsService,
     private readonly config: ConfigService,
     private readonly flowRouter: FlowRouterService,
+    private readonly notifications: NotificationsService,
     @InjectQueue(QUEUE_NAMES.AI) private readonly aiQueue: Queue,
   ) {
     super();
   }
 
-  async process(job: Job<{ messageId: string; customerName?: string }>) {
+  async process(
+    job: Job<{ messageId: string; customerName?: string; isNewConversation?: boolean }>,
+  ) {
     const workersEnabled = this.config.get('WORKERS_ENABLED', 'true') !== 'false';
     if (!workersEnabled) {
       this.logger.warn('Workers disabled — skipping inbound job');
       return { skipped: true };
     }
 
-    const { messageId } = job.data;
+    const { messageId, isNewConversation = false } = job.data;
     const { data: messageRow, error } = await this.supabase.client
       .from('messages')
       .select('*, conversations(*)')
@@ -56,20 +64,60 @@ export class InboundProcessor extends WorkerHost {
       throw new Error(`Conversation missing for message ${messageId}`);
     }
 
-    if (job.data.customerName && !conversation.customer_name) {
+    const customerName =
+      job.data.customerName ?? (conversation.customer_name as string | null) ?? null;
+
+    if (customerName && !conversation.customer_name) {
       await this.supabase.client
         .from('conversations')
-        .update({ customer_name: job.data.customerName })
+        .update({ customer_name: customerName })
         .eq('id', conversation.id);
     }
 
-    let assignedAgent: Record<string, unknown> | null = null;
     const companyId = (conversation.company_id as string | null) ?? null;
     const workspace = await loadWorkspaceContext(this.supabase, companyId);
     const agentsAvailable = workspace?.isOpen ?? true;
 
+    const convContext: ConversationNotificationContext = {
+      id: String(conversation.id),
+      channel: String(conversation.channel),
+      customerName: customerName ?? conversation.customer_name,
+      companyId,
+    };
+
+    let assignedAgent: Record<string, unknown> | null = null;
+    const hadAssignee = Boolean(conversation.assigned_agent_id);
+
     if (!conversation.assigned_agent_id && agentsAvailable) {
-      assignedAgent = await this.autoAssignAgent(conversation.id);
+      assignedAgent = await this.autoAssignAgent(conversation.id, companyId);
+    }
+
+    if (isNewConversation) {
+      await this.notifications.notifyAdminsNewConversation(companyId, convContext);
+    }
+
+    const assigneeId = assignedAgent
+      ? String(assignedAgent.id)
+      : (conversation.assigned_agent_id as string | null);
+
+    if (assignedAgent) {
+      await this.notifications.notifyAssignee(
+        companyId ?? '',
+        String(assignedAgent.id),
+        NOTIFICATION_TYPES.CONVERSATION_AUTO_ASSIGNED,
+        convContext,
+      );
+    } else if (
+      messageRow.sender_type === 'customer' &&
+      hadAssignee &&
+      conversation.assigned_agent_id
+    ) {
+      await this.notifications.notifyAssignee(
+        companyId ?? '',
+        String(conversation.assigned_agent_id),
+        NOTIFICATION_TYPES.CONVERSATION_CUSTOMER_MESSAGE,
+        convContext,
+      );
     }
 
     const snippet = (messageRow.body ?? '').slice(0, 120);
@@ -133,29 +181,50 @@ export class InboundProcessor extends WorkerHost {
       });
     }
 
-    return { conversationId: conversation.id, messageId, flowHandled };
+    return {
+      conversationId: conversation.id,
+      messageId,
+      flowHandled,
+      assigneeId,
+    };
   }
 
-  private async autoAssignAgent(conversationId: string) {
-    const { data: agents } = await this.supabase.client
+  private async autoAssignAgent(conversationId: string, companyId: string | null) {
+    let profileIds: string[] = [];
+
+    if (companyId) {
+      const { data: members } = await this.supabase.client
+        .from('company_members')
+        .select('profile_id')
+        .eq('company_id', companyId)
+        .eq('is_active', true);
+
+      profileIds = (members ?? []).map((row) => row.profile_id as string);
+    }
+
+    let query = this.supabase.client
       .from('profiles')
       .select('id, email, full_name, role')
-      .eq('role', ROLES.AGENT)
+      .in('role', [ROLES.SUPPORT_AGENT, 'support', 'agent'])
       .eq('is_active', true)
       .limit(20);
 
+    if (profileIds.length > 0) {
+      query = query.in('id', profileIds);
+    }
+
+    const { data: agents } = await query;
+
     if (!agents?.length) return null;
 
-    const agent = agents[Math.floor(Math.random() * agents.length)];
+    const agent = agents[Math.floor(Math.random() * agents.length)]!;
 
-    await this.supabase.client
-      .from('assignments')
-      .insert({
-        conversation_id: conversationId,
-        agent_id: agent.id,
-        assignment_type: 'auto',
-        is_active: true,
-      });
+    await this.supabase.client.from('assignments').insert({
+      conversation_id: conversationId,
+      agent_id: agent.id,
+      assignment_type: 'auto',
+      is_active: true,
+    });
 
     await this.supabase.client
       .from('conversations')

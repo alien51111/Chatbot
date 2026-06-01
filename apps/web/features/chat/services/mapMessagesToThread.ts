@@ -21,6 +21,7 @@ function mapMessageToThreadMessage(
     text: msg.body ?? "",
     time: formatTimeInTimeZone(msg.sentAt ?? msg.receivedAt ?? msg.createdAt, timeZone),
     isAgent,
+    internalOnly: msg.metadata?.internalOnly === true,
     attachmentUrl: msg.mediaUrl ?? undefined,
     attachmentKind,
     attachmentName:

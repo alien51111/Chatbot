@@ -1,9 +1,7 @@
 import { apiFetch, getApiBaseUrl } from "@/services/api/client";
 import type {
-  AiSettingsResponse,
   GeneralSettingsResponse,
   NotificationPreferencesResponse,
-  UpdateAiSettingsPayload,
   UpdateGeneralSettingsPayload,
   UpdateNotificationPreferencesPayload,
 } from "../types/settingsTypes";
@@ -104,62 +102,6 @@ export async function updateNotificationPreferences(
   }
 
   return apiFetch<NotificationPreferencesResponse>("/settings/notifications", {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function fetchAiSettings(): Promise<AiSettingsResponse> {
-  if (!isApiEnabled()) {
-    const cached = readFallback<AiSettingsResponse>("ai");
-    if (cached) return cached;
-    return {
-      companyId: "local",
-      settings: {
-        hasApiKey: false,
-        apiKeyMasked: "",
-        model: "Gemini Pro",
-        temperature: 0.7,
-        maxTokens: 1024,
-        enabled: false,
-        behavior: {
-          tone: true,
-          sources: true,
-          escalate: true,
-          history: false,
-        },
-      },
-    };
-  }
-  return apiFetch<AiSettingsResponse>("/settings/ai");
-}
-
-export async function updateAiSettings(
-  payload: UpdateAiSettingsPayload,
-): Promise<AiSettingsResponse> {
-  if (!isApiEnabled()) {
-    const current = await fetchAiSettings();
-    const next: AiSettingsResponse = {
-      companyId: current.companyId,
-      settings: {
-        ...current.settings,
-        model: payload.model ?? current.settings.model,
-        temperature: payload.temperature ?? current.settings.temperature,
-        maxTokens: payload.maxTokens ?? current.settings.maxTokens,
-        enabled: payload.enabled ?? current.settings.enabled,
-        behavior: {
-          ...current.settings.behavior,
-          ...payload.behavior,
-        },
-        hasApiKey: payload.apiKey ? payload.apiKey.length > 0 : current.settings.hasApiKey,
-        apiKeyMasked: payload.apiKey ? "••••••••••••" : current.settings.apiKeyMasked,
-      },
-    };
-    writeFallback("ai", next);
-    return next;
-  }
-
-  return apiFetch<AiSettingsResponse>("/settings/ai", {
     method: "PATCH",
     body: JSON.stringify(payload),
   });

@@ -25,7 +25,7 @@ export function useFeatureAccess(): FeatureAccessMap {
   }, []);
 
   return useMemo(() => {
-    if (!user) return resolveFeatureAccess("support");
+    if (!user) return resolveFeatureAccess("support_agent");
     const custom = user.id ? loadCustomPermissions(user.id) : null;
     return resolveFeatureAccess(user.role, custom);
     // revision forces re-read of localStorage overrides

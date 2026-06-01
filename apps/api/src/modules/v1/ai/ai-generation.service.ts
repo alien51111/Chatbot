@@ -1,7 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { SupabaseService } from '../../../config/supabase.service';
-import { DEFAULT_AI_BEHAVIOR } from '../settings/settings.types';
+import { PlatformConfigService } from '../../../config/platform-config.service';
 import {
   buildKnowledgeContext,
   DEFAULT_AI_SYSTEM_PROMPT,
@@ -98,46 +97,34 @@ export class AiGenerationService {
 
   constructor(
     private readonly supabase: SupabaseService,
-    private readonly config: ConfigService,
+    private readonly platformConfig: PlatformConfigService,
   ) {}
 
   async loadWorkspaceAiConfig(companyId: string | null): Promise<WorkspaceAiConfig> {
-    const defaults: WorkspaceAiConfig = {
-      model: 'gemini-2.5-flash',
-      temperature: 0.7,
-      maxTokens: 1024,
-      suggestEscalation: DEFAULT_AI_BEHAVIOR.escalate,
-      useCustomerHistory: DEFAULT_AI_BEHAVIOR.history,
-      enabled: true,
-      systemPrompt: DEFAULT_AI_SYSTEM_PROMPT,
-    };
+    const envConfig = this.platformConfig.getAiConfig();
+    let systemPrompt = DEFAULT_AI_SYSTEM_PROMPT;
 
-    if (!companyId) return defaults;
+    if (companyId) {
+      const { data: aiRow } = await this.supabase.client
+        .from('ai_configs')
+        .select('system_prompt')
+        .eq('company_id', companyId)
+        .maybeSingle();
 
-    const { data: aiRow } = await this.supabase.client
-      .from('ai_configs')
-      .select('*')
-      .eq('company_id', companyId)
-      .maybeSingle();
-
-    if (!aiRow) return defaults;
-
-    const settings = (aiRow.settings ?? {}) as Record<string, unknown>;
-    const behavior = (settings.behavior ?? {}) as Record<string, unknown>;
-    const systemPrompt =
-      typeof aiRow.system_prompt === 'string' && aiRow.system_prompt.trim()
-        ? aiRow.system_prompt.trim()
-        : DEFAULT_AI_SYSTEM_PROMPT;
+      if (typeof aiRow?.system_prompt === 'string' && aiRow.system_prompt.trim()) {
+        systemPrompt = aiRow.system_prompt.trim();
+      }
+    }
 
     return {
-      model: (aiRow.model as string) ?? defaults.model,
-      temperature: Number(settings.temperature ?? defaults.temperature),
-      maxTokens: Number(settings.maxTokens ?? defaults.maxTokens),
-      suggestEscalation: Boolean(behavior.escalate ?? defaults.suggestEscalation),
-      useCustomerHistory: Boolean(behavior.history ?? defaults.useCustomerHistory),
-      enabled: Boolean(aiRow.enabled ?? defaults.enabled),
+      model: envConfig.model,
+      temperature: envConfig.temperature,
+      maxTokens: envConfig.maxTokens,
+      suggestEscalation: envConfig.suggestEscalation,
+      useCustomerHistory: envConfig.useCustomerHistory,
+      enabled: envConfig.enabled,
       systemPrompt,
-      apiKey: typeof settings.apiKey === 'string' ? settings.apiKey : undefined,
+      apiKey: envConfig.apiKey,
     };
   }
 
@@ -217,10 +204,7 @@ export class AiGenerationService {
 
   async generateReply(input: GenerateAiReplyInput): Promise<GenerateAiReplyResult> {
     const aiConfig = await this.loadWorkspaceAiConfig(input.companyId);
-    const apiKey =
-      aiConfig.apiKey ??
-      this.config.get<string>('GEMINI_API_KEY') ??
-      this.config.get<string>('GEMINI_KEY');
+    const apiKey = aiConfig.apiKey;
 
     if (!apiKey) {
       throwMissingGeminiApiKey();

@@ -63,6 +63,109 @@
   color: var(--text-primary);
 }
 
+.agentsBarWrap {
+  position: relative;
+  padding: 0 var(--space-sm) var(--space-sm);
+  margin-bottom: var(--space-xs);
+}
+
+.agentsBarBtn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  padding: var(--space-sm);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-md);
+  background: var(--content-bg);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.agentsBarBtn:hover {
+  border-color: var(--brand-primary);
+  color: var(--text-primary);
+  background: rgba(194, 205, 35, 0.06);
+}
+
+.agentsBarBtnActive {
+  border-color: var(--brand-primary);
+  color: var(--text-primary);
+  background: rgba(194, 205, 35, 0.12);
+}
+
+.agentsBarLabel {
+  flex-shrink: 0;
+}
+
+.agentsBarSelection {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  color: var(--text-tertiary);
+  text-align: end;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agentsBarChevron {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  transform: rotate(-90deg);
+  transition: transform var(--transition-fast);
+}
+
+.agentsBarChevronOpen {
+  transform: rotate(0deg);
+}
+
+.agentPickerPanel {
+  position: absolute;
+  top: calc(100% + var(--space-xs));
+  left: var(--space-sm);
+  right: var(--space-sm);
+  max-height: 280px;
+  overflow-y: auto;
+  background: var(--content-bg-card);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 20;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.agentPickerRow {
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.agentPickerRow:hover {
+  background: rgba(194, 205, 35, 0.1);
+  color: var(--text-primary);
+}
+
+.agentPickerRowActive {
+  background: rgba(194, 205, 35, 0.15);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
 /* ── Ticket Header ── */
 .ticketHeader {
   display: flex;

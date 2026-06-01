@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { SupabaseService } from '../../config/supabase.service';
-import { ROLES } from '../constants/roles';
+import { ROLES, isSupportAgentRole } from '../constants/roles';
 import { Profile } from '../types/profile.types';
 
 @Injectable()
@@ -15,10 +15,7 @@ export class ConversationAccessService {
     profile: Profile,
     conversationId: string,
   ): Promise<boolean> {
-    if (
-      profile.role === ROLES.ADMIN ||
-      profile.role === ROLES.SUPERVISOR
-    ) {
+    if (profile.role === ROLES.ADMIN) {
       return true;
     }
 
@@ -32,12 +29,8 @@ export class ConversationAccessService {
       throw new NotFoundException('Conversation not found');
     }
 
-    if (profile.role === ROLES.AGENT) {
+    if (isSupportAgentRole(profile.role)) {
       return conversation.assigned_agent_id === profile.id;
-    }
-
-    if (profile.role === ROLES.SUPPORT) {
-      return true;
     }
 
     return false;

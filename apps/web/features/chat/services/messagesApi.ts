@@ -45,6 +45,7 @@ export type SendMessagePayload = {
   text?: string;
   contentType?: MessageContentType;
   mediaUrl?: string;
+  internalOnly?: boolean;
 };
 
 export type SendMessageResponse = {

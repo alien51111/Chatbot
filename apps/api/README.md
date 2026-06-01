@@ -48,9 +48,20 @@ Copy and fill `apps/api/.env`:
 | `REDIS_URL` | Yes* | Redis connection URL (*unless `WORKERS_ENABLED=false`) |
 | `META_APP_SECRET` | Yes | Meta webhook HMAC secret |
 | `META_VERIFY_TOKEN` | Yes | Meta webhook verify token |
-| `WHATSAPP_PHONE_NUMBER_ID` | Outbound | WhatsApp Cloud API phone ID |
-| `WHATSAPP_ACCESS_TOKEN` | Outbound | WhatsApp access token |
-| `GEMINI_API_KEY` | AI jobs | Google Gemini API key |
+| `VITAS_COMPANY_ID` | Yes | Supabase `companies.id` for Vitas (set after `pnpm seed:admin`) |
+| `WHATSAPP_PHONE_NUMBER_ID` | Yes | WhatsApp Cloud API phone number ID |
+| `WHATSAPP_ACCESS_TOKEN` | Yes | WhatsApp access token |
+| `FACEBOOK_PAGE_ID` | Yes | Facebook Page ID (webhook routing) |
+| `FACEBOOK_PAGE_ACCESS_TOKEN` | Yes | Facebook Page access token |
+| `INSTAGRAM_ACCOUNT_ID` | Yes | Instagram business account ID |
+| `INSTAGRAM_ACCESS_TOKEN` | Optional | Instagram token (falls back to Facebook page token) |
+| `GEMINI_API_KEY` | Yes | Google Gemini API key |
+| `GEMINI_MODEL` | Optional | Model id (default `gemini-2.5-flash`) |
+| `GEMINI_TEMPERATURE` | Optional | Reply temperature (default `0.5`) |
+| `GEMINI_MAX_TOKENS` | Optional | Max output tokens (default `1024`) |
+| `AI_ENABLED` | Optional | Enable AI replies (default `true`) |
+| `AI_SUGGEST_ESCALATION` | Optional | Append human handoff when confidence is low |
+| `AI_USE_CUSTOMER_HISTORY` | Optional | Include recent messages in AI context |
 | `ENCRYPTION_KEY` | Optional | 64-char hex key for token encryption |
 | `CORS_ORIGIN` | Optional | Allowed frontend origin(s), comma-separated |
 | `PORT` | Optional | HTTP port (default `3001`) |
@@ -70,6 +81,16 @@ cd apps/api
 cp .env.example .env   # fill SUPABASE_* and ADMIN_EMAIL / ADMIN_PASSWORD
 pnpm seed:admin
 ```
+
+### Temporary demo data (easy to remove)
+
+```bash
+cd apps/api
+pnpm seed:mock    # inserts conversations, leads, messages, FAQ dataset — tagged vitas-mock-v1
+pnpm purge:mock   # deletes everything with that mock batch tag
+```
+
+Mock rows are tagged in `metadata.mockBatch = "vitas-mock-v1"`. Customer refs and reference codes use a `mock-` / `MOCK-` prefix. Set `VITAS_COMPANY_ID` in `.env` so data is attached to the correct company.
 
 ## Auth
 

@@ -1,7 +1,7 @@
 export const ROLES = {
   ADMIN: "admin",
+  SUPPORT_AGENT: "support_agent",
   LOAN_OFFICER: "loan_officer",
-  SUPPORT: "support",
 } as const;
 
 export type AppRole = (typeof ROLES)[keyof typeof ROLES];
@@ -18,8 +18,6 @@ export const PERMISSION_FEATURES = [
   { key: "viewAiResponses", label: "View AI-Powered Responses" },
   { key: "settingsPersonal", label: "Personal Information (Settings)" },
   { key: "settingsCompanyGeneral", label: "Company General (Settings)" },
-  { key: "settingsIntegrations", label: "Integrations (Settings)" },
-  { key: "settingsAiConfiguration", label: "AI Configuration (Settings)" },
   { key: "settingsRolesPermissions", label: "Role & Permissions (Settings)" },
 ] as const;
 
@@ -36,7 +34,7 @@ function roleAccess(overrides: Partial<FeatureAccessMap>): FeatureAccessMap {
 }
 
 export function getDefaultRoleAccess(role: string): FeatureAccessMap {
-  switch (role) {
+  switch (normalizeRole(role)) {
     case ROLES.ADMIN:
       return allFeatures(true);
     case ROLES.LOAN_OFFICER:
@@ -48,7 +46,7 @@ export function getDefaultRoleAccess(role: string): FeatureAccessMap {
         exportReports: true,
         settingsPersonal: true,
       });
-    case ROLES.SUPPORT:
+    case ROLES.SUPPORT_AGENT:
     default:
       return roleAccess({
         viewDashboard: true,
@@ -61,13 +59,22 @@ export function getDefaultRoleAccess(role: string): FeatureAccessMap {
 export const DEFAULT_ROLE_ACCESS: Record<string, FeatureAccessMap> = {
   admin: getDefaultRoleAccess(ROLES.ADMIN),
   loan_officer: getDefaultRoleAccess(ROLES.LOAN_OFFICER),
-  support: getDefaultRoleAccess(ROLES.SUPPORT),
+  support_agent: getDefaultRoleAccess(ROLES.SUPPORT_AGENT),
 };
 
 export function normalizeRole(role: string | undefined | null): string {
-  if (!role) return ROLES.SUPPORT;
-  if (role === "customer_support") return ROLES.SUPPORT;
-  if (role === "agent") return ROLES.SUPPORT;
+  if (!role) return ROLES.SUPPORT_AGENT;
+  if (role === ROLES.ADMIN) return ROLES.ADMIN;
+  if (role === ROLES.SUPPORT_AGENT) return ROLES.SUPPORT_AGENT;
+  if (role === ROLES.LOAN_OFFICER) return ROLES.LOAN_OFFICER;
+  if (role === "supervisor") return ROLES.ADMIN;
+  if (
+    role === "customer_support" ||
+    role === "agent" ||
+    role === "support"
+  ) {
+    return ROLES.SUPPORT_AGENT;
+  }
   return role;
 }
 
@@ -112,8 +119,6 @@ const NAV_FEATURE_MAP: Record<NavItemId, FeatureKey[]> = {
   settings: [
     "settingsPersonal",
     "settingsCompanyGeneral",
-    "settingsIntegrations",
-    "settingsAiConfiguration",
     "settingsRolesPermissions",
   ],
 };
@@ -123,18 +128,11 @@ export function canAccessNav(access: FeatureAccessMap, item: NavItemId): boolean
   return keys.some((key) => hasFeature(access, key));
 }
 
-export type SettingsSubPageId =
-  | "personal"
-  | "general"
-  | "integrations"
-  | "ai-configuration"
-  | "roles";
+export type SettingsSubPageId = "personal" | "general" | "roles";
 
 const SETTINGS_FEATURE_MAP: Record<SettingsSubPageId, FeatureKey> = {
   personal: "settingsPersonal",
   general: "settingsCompanyGeneral",
-  integrations: "settingsIntegrations",
-  "ai-configuration": "settingsAiConfiguration",
   roles: "settingsRolesPermissions",
 };
 
@@ -145,8 +143,6 @@ export const SETTINGS_SUB_PAGES: {
 }[] = [
   { id: "personal", href: "/settings/personal", labelKey: "settings.personal" },
   { id: "general", href: "/settings/general", labelKey: "settings.general" },
-  { id: "integrations", href: "/settings/integrations", labelKey: "settings.integrations" },
-  { id: "ai-configuration", href: "/settings/ai-configuration", labelKey: "settings.aiConfiguration" },
   { id: "roles", href: "/settings/roles", labelKey: "settings.roles" },
 ];
 
@@ -206,7 +202,7 @@ export const ROLE_CARD_DEFINITIONS = [
     locked: true,
   },
   {
-    id: "support",
+    id: "support_agent",
     name: "Customer Support",
     description: "Inbox conversations, assignment when allowed, and personal settings.",
     icon: "support" as const,

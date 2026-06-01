@@ -7,12 +7,14 @@ import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { SupabaseService } from '../config/supabase.service';
-import { ROLES, QUEUE_NAMES } from '../common/constants/roles';
+import { ROLES, QUEUE_NAMES, isSupportAgentRole } from '../common/constants/roles';
 import { ConversationAccessService } from '../common/services/conversation-access.service';
 import { generateIdempotencyKey } from '../common/helpers/idempotency';
 import { Profile } from '../common/types/profile.types';
 import { SocketEventsService } from '../socket/socket-events.service';
 import { IntegrationsService } from '../modules/v1/integrations/integrations.service';
+import { NOTIFICATION_TYPES } from '../common/constants/notification-types';
+import { NotificationsService } from '../modules/v1/notifications/notifications.service';
 
 const CONVERSATION_SELECT = `
   id, channel, source, customer_name, customer_ref, status, priority, tags,
@@ -80,6 +82,7 @@ export class ConversationsService {
     private readonly socketEvents: SocketEventsService,
     private readonly config: ConfigService,
     private readonly integrations: IntegrationsService,
+    private readonly notifications: NotificationsService,
     @InjectQueue(QUEUE_NAMES.OUTBOUND) private readonly outboundQueue: Queue,
   ) {}
 
@@ -103,7 +106,7 @@ export class ConversationsService {
       dbQuery = dbQuery.eq('in_trash', false);
     }
 
-    if (profile.role === ROLES.AGENT || profile.role === ROLES.SUPPORT) {
+    if (isSupportAgentRole(profile.role)) {
       dbQuery = dbQuery.eq('assigned_agent_id', profile.id);
     }
 
@@ -159,7 +162,7 @@ export class ConversationsService {
   async sendMessage(
     profile: Profile,
     conversationId: string,
-    body: { text?: string; contentType?: string },
+    body: { text?: string; contentType?: string; mediaUrl?: string; internalOnly?: boolean },
   ) {
     await this.access.assertAccess(profile, conversationId);
 
@@ -174,10 +177,12 @@ export class ConversationsService {
     }
 
     const idempotencyKey = generateIdempotencyKey();
-    const text = body.text?.trim();
-    if (!text) {
-      throw new ForbiddenException('Message text is required');
+    const text = body.text?.trim() ?? '';
+    const mediaUrl = body.mediaUrl?.trim() ?? null;
+    if (!text && !mediaUrl) {
+      throw new ForbiddenException('Message text or media is required');
     }
+    const internalOnly = body.internalOnly === true && profile.role === ROLES.ADMIN;
 
     const { data: message, error } = await this.supabase.client
       .from('messages')
@@ -188,8 +193,10 @@ export class ConversationsService {
         sender_type: 'agent',
         sender_profile_id: profile.id,
         content_type: body.contentType ?? 'text',
-        body: text,
-        status: 'queued',
+        body: text || null,
+        media_url: mediaUrl,
+        status: internalOnly ? 'sent' : 'queued',
+        metadata: internalOnly ? { internalOnly: true } : {},
         sent_at: new Date().toISOString(),
       })
       .select('*')
@@ -201,26 +208,27 @@ export class ConversationsService {
       .from('conversations')
       .update({
         last_message_at: message.created_at,
-        last_message_snippet: text.slice(0, 120),
+        last_message_snippet: (text || (mediaUrl ? 'Attachment' : '')).slice(0, 120),
         unread_count: 0,
       })
       .eq('id', conversationId);
+    if (!internalOnly) {
+      const outboundCredentials = await this.integrations.resolveOutboundCredentials(
+        conversation.company_id as string | null,
+        String(conversation.channel),
+      );
 
-    const outboundCredentials = await this.integrations.resolveOutboundCredentials(
-      conversation.company_id as string | null,
-      String(conversation.channel),
-    );
-
-    await this.outboundQueue.add('send', {
-      messageId: message.id,
-      conversationId,
-      idempotencyKey,
-      channel: conversation.channel,
-      recipientRef: conversation.customer_ref,
-      text,
-      phoneNumberId: outboundCredentials.phoneNumberId,
-      accessToken: outboundCredentials.accessToken,
-    });
+      await this.outboundQueue.add('send', {
+        messageId: message.id,
+        conversationId,
+        idempotencyKey,
+        channel: conversation.channel,
+        recipientRef: conversation.customer_ref,
+        text,
+        phoneNumberId: outboundCredentials.phoneNumberId,
+        accessToken: outboundCredentials.accessToken,
+      });
+    }
 
     const formatted = formatMessage(message);
     this.socketEvents.emitToConversation(conversationId, 'message:new', formatted);
@@ -261,10 +269,11 @@ export class ConversationsService {
     profile: Profile,
     conversationId: string,
     agentId: string,
+    options?: { skipAssignNotification?: boolean },
   ) {
     const { data: conversation, error: convError } = await this.supabase.client
       .from('conversations')
-      .select('id, company_id')
+      .select('id, company_id, channel, customer_name')
       .eq('id', conversationId)
       .single();
 
@@ -272,11 +281,10 @@ export class ConversationsService {
       throw new NotFoundException('Conversation not found');
     }
 
-    const assignableRoles = new Set([
-      ROLES.AGENT,
-      ROLES.SUPPORT,
-      ROLES.SUPERVISOR,
-      ROLES.LOAN_OFFICER,
+    const assignableRoles = new Set<string>([
+      ROLES.SUPPORT_AGENT,
+      'support',
+      'agent',
     ]);
 
     let agentQuery = this.supabase.client
@@ -346,6 +354,28 @@ export class ConversationsService {
         role: agent.role,
       },
     });
+
+    const companyId = conversation.company_id as string | null;
+    const assignerName = profile.full_name?.trim() || profile.email || 'Someone';
+    const isSelfAssign = profile.id === agentId;
+
+    if (!isSelfAssign && companyId && !options?.skipAssignNotification) {
+      await this.notifications.notifyAssignee(
+        companyId,
+        agentId,
+        NOTIFICATION_TYPES.CONVERSATION_MANUAL_ASSIGNED,
+        {
+          id: conversationId,
+          channel: String(conversation.channel),
+          customerName: conversation.customer_name,
+          companyId,
+        },
+        {
+          assignedById: profile.id,
+          assignedByName: assignerName,
+        },
+      );
+    }
 
     return { conversation: formatConversation(data) };
   }
@@ -472,7 +502,36 @@ export class ConversationsService {
     agentId: string,
     note?: string,
   ) {
-    const result = await this.assignConversation(profile, conversationId, agentId);
+    const { data: before } = await this.supabase.client
+      .from('conversations')
+      .select('id, company_id, channel, customer_name')
+      .eq('id', conversationId)
+      .single();
+
+    const result = await this.assignConversation(profile, conversationId, agentId, {
+      skipAssignNotification: true,
+    });
+
+    if (before && profile.id !== agentId) {
+      const companyId = before.company_id as string | null;
+      if (companyId) {
+        await this.notifications.notifyAssignee(
+          companyId,
+          agentId,
+          NOTIFICATION_TYPES.CONVERSATION_TRANSFERRED,
+          {
+            id: conversationId,
+            channel: String(before.channel),
+            customerName: before.customer_name,
+            companyId,
+          },
+          {
+            assignedById: profile.id,
+            assignedByName: profile.full_name?.trim() || profile.email || 'Someone',
+          },
+        );
+      }
+    }
 
     this.socketEvents.emitToConversation(conversationId, 'conversation:transferred', {
       conversationId,

@@ -27,9 +27,7 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 CREATE TYPE user_role AS ENUM (
   'admin',
-  'supervisor',
-  'agent',
-  'support',
+  'support_agent',
   'loan_officer'
 );
 
@@ -137,7 +135,7 @@ CREATE TABLE profiles (
   id            UUID PRIMARY KEY REFERENCES auth.users (id) ON DELETE CASCADE,
   email         TEXT NOT NULL,
   full_name     TEXT,
-  role          user_role NOT NULL DEFAULT 'agent',
+  role          user_role NOT NULL DEFAULT 'support_agent',
   region        TEXT,
   is_active     BOOLEAN NOT NULL DEFAULT TRUE,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -365,7 +363,7 @@ BEGIN
     NEW.id,
     NEW.email,
     COALESCE(NEW.raw_user_meta_data ->> 'full_name', NEW.raw_user_meta_data ->> 'name'),
-    COALESCE((NEW.raw_user_meta_data ->> 'role')::user_role, 'agent')
+    COALESCE((NEW.raw_user_meta_data ->> 'role')::user_role, 'support_agent')
   );
   RETURN NEW;
 END;

@@ -6,7 +6,7 @@ import { ROLES } from '../common/constants/roles';
 import { Profile } from '../common/types/profile.types';
 
 @Controller('tickets')
-@Roles(ROLES.ADMIN, ROLES.SUPPORT, ROLES.SUPERVISOR)
+@Roles(ROLES.ADMIN, ROLES.SUPPORT_AGENT)
 export class TicketsController {
   constructor(private readonly ticketsService: TicketsService) {}
 

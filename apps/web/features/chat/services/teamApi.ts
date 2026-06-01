@@ -14,10 +14,10 @@ export type TeamMemberOption = {
 };
 
 export const MOCK_TEAM_MEMBERS: TeamMemberOption[] = [
-  { id: "tm-sara", fullName: "Sara Ali", role: "support", email: "sara.ali@vitas.iq", initials: "SA" },
+  { id: "tm-sara", fullName: "Sara Ali", role: "support_agent", email: "sara.ali@vitas.iq", initials: "SA" },
   { id: "tm-ahmed", fullName: "Ahmed Hassan", role: "loan_officer", email: "ahmed.hassan@vitas.iq", initials: "AH" },
-  { id: "tm-omar", fullName: "Omar Farouk", role: "agent", email: "omar.farouk@vitas.iq", initials: "OF" },
-  { id: "tm-lina", fullName: "Lina Karimi", role: "support", email: "lina.karimi@vitas.iq", initials: "LK" },
+  { id: "tm-omar", fullName: "Omar Farouk", role: "support_agent", email: "omar.farouk@vitas.iq", initials: "OF" },
+  { id: "tm-lina", fullName: "Lina Karimi", role: "support_agent", email: "lina.karimi@vitas.iq", initials: "LK" },
 ];
 
 function isApiEnabled() {

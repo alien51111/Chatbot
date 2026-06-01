@@ -13,7 +13,9 @@ import {
   ESCALATION_SUGGESTION,
 } from '../modules/v1/ai/ai-generation.service';
 import { GeminiApiError } from '../modules/v1/ai/gemini.util';
+import { NOTIFICATION_TYPES } from '../common/constants/notification-types';
 import { IntegrationsService } from '../modules/v1/integrations/integrations.service';
+import { NotificationsService } from '../modules/v1/notifications/notifications.service';
 import { loadWorkspaceContext } from '../common/helpers/workspace-context';
 
 const ESCALATION_KEYWORDS = [
@@ -65,6 +67,7 @@ export class AiProcessor extends WorkerHost {
     private readonly conversations: ConversationsService,
     private readonly aiGeneration: AiGenerationService,
     private readonly integrations: IntegrationsService,
+    private readonly notifications: NotificationsService,
     @InjectQueue(QUEUE_NAMES.OUTBOUND) private readonly outboundQueue: Queue,
   ) {
     super();
@@ -80,7 +83,7 @@ export class AiProcessor extends WorkerHost {
 
     const { data: conversation, error: convError } = await this.supabase.client
       .from('conversations')
-      .select('id, channel, company_id, customer_ref')
+      .select('id, channel, company_id, customer_ref, customer_name, assigned_agent_id')
       .eq('id', conversationId)
       .single();
 
@@ -124,6 +127,8 @@ export class AiProcessor extends WorkerHost {
           .update({ needs_ai_review: true, status: 'open' })
           .eq('id', conversationId);
 
+        await this.notifyAssignee(conversation, NOTIFICATION_TYPES.CONVERSATION_AI_REVIEW);
+
         return {
           conversationId,
           escalated: false,
@@ -140,6 +145,8 @@ export class AiProcessor extends WorkerHost {
         needsAiReview: false,
         escalated: true,
       });
+
+      await this.notifyAssignee(conversation, NOTIFICATION_TYPES.CONVERSATION_ESCALATED);
 
       return { conversationId, escalated: true, aiMessageId: handoffMessage?.id };
     }
@@ -185,6 +192,8 @@ export class AiProcessor extends WorkerHost {
         .from('conversations')
         .update({ needs_ai_review: true })
         .eq('id', conversationId);
+
+      await this.notifyAssignee(conversation, NOTIFICATION_TYPES.CONVERSATION_AI_REVIEW);
     }
 
     const aiMessage = await this.persistAndDeliverAiReply({
@@ -195,6 +204,22 @@ export class AiProcessor extends WorkerHost {
     });
 
     return { conversationId, aiMessageId: aiMessage?.id, needsAiReview };
+  }
+
+  private async notifyAssignee(
+    conversation: Record<string, unknown>,
+    type: string,
+  ) {
+    const companyId = (conversation.company_id as string | null) ?? null;
+    const assigneeId = conversation.assigned_agent_id as string | null | undefined;
+    if (!companyId || !assigneeId) return;
+
+    await this.notifications.notifyAssignee(companyId, assigneeId, type, {
+      id: String(conversation.id),
+      channel: String(conversation.channel),
+      customerName: conversation.customer_name as string | null,
+      companyId,
+    });
   }
 
   private async buildHistoryContext(

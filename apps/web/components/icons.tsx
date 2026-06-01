@@ -352,6 +352,15 @@ export function UsersIcon({ size = defaults.size, color = defaults.color, classN
   );
 }
 
+export function AdminNoteIcon({ size = defaults.size, color = defaults.color, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className}>
+      <path d="M12 2l7 3v6c0 5-3.2 8.9-7 11-3.8-2.1-7-6-7-11V5l7-3z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M9.5 12.5l1.8 1.8 3.4-3.6" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function InboxIcon({ size = defaults.size, color = defaults.color, className }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className}>

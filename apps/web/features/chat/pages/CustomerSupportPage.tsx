@@ -35,17 +35,17 @@ import {
   UsersIcon,
   InboxIcon,
   StarIcon,
-  DocumentIcon,
   TrashIcon,
+  DocumentIcon,
   WarningIcon,
   QuestionIcon,
   ArchiveIcon,
   TrendingUpIcon,
-  FileIcon,
   DoubleCheckIcon,
   CheckCircleIcon,
   SearchIcon,
   MenuIcon,
+  ChevronDownIcon,
 } from "@/components/icons";
 import type { SupportThread } from "@/features/chat/services/chatThreadContent";
 import type { PlatformConversation, PlatformChannel } from "@/features/chat/services/platformConversations";
@@ -105,6 +105,7 @@ function listHeading(
   channel: InboxChannelFilter,
   status: SupportStatusFilter,
   issue: SupportIssueFilter,
+  agentName: string | null,
   translate: (key: TranslationKey) => string,
 ): string {
   const menuWord: Record<SupportMenuFilter, TranslationKey> = {
@@ -116,6 +117,9 @@ function listHeading(
     teamQueue: "support.teamQueue",
   };
   const parts = [translate(menuWord[menu])];
+  if (agentName) {
+    parts.push(agentName);
+  }
   if (channel !== "all") {
     const label = inboxChannelToPlatformChannel(channel);
     if (label) parts.push(label);
@@ -161,6 +165,8 @@ function CustomerSupportPageContent() {
   const queryClient = useQueryClient();
   const canAssignConversations = useCanAssignConversations();
   const currentUserId = useAuthStore((state) => state.user?.id);
+  const currentUserRole = useAuthStore((state) => state.user?.role);
+  const isAdminView = currentUserRole === "admin";
   const searchParams = useSearchParams();
   const escalatedDeepLink = searchParams.get("status") === "escalated";
   const threadFromUrl = searchParams.get("thread");
@@ -172,6 +178,9 @@ function CustomerSupportPageContent() {
   const [channelFilter, setChannelFilter] = useState<InboxChannelFilter>("all");
   const [statusFilter, setStatusFilter] = useState<SupportStatusFilter>(escalatedDeepLink ? "escalated" : "all");
   const [issueFilter, setIssueFilter] = useState<SupportIssueFilter>("all");
+  const [selectedAgentId, setSelectedAgentId] = useState<string | "all">("all");
+  const [agentPickerOpen, setAgentPickerOpen] = useState(false);
+  const agentPickerRef = useRef<HTMLDivElement | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchFromUrl = searchParams.get("search");
@@ -182,18 +191,46 @@ function CustomerSupportPageContent() {
     setSearchOpen(true);
   }, [searchFromUrl]);
 
-  const isTrashView = menuFilter === "trash";
-  const inboxQuery = useConversationsQuery({ limit: 100, inTrash: false });
-  const trashQuery = useConversationsQuery({ limit: 100, inTrash: true }, { enabled: isTrashView });
-  const trashCountQuery = useConversationsQuery({ limit: 1, inTrash: true });
+  useEffect(() => {
+    if (!agentPickerOpen) return;
+    const closeOnOutside = (event: MouseEvent) => {
+      if (agentPickerRef.current?.contains(event.target as Node)) return;
+      setAgentPickerOpen(false);
+    };
+    document.addEventListener("mousedown", closeOnOutside);
+    return () => document.removeEventListener("mousedown", closeOnOutside);
+  }, [agentPickerOpen]);
+
+  const effectiveAssignedAgentId = isAdminView && selectedAgentId !== "all" ? selectedAgentId : undefined;
+  const isTrashView = isAdminView && menuFilter === "trash";
+  const inboxQuery = useConversationsQuery({ limit: 100, inTrash: false, assignedAgentId: effectiveAssignedAgentId });
+  const trashQuery = useConversationsQuery(
+    { limit: 100, inTrash: true, assignedAgentId: effectiveAssignedAgentId },
+    { enabled: isTrashView },
+  );
+  const trashCountQuery = useConversationsQuery(
+    { limit: 1, inTrash: true, assignedAgentId: effectiveAssignedAgentId },
+    { enabled: isAdminView },
+  );
   const activeListQuery = isTrashView ? trashQuery : inboxQuery;
   const pageQuery = usePageQuery(activeListQuery, {
     isEmpty: () => false,
     errorFallback: t("support.error.loadInboxFailed"),
   });
 
-  const teamQuery = useTeamMembersQuery(canAssignConversations);
+  const teamQuery = useTeamMembersQuery(canAssignConversations || isAdminView);
   const teamMembers = teamQuery.data ?? [];
+  const supportAgents = useMemo(
+    () =>
+      teamMembers.filter((member) =>
+        ["support_agent", "support", "agent", "customer_support"].includes(member.role),
+      ),
+    [teamMembers],
+  );
+  const selectedAgent = useMemo(
+    () => supportAgents.find((agent) => agent.id === selectedAgentId) ?? null,
+    [selectedAgentId, supportAgents],
+  );
 
   const updateConversationMutation = useUpdateConversationMutation();
   const archiveConversationMutation = useArchiveConversationMutation();
@@ -353,14 +390,6 @@ function CustomerSupportPageContent() {
           goChatIfMobile();
           break;
         }
-        case "escalate": {
-          void applyConversationUpdate({ status: "escalated", activityStatus: "escalated" });
-          setMenuFilter("inbox");
-          setStatusFilter("escalated");
-          setSelectedId(convId);
-          goChatIfMobile();
-          break;
-        }
         case "moveToTrash": {
           void archiveConversationMutation
             .mutateAsync(convId)
@@ -413,13 +442,18 @@ function CustomerSupportPageContent() {
   const sendReply = useCallback(
     async (
       threadId: string,
-      payload: { text: string; attachments: { kind: "image" | "file"; url: string; name: string }[] },
+      payload: {
+        text: string;
+        attachments: { kind: "image" | "file"; url: string; name: string }[];
+        internalOnly?: boolean;
+      },
     ) => {
       try {
         if (payload.text.trim()) {
           await sendMessageMutation.mutateAsync({
             conversationId: threadId,
             text: payload.text.trim(),
+            internalOnly: payload.internalOnly,
           });
         }
         for (const att of payload.attachments) {
@@ -428,6 +462,7 @@ function CustomerSupportPageContent() {
             contentType: att.kind === "image" ? "image" : "document",
             mediaUrl: att.url,
             text: att.name,
+            internalOnly: payload.internalOnly,
           });
         }
       } catch (error) {
@@ -475,6 +510,53 @@ function CustomerSupportPageContent() {
 
   const filterPanel = (
     <>
+      {isAdminView ? (
+        <div className={styles.agentsBarWrap} ref={agentPickerRef}>
+          <button
+            type="button"
+            className={`${styles.agentsBarBtn} ${agentPickerOpen || selectedAgentId !== "all" ? styles.agentsBarBtnActive : ""}`}
+            onClick={() => setAgentPickerOpen((open) => !open)}
+            aria-expanded={agentPickerOpen}
+            aria-haspopup="listbox"
+          >
+            <span className={styles.agentsBarLabel}>{t("support.agents")}</span>
+            {selectedAgent ? <span className={styles.agentsBarSelection}>{selectedAgent.fullName}</span> : null}
+            <ChevronDownIcon
+              size={14}
+              className={`${styles.agentsBarChevron} ${agentPickerOpen ? styles.agentsBarChevronOpen : ""}`}
+            />
+          </button>
+          {agentPickerOpen ? (
+            <div className={styles.agentPickerPanel} role="listbox" aria-label={t("support.agents")}>
+              <button
+                type="button"
+                className={`${styles.agentPickerRow} ${selectedAgentId === "all" ? styles.agentPickerRowActive : ""}`}
+                onClick={() => {
+                  setSelectedAgentId("all");
+                  setAgentPickerOpen(false);
+                  afterFilterNav(true);
+                }}
+              >
+                {t("support.allAgents")}
+              </button>
+              {supportAgents.map((agent) => (
+                <button
+                  key={agent.id}
+                  type="button"
+                  className={`${styles.agentPickerRow} ${selectedAgentId === agent.id ? styles.agentPickerRowActive : ""}`}
+                  onClick={() => {
+                    setSelectedAgentId(agent.id);
+                    setAgentPickerOpen(false);
+                    afterFilterNav(true);
+                  }}
+                >
+                  {agent.fullName}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       <FilterGroup title={t("nav.menu")}>
         <FilterItem
           label={t("support.inbox")}
@@ -486,56 +568,30 @@ function CustomerSupportPageContent() {
             afterFilterNav(true);
           }}
         />
-        <FilterItem
-          label={t("support.important")}
-          active={menuFilter === "important"}
-          count={fc.menu.important}
-          icon={<StarIcon size={16} />}
-          onClick={() => {
-            setMenuFilter("important");
-            afterFilterNav(true);
-          }}
-        />
-        <FilterItem
-          label={t("support.drafts")}
-          active={menuFilter === "drafts"}
-          count={fc.menu.drafts}
-          icon={<FileIcon size={16} />}
-          onClick={() => {
-            setMenuFilter("drafts");
-            afterFilterNav(true);
-          }}
-        />
-        <FilterItem
-          label={t("support.trash")}
-          active={menuFilter === "trash"}
-          count={fc.menu.trash}
-          icon={<TrashIcon size={16} />}
-          onClick={() => {
-            setMenuFilter("trash");
-            afterFilterNav(true);
-          }}
-        />
-        <FilterItem
-          label={t("support.myAssigned")}
-          active={menuFilter === "myAssigned"}
-          count={fc.menu.myAssigned}
-          icon={<UsersIcon size={16} />}
-          onClick={() => {
-            setMenuFilter("myAssigned");
-            afterFilterNav(true);
-          }}
-        />
-        <FilterItem
-          label={t("support.teamQueue")}
-          active={menuFilter === "teamQueue"}
-          count={fc.menu.teamQueue}
-          icon={<UsersIcon size={16} />}
-          onClick={() => {
-            setMenuFilter("teamQueue");
-            afterFilterNav(true);
-          }}
-        />
+        {isAdminView ? (
+          <>
+            <FilterItem
+              label={t("support.important")}
+              active={menuFilter === "important"}
+              count={fc.menu.important}
+              icon={<StarIcon size={16} />}
+              onClick={() => {
+                setMenuFilter("important");
+                afterFilterNav(true);
+              }}
+            />
+            <FilterItem
+              label={t("support.trash")}
+              active={menuFilter === "trash"}
+              count={fc.menu.trash}
+              icon={<TrashIcon size={16} />}
+              onClick={() => {
+                setMenuFilter("trash");
+                afterFilterNav(true);
+              }}
+            />
+          </>
+        ) : null}
       </FilterGroup>
       <FilterGroup title={t("support.allChannels")}>
         <FilterItem
@@ -715,7 +771,9 @@ function CustomerSupportPageContent() {
         >
           <MenuIcon size={18} />
         </button>
-        <span className={styles.convListTitle}>{listHeading(menuFilter, channelFilter, statusFilter, issueFilter, t)}</span>
+        <span className={styles.convListTitle}>
+          {listHeading(menuFilter, channelFilter, statusFilter, issueFilter, selectedAgent?.fullName ?? null, t)}
+        </span>
         <button
           type="button"
           className={`${styles.iconBtn} ${searchOpen ? styles.iconBtnActive : ""}`}
@@ -868,11 +926,16 @@ function CustomerSupportPageContent() {
               attachmentUrl={m.attachmentUrl}
               attachmentKind={m.attachmentKind}
               attachmentName={m.attachmentName}
+              internalOnly={m.internalOnly}
             />
           ))}
         </div>
 
-        <ReplyBox onSend={(payload) => selectedId && sendReply(selectedId, payload)} disabled={!selectedId} />
+        <ReplyBox
+          onSend={(payload) => selectedId && sendReply(selectedId, payload)}
+          disabled={!selectedId}
+          showAdminInternalToggle={isAdminView}
+        />
       </>
     ) : (
       <div style={{ padding: "var(--space-2xl)", color: "var(--text-tertiary)", textAlign: "center" }}>{t("support.selectConversation")}</div>

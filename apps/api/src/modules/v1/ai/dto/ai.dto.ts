@@ -4,7 +4,6 @@ import {
   IsBoolean,
   IsIn,
   IsNumber,
-  IsObject,
   IsOptional,
   IsString,
   ValidateNested,
@@ -160,26 +159,4 @@ export class PreviewKnowledgeReplyDto {
   @ValidateNested({ each: true })
   @Type(() => KnowledgePreviewHistoryItemDto)
   history?: KnowledgePreviewHistoryItemDto[];
-}
-
-export class UpsertAiConfigDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  model?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  systemPrompt?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  enabled?: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsObject()
-  settings?: Record<string, unknown>;
 }

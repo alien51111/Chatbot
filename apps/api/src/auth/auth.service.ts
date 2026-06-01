@@ -8,7 +8,7 @@ import * as bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { SupabaseService } from '../config/supabase.service';
 import { Profile } from '../common/types/profile.types';
-import { UserRole } from '../common/constants/roles';
+import { UserRole, normalizeUserRole } from '../common/constants/roles';
 import {
   ForgotPasswordDto,
   LoginDto,
@@ -195,7 +195,9 @@ export class AuthService {
       id: user.id,
       email: user.email,
       full_name: profile?.full_name ?? user.name,
-      role: (profile?.role as UserRole | undefined) ?? user.role,
+      role: normalizeUserRole(
+        (profile?.role as string | undefined) ?? (user.role as string),
+      ),
       region: profile?.region ?? null,
       is_active: user.status === 'active',
       company_id: companyId,

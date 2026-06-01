@@ -8,7 +8,6 @@ import { Permissions } from '../../../common/decorators/permissions.decorator';
 import { PERMISSIONS } from '../../../common/constants/permissions';
 import { Profile } from '../../../common/types/profile.types';
 import {
-  UpdateAiSettingsDto,
   UpdateGeneralSettingsDto,
   UpdateNotificationPreferencesDto,
 } from './dto/settings.dto';
@@ -56,23 +55,5 @@ export class SettingsController {
     @CurrentCompany() companyId?: string,
   ) {
     return this.settingsService.updateNotifications(profile, dto, companyId);
-  }
-
-  @Get('ai')
-  @Permissions(PERMISSIONS.AI_READ)
-  @ApiOperation({ summary: 'Get AI configuration for the workspace' })
-  getAi(@CurrentProfile() profile: Profile, @CurrentCompany() companyId?: string) {
-    return this.settingsService.getAi(profile, companyId);
-  }
-
-  @Patch('ai')
-  @Permissions(PERMISSIONS.AI_WRITE)
-  @ApiOperation({ summary: 'Update AI configuration for the workspace' })
-  updateAi(
-    @CurrentProfile() profile: Profile,
-    @Body() dto: UpdateAiSettingsDto,
-    @CurrentCompany() companyId?: string,
-  ) {
-    return this.settingsService.updateAi(profile, dto, companyId);
   }
 }

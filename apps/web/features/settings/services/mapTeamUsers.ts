@@ -1,5 +1,5 @@
 import type { TeamUser } from "./usersApi";
-import { normalizeRole, type FeatureAccessMap } from "@/lib/permissions";
+import { normalizeRole, ROLES, type FeatureAccessMap } from "@/lib/permissions";
 import { loadCustomPermissions } from "@/lib/permissions/storage";
 
 const AVATAR_COLORS = [
@@ -30,15 +30,15 @@ function initialsFromName(name: string): string {
 
 export function apiRoleToUiRoleId(role: string): string {
   const normalized = normalizeRole(role);
-  if (normalized === "admin") return "admin";
-  if (normalized === "loan_officer") return "loan_officer";
-  return "support";
+  if (normalized === ROLES.ADMIN) return ROLES.ADMIN;
+  if (normalized === ROLES.LOAN_OFFICER) return ROLES.LOAN_OFFICER;
+  return ROLES.SUPPORT_AGENT;
 }
 
 export function uiRoleIdToApiRole(roleId: string): string {
-  if (roleId === "admin") return "admin";
-  if (roleId === "loan_officer") return "loan_officer";
-  return "support";
+  if (roleId === ROLES.ADMIN) return ROLES.ADMIN;
+  if (roleId === ROLES.LOAN_OFFICER) return ROLES.LOAN_OFFICER;
+  return ROLES.SUPPORT_AGENT;
 }
 
 export function mapTeamUserToMember(user: TeamUser, index: number): TeamMemberRow {

@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
@@ -81,64 +81,4 @@ export class UpdateNotificationPreferencesDto {
   @IsOptional()
   @IsBoolean()
   emailWeeklyDigest?: boolean;
-}
-
-export class AiBehaviorDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  tone?: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  sources?: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  escalate?: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  history?: boolean;
-}
-
-export class UpdateAiSettingsDto {
-  @ApiPropertyOptional({ description: 'Gemini API key (stored per workspace)' })
-  @IsOptional()
-  @IsString()
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
-  apiKey?: string;
-
-  @ApiPropertyOptional({ example: 'gemini-pro' })
-  @IsOptional()
-  @IsString()
-  model?: string;
-
-  @ApiPropertyOptional({ minimum: 0, maximum: 1 })
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  @Max(1)
-  temperature?: number;
-
-  @ApiPropertyOptional({ minimum: 256, maximum: 8192 })
-  @IsOptional()
-  @IsNumber()
-  @Min(256)
-  @Max(8192)
-  maxTokens?: number;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  enabled?: boolean;
-
-  @ApiPropertyOptional({ type: AiBehaviorDto })
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => AiBehaviorDto)
-  behavior?: AiBehaviorDto;
 }

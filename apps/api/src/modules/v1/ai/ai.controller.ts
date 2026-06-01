@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AiService } from './ai.service';
 import { ApiAuth } from '../../../common/decorators/api-auth.decorator';
@@ -11,7 +11,6 @@ import {
   CreateKnowledgeDatasetDto,
   PreviewKnowledgeReplyDto,
   UpdateKnowledgeDatasetDto,
-  UpsertAiConfigDto,
 } from './dto/ai.dto';
 
 @ApiTags('AI')
@@ -19,24 +18,6 @@ import {
 @Controller('ai')
 export class AiController {
   constructor(private readonly aiService: AiService) {}
-
-  @Get('config')
-  @Permissions(PERMISSIONS.AI_READ)
-  @ApiOperation({ summary: 'Get AI chatbot configuration for the company' })
-  getConfig(@CurrentProfile() profile: Profile, @CurrentCompany() companyId?: string) {
-    return this.aiService.getConfig(profile, companyId);
-  }
-
-  @Put('config')
-  @Permissions(PERMISSIONS.AI_WRITE)
-  @ApiOperation({ summary: 'Create or update AI chatbot configuration' })
-  upsertConfig(
-    @CurrentProfile() profile: Profile,
-    @Body() dto: UpsertAiConfigDto,
-    @CurrentCompany() companyId?: string,
-  ) {
-    return this.aiService.upsertConfig(profile, dto, companyId);
-  }
 
   @Get('knowledge/datasets')
   @Permissions(PERMISSIONS.AI_READ)

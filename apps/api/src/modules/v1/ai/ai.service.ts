@@ -9,7 +9,6 @@ import {
   CreateKnowledgeDatasetDto,
   PreviewKnowledgeReplyDto,
   UpdateKnowledgeDatasetDto,
-  UpsertAiConfigDto,
 } from './dto/ai.dto';
 import { AiGenerationService } from './ai-generation.service';
 import { GeminiApiError, throwGeminiHttpException } from './gemini.util';
@@ -18,18 +17,6 @@ import {
   normalizeKnowledgeDataset,
   readKnowledgeDatasets,
 } from './ai-knowledge.util';
-
-function formatConfig(row: Record<string, unknown>) {
-  return {
-    id: row.id,
-    companyId: row.company_id,
-    model: row.model,
-    systemPrompt: row.system_prompt,
-    enabled: row.enabled,
-    settings: row.settings ?? {},
-    updatedAt: row.updated_at,
-  };
-}
 
 function formatDataset(dataset: KnowledgeDataset) {
   return { ...dataset };
@@ -43,54 +30,6 @@ export class AiService extends TenantAwareService {
     private readonly aiGeneration: AiGenerationService,
   ) {
     super(supabase, tenantScope);
-  }
-
-  async getConfig(profile: Profile, companyId?: string) {
-    const { companyId: scopedCompanyId } = await this.tenant(profile, companyId);
-
-    const { data, error } = await this.db
-      .from('ai_configs')
-      .select('*')
-      .eq('company_id', scopedCompanyId)
-      .maybeSingle();
-
-    if (error) {
-      if (isMissingRelationError(error)) {
-        return { config: null };
-      }
-      throw error;
-    }
-
-    return { config: data ? formatConfig(data) : null };
-  }
-
-  async upsertConfig(profile: Profile, dto: UpsertAiConfigDto, companyId?: string) {
-    const { companyId: scopedCompanyId } = await this.tenant(profile, companyId);
-
-    const { data, error } = await this.db
-      .from('ai_configs')
-      .upsert(
-        {
-          company_id: scopedCompanyId,
-          model: dto.model ?? 'gemini-2.5-flash',
-          system_prompt: dto.systemPrompt,
-          enabled: dto.enabled ?? false,
-          settings: dto.settings ?? {},
-        },
-        { onConflict: 'company_id' },
-      )
-      .select('*')
-      .single();
-
-    if (error) {
-      if (isMissingRelationError(error)) {
-        return { config: null };
-      }
-      throw error ?? new Error('Failed to save AI config');
-    }
-
-    if (!data) throw new Error('Failed to save AI config');
-    return { config: formatConfig(data) };
   }
 
   private async readSettings(companyId: string): Promise<Record<string, unknown>> {
@@ -114,12 +53,19 @@ export class AiService extends TenantAwareService {
   }
 
   private async writeSettings(companyId: string, settings: Record<string, unknown>) {
+    const { data: existing } = await this.db
+      .from('ai_configs')
+      .select('model, enabled')
+      .eq('company_id', companyId)
+      .maybeSingle();
+
     const { error } = await this.db.from('ai_configs').upsert(
       {
         company_id: companyId,
-        model: 'gemini-2.5-flash',
-        enabled: false,
+        model: (existing?.model as string | undefined) ?? 'gemini-2.5-flash',
+        enabled: existing?.enabled ?? true,
         settings,
+        updated_at: new Date().toISOString(),
       },
       { onConflict: 'company_id' },
     );

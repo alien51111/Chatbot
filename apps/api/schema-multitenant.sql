@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS company_members (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   company_id uuid NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
   profile_id uuid NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-  role user_role NOT NULL DEFAULT 'agent',
+  role user_role NOT NULL DEFAULT 'support_agent',
   permissions text[] DEFAULT NULL,
   is_active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),

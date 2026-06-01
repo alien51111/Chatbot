@@ -6,8 +6,6 @@ import { usePathname } from "next/navigation";
 import styles from "./SettingsShell.module.css";
 import {
   SettingsIcon,
-  IntegrationsIcon,
-  RobotIcon,
   RolesIcon,
   UsersIcon,
 } from "@/components/icons";
@@ -19,8 +17,6 @@ import { SETTINGS_SUB_PAGES, canAccessSettingsPage } from "@/lib/permissions";
 const ICONS = {
   personal: UsersIcon,
   general: SettingsIcon,
-  integrations: IntegrationsIcon,
-  "ai-configuration": RobotIcon,
   roles: RolesIcon,
 } as const;
 

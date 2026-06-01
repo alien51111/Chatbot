@@ -9,6 +9,7 @@ import { PermissionsGuard } from './common/guards/permissions.guard';
 import { CommonModule } from './common/common.module';
 import { AuthModule } from './auth/auth.module';
 import { SupabaseModule } from './config/supabase.module';
+import { PlatformConfigModule } from './config/platform-config.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
 import { QueuesModule } from './queues/queues.module';
 import { WorkersModule } from './queues/workers.module';
@@ -26,6 +27,7 @@ import { V1Module } from './modules/v1/v1.module';
       },
     ]),
     SupabaseModule,
+    PlatformConfigModule,
     AuthModule,
     CommonModule,
     QueuesModule,

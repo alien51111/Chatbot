@@ -23,7 +23,7 @@ export class MessagesController {
   }
 
   @Post(':id/retry')
-  @Roles(ROLES.AGENT, ROLES.SUPPORT, ROLES.ADMIN)
+  @Roles(ROLES.SUPPORT_AGENT, ROLES.ADMIN)
   @Permissions(PERMISSIONS.MESSAGES_WRITE)
   @ApiOperation({ summary: 'Retry a failed outbound message' })
   retry(@CurrentProfile() profile: Profile, @Param('id') id: string) {
@@ -31,7 +31,7 @@ export class MessagesController {
   }
 
   @Patch(':id')
-  @Roles(ROLES.AGENT, ROLES.ADMIN)
+  @Roles(ROLES.SUPPORT_AGENT, ROLES.ADMIN)
   @Permissions(PERMISSIONS.MESSAGES_WRITE)
   @ApiOperation({ summary: 'Update message metadata' })
   update(

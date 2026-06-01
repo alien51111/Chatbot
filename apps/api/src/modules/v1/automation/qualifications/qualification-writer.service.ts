@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { NOTIFICATION_TYPES } from '../../../../common/constants/notification-types';
 import { SupabaseService } from '../../../../config/supabase.service';
+import { NotificationsService } from '../../notifications/notifications.service';
 import {
   deriveProfileFields,
   questionFreeTextAnswerKey,
@@ -46,7 +48,10 @@ function extractPhone(
 
 @Injectable()
 export class QualificationWriterService {
-  constructor(private readonly supabase: SupabaseService) {}
+  constructor(
+    private readonly supabase: SupabaseService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   private get db() {
     return this.supabase.client;
@@ -95,10 +100,23 @@ export class QualificationWriterService {
         .from('leads')
         .update(leadPatch)
         .eq('id', existing.id)
-        .select('id')
+        .select('id, region')
         .single();
       if (error || !data) throw error ?? new Error('Failed to update lead');
       leadId = String(data.id);
+
+      await this.notifications.notifyLoanOfficersForLead(payload.companyId, {
+        type:
+          qualificationStatus === 'qualified'
+            ? NOTIFICATION_TYPES.LEAD_QUALIFIED
+            : NOTIFICATION_TYPES.LEAD_NOT_QUALIFIED,
+        fullName,
+        leadId,
+        conversationId: payload.conversationId,
+        channel: mapChannel(payload.channel),
+        region: (data.region as string | null) ?? null,
+        qualificationStatus,
+      });
     } else {
       const { data, error } = await this.db
         .from('leads')
@@ -106,10 +124,20 @@ export class QualificationWriterService {
           ...leadPatch,
           reference_code: referenceCode(),
         })
-        .select('id')
+        .select('id, region')
         .single();
       if (error || !data) throw error ?? new Error('Failed to create lead');
       leadId = String(data.id);
+
+      await this.notifications.notifyLoanOfficersForLead(payload.companyId, {
+        type: NOTIFICATION_TYPES.LEAD_NEW,
+        fullName,
+        leadId,
+        conversationId: payload.conversationId,
+        channel: mapChannel(payload.channel),
+        region: (data.region as string | null) ?? null,
+        qualificationStatus,
+      });
     }
 
     return { leadId, qualificationStatus };

@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { SupabaseService } from '../config/supabase.service';
-import { ROLES } from '../common/constants/roles';
+import { ROLES, isSupportAgentRole } from '../common/constants/roles';
 import { Profile } from '../common/types/profile.types';
 import { SocketEventsService } from '../socket/socket-events.service';
 
@@ -58,7 +58,7 @@ export class TicketsService {
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1);
 
-    if (profile.role === ROLES.SUPPORT) {
+    if (isSupportAgentRole(profile.role)) {
       dbQuery = dbQuery.or(`assigned_to.eq.${profile.id},created_by.eq.${profile.id}`);
     }
 
@@ -91,7 +91,7 @@ export class TicketsService {
     }
 
     if (
-      profile.role === ROLES.SUPPORT &&
+      isSupportAgentRole(profile.role) &&
       data.assigned_to !== profile.id &&
       data.created_by !== profile.id
     ) {
