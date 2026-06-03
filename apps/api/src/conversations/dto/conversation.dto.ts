@@ -35,6 +35,23 @@ export class ListConversationsQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsIn(['support', 'ai'])
   source?: 'support' | 'ai';
+
+  @ApiPropertyOptional({
+    description: 'Include escalated AI conversations alongside support conversations',
+  })
+  @IsOptional()
+  @Transform(({ value }) => queryBoolean(value))
+  includeEscalated?: boolean;
+}
+
+export class EscalateConversationDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Support agent to assign. Omit to escalate unassigned (team queue).',
+  })
+  @IsOptional()
+  @IsUUID()
+  agentId?: string;
 }
 
 export class TransferConversationDto {

@@ -41,7 +41,7 @@ const DONUT_C = 2 * Math.PI * DONUT_R;
 export default function DashboardPage() {
   const { t, formatNumber } = useLanguage();
   const [tooltip, setTooltip] = useState<{ x: number; y: number; content: React.ReactNode } | null>(null);
-  const [period, setPeriod] = useState<DashboardPeriod>("today");
+  const [period, setPeriod] = useState<DashboardPeriod>("lastMonth");
   const [filterOpen, setFilterOpen] = useState(false);
   const filterRef = useRef<HTMLDivElement>(null);
 
@@ -52,6 +52,7 @@ export default function DashboardPage() {
   });
   const m = metricsQuery.data?.metrics ?? emptyDashboardMetrics(period);
   const periodPhrase = t(PERIOD_KEYS[period]);
+  const lastWeekPhrase = t(PERIOD_KEYS.lastWeek);
   const formatInt = formatNumber;
   const channelLabel = (key: string): string => {
     const map: Record<string, TranslationKey> = {
@@ -413,7 +414,7 @@ export default function DashboardPage() {
           <div className={styles.cardHead}>
             <div>
               <span className={styles.cardTitle}>{t("dashboard.dailyVolume")}</span>
-              <span className={styles.sub}>{t("dashboard.byChannelSegments", { period: periodPhrase })}</span>
+              <span className={styles.sub}>{t("dashboard.byChannelSegments", { period: lastWeekPhrase })}</span>
             </div>
             <span className={styles.arrow}><ArrowUpRight /></span>
           </div>

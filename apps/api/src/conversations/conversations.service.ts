@@ -97,6 +97,7 @@ export class ConversationsService {
       status?: string;
       channel?: string;
       source?: string;
+      includeEscalated?: boolean;
     },
   ) {
     if (profile.role === ROLES.LOAN_OFFICER) {
@@ -122,7 +123,13 @@ export class ConversationsService {
       dbQuery = dbQuery.eq('assigned_agent_id', profile.id);
     }
 
-    if (query.source) dbQuery = dbQuery.eq('source', query.source);
+    if (query.includeEscalated) {
+      // Customer Support view: native support conversations + AI conversations
+      // that were escalated and are awaiting a human reply.
+      dbQuery = dbQuery.or('source.eq.support,is_escalated.eq.true');
+    } else if (query.source) {
+      dbQuery = dbQuery.eq('source', query.source);
+    }
 
     if (query.status) dbQuery = dbQuery.eq('status', query.status);
     if (query.channel) dbQuery = dbQuery.eq('channel', query.channel);
@@ -182,7 +189,7 @@ export class ConversationsService {
 
     const { data: conversation, error: convError } = await this.supabase.client
       .from('conversations')
-      .select('id, channel, customer_ref, company_id, assigned_agent_id')
+      .select('id, channel, customer_ref, company_id, assigned_agent_id, source')
       .eq('id', conversationId)
       .single();
 
@@ -225,13 +232,23 @@ export class ConversationsService {
 
     if (error || !message) throw error ?? new Error('Failed to create message');
 
+    const conversationPatch: Record<string, unknown> = {
+      last_message_at: message.created_at,
+      last_message_snippet: (text || (mediaUrl ? 'Attachment' : '')).slice(0, 120),
+      unread_count: 0,
+    };
+
+    // First human reply on an AI-handled conversation hands it off to Customer
+    // Support: flip the source so it leaves the AI tab and is kept in Support.
+    if (!internalOnly && conversation.source === 'ai') {
+      conversationPatch.source = 'support';
+      conversationPatch.status = 'in_progress';
+      conversationPatch.needs_ai_review = false;
+    }
+
     await this.supabase.client
       .from('conversations')
-      .update({
-        last_message_at: message.created_at,
-        last_message_snippet: (text || (mediaUrl ? 'Attachment' : '')).slice(0, 120),
-        unread_count: 0,
-      })
+      .update(conversationPatch)
       .eq('id', conversationId);
     if (!internalOnly) {
       const outboundCredentials = await this.integrations.resolveOutboundCredentials(
@@ -290,7 +307,7 @@ export class ConversationsService {
     profile: Profile,
     conversationId: string,
     agentId: string,
-    options?: { skipAssignNotification?: boolean },
+    options?: { skipAssignNotification?: boolean; statusOverride?: string },
   ) {
     const { data: conversation, error: convError } = await this.supabase.client
       .from('conversations')
@@ -357,7 +374,7 @@ export class ConversationsService {
       .from('conversations')
       .update({
         assigned_agent_id: agentId,
-        status: 'in_progress',
+        status: options?.statusOverride ?? 'in_progress',
       })
       .eq('id', conversationId)
       .select(CONVERSATION_SELECT)
@@ -521,6 +538,8 @@ export class ConversationsService {
         source: 'support',
         is_escalated: true,
         status: 'open',
+        activity_status: 'escalated',
+        needs_ai_review: false,
       })
       .eq('id', conversationId)
       .select(CONVERSATION_SELECT)
@@ -531,6 +550,89 @@ export class ConversationsService {
     }
 
     return { conversation: formatConversation(data) };
+  }
+
+  /**
+   * Escalate an AI-handled conversation to Customer Support.
+   *
+   * The conversation keeps `source = 'ai'` so it stays visible in the AI tab's
+   * "Escalated" filter while it waits for a human reply. It also becomes visible
+   * in Customer Support immediately (see `listConversations` + `includeEscalated`).
+   * The first human reply flips `source` to `'support'` (see `sendMessage`), which
+   * removes it from the AI tab entirely and keeps it in Customer Support.
+   *
+   * The target agent is the one explicitly chosen, otherwise a randomly picked
+   * active support agent (auto-assignment). When no support agent is available the
+   * conversation is left escalated + unassigned in the support team queue.
+   */
+  async escalateFromAiReview(profile: Profile, conversationId: string, agentId?: string) {
+    await this.access.assertAccess(profile, conversationId);
+
+    const { data: conversation } = await this.supabase.client
+      .from('conversations')
+      .select('id, company_id')
+      .eq('id', conversationId)
+      .single();
+
+    const { data, error } = await this.supabase.client
+      .from('conversations')
+      .update({
+        is_escalated: true,
+        status: 'escalated',
+        activity_status: 'escalated',
+        needs_ai_review: false,
+      })
+      .eq('id', conversationId)
+      .select(CONVERSATION_SELECT)
+      .single();
+
+    if (error || !data) {
+      throw error ?? new NotFoundException('Conversation not found');
+    }
+
+    const companyId = (conversation?.company_id as string | null) ?? null;
+    const targetAgentId = agentId ?? (await this.pickRandomSupportAgent(companyId));
+
+    if (targetAgentId) {
+      try {
+        return await this.assignConversation(profile, conversationId, targetAgentId, {
+          statusOverride: 'escalated',
+        });
+      } catch {
+        // Fall back to an unassigned escalation if the picked agent is invalid.
+      }
+    }
+
+    return { conversation: formatConversation(data) };
+  }
+
+  /** Picks a random active support agent in the company for auto-assignment. */
+  private async pickRandomSupportAgent(companyId: string | null): Promise<string | null> {
+    const assignableRoles = [ROLES.SUPPORT_AGENT, 'support', 'agent'];
+
+    if (companyId) {
+      const { data } = await this.supabase.client
+        .from('company_members')
+        .select('profile_id')
+        .eq('company_id', companyId)
+        .eq('is_active', true)
+        .in('role', assignableRoles);
+
+      const ids = (data ?? []).map((row) => row.profile_id as string).filter(Boolean);
+      if (ids.length > 0) {
+        return ids[Math.floor(Math.random() * ids.length)] ?? null;
+      }
+    }
+
+    const { data: profiles } = await this.supabase.client
+      .from('profiles')
+      .select('id')
+      .eq('is_active', true)
+      .in('role', assignableRoles);
+
+    const profileIds = (profiles ?? []).map((row) => row.id as string).filter(Boolean);
+    if (profileIds.length === 0) return null;
+    return profileIds[Math.floor(Math.random() * profileIds.length)] ?? null;
   }
 
   async transferConversation(

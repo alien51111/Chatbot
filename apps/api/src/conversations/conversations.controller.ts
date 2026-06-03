@@ -20,6 +20,7 @@ import { Profile } from '../common/types/profile.types';
 import {
   ListConversationsQueryDto,
   SendMessageDto,
+  EscalateConversationDto,
   TransferConversationDto,
   UpdateConversationDto,
 } from './dto/conversation.dto';
@@ -130,6 +131,18 @@ export class ConversationsController {
   @ApiOperation({ summary: 'Archive a conversation' })
   archive(@CurrentProfile() profile: Profile, @Param('id') id: string) {
     return this.conversationsService.archiveConversation(profile, id);
+  }
+
+  @Post(':id/escalate')
+  @Roles(ROLES.SUPPORT_AGENT, ROLES.ADMIN)
+  @Permissions(PERMISSIONS.CONVERSATIONS_WRITE)
+  @ApiOperation({ summary: 'Escalate AI conversation to customer support' })
+  escalate(
+    @CurrentProfile() profile: Profile,
+    @Param('id') id: string,
+    @Body() body: EscalateConversationDto,
+  ) {
+    return this.conversationsService.escalateFromAiReview(profile, id, body.agentId);
   }
 
   @Post(':id/transfer')

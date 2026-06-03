@@ -10,8 +10,14 @@ import ChatLayout, {
   ConversationCard,
   ChatHeader,
   MessageBubble,
+  ReplyBox,
   type ChatMobilePanel,
+  type SupportConversationMenuAction,
 } from "@/features/chat/components/ChatLayout";
+import AssignConversationPopover from "@/features/chat/components/AssignConversationPopover";
+import PageToast from "@/features/layout/components/PageToast";
+import { useAuthStore } from "@/features/auth/store/authStore";
+import { memberInitials } from "@/lib/roleLabels";
 import {
   SparklesIcon,
   PlusIcon,
@@ -27,8 +33,9 @@ import {
   MenuIcon,
   WarningIcon,
   DocumentIcon,
+  MoreIcon,
 } from "@/components/icons";
-import type { AiReviewThread } from "@/features/chat/services/chatThreadContent";
+import type { AiReviewThread, SupportThread } from "@/features/chat/services/chatThreadContent";
 import {
   filterAiInbox,
   getAiInboxFilterCounts,
@@ -55,12 +62,17 @@ import {
 import { customerSupportEscalationHref } from "@/features/chat/services/escalationLinks";
 import {
   useConversationsQuery,
-  useUpdateConversationMutation,
   useAssignConversationMutation,
+  useUnassignConversationMutation,
+  useArchiveConversationMutation,
+  useReopenConversationMutation,
+  useEmptyTrashMutation,
+  useEscalateConversationMutation,
 } from "@/features/chat/services/conversationsApi";
-import { useMessagesQuery } from "@/features/chat/services/messagesApi";
+import { useMessagesQuery, useSendMessageMutation } from "@/features/chat/services/messagesApi";
 import { mapConversationToPlatform } from "@/features/chat/services/mapConversationToPlatform";
-import { buildAiReviewThread } from "@/features/chat/services/mapMessagesToThread";
+import { buildAiReviewThread, buildSupportThread } from "@/features/chat/services/mapMessagesToThread";
+import { buildTeamByProfileId } from "@/features/chat/services/resolveAgentMessageLabel";
 import { useTeamMembersQuery, type TeamMemberOption } from "@/features/chat/services/teamApi";
 import type { PlatformConversation } from "@/features/chat/services/platformConversations";
 import type { ApiConversation } from "@/services/socket/types";
@@ -183,6 +195,8 @@ export default function AIResponsesPage() {
   const { t } = useLanguage();
   const { workspaceTimezone } = useCompanySettings();
   const router = useRouter();
+  const currentUser = useAuthStore((state) => state.user);
+  const isAdminView = currentUser?.role === "admin";
   const isMobile = useIsNarrowMobile();
   const [mode, setMode] = useState<"chat" | "knowledge">("chat");
   const [isPanel1Visible, setIsPanel1Visible] = useState(true);
@@ -218,7 +232,16 @@ export default function AIResponsesPage() {
   const [escalateMenuOpen, setEscalateMenuOpen] = useState(false);
   const [escalateFlash, setEscalateFlash] = useState<string | null>(null);
   const escalateTriggerRef = useRef<HTMLButtonElement>(null);
-  const escalateMenuPortalRef = useRef<HTMLDivElement>(null);
+  const [listSearchOpen, setListSearchOpen] = useState(false);
+  const [listSearchQuery, setListSearchQuery] = useState("");
+  const listSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const [threadSearchOpen, setThreadSearchOpen] = useState(false);
+  const [threadSearchQuery, setThreadSearchQuery] = useState("");
+  const threadSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+  const [emptyTrashModalOpen, setEmptyTrashModalOpen] = useState(false);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const [replyEnabled, setReplyEnabled] = useState(false);
 
   const [menuFilter, setMenuFilter] = useState<AiMenuFilter>("all");
   const [channelFilter, setChannelFilter] = useState<InboxChannelFilter>("all");
@@ -231,10 +254,26 @@ export default function AIResponsesPage() {
   const knowledgeQuery = useKnowledgeDatasetsQuery();
   const createDatasetMutation = useCreateKnowledgeDatasetMutation();
   const updateDatasetMutation = useUpdateKnowledgeDatasetMutation();
-  const updateConversationMutation = useUpdateConversationMutation();
   const assignMutation = useAssignConversationMutation();
+  const unassignMutation = useUnassignConversationMutation();
+  const archiveConversationMutation = useArchiveConversationMutation();
+  const reopenConversationMutation = useReopenConversationMutation();
+  const emptyTrashMutation = useEmptyTrashMutation();
+  const escalateMutation = useEscalateConversationMutation();
+  const sendMessageMutation = useSendMessageMutation();
   const teamQuery = useTeamMembersQuery(true);
   const teamMembers = teamQuery.data ?? [];
+  const supportAgents = useMemo(
+    () =>
+      teamMembers.filter((member) =>
+        ["support_agent", "support", "agent", "customer_support"].includes(member.role),
+      ),
+    [teamMembers],
+  );
+  const teamByProfileId = useMemo(
+    () => buildTeamByProfileId(teamMembers, currentUser),
+    [teamMembers, currentUser],
+  );
 
   const chatPageQuery = usePageQuery(activeListQuery, {
     isEmpty: () => false,
@@ -314,6 +353,23 @@ export default function AIResponsesPage() {
   }, [isPreviewOpen, selectedKbId]);
 
   useEffect(() => {
+    if (!listSearchOpen) return;
+    listSearchInputRef.current?.focus();
+  }, [listSearchOpen]);
+
+  useEffect(() => {
+    if (!threadSearchOpen) return;
+    threadSearchInputRef.current?.focus();
+  }, [threadSearchOpen]);
+
+  useEffect(() => {
+    if (!headerMenuOpen) return;
+    const onDoc = () => setHeaderMenuOpen(false);
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [headerMenuOpen]);
+
+  useEffect(() => {
     if (!isContentTypeOpen && !isDataFormatOpen && !escalateMenuOpen) return;
     const down = (e: MouseEvent) => {
       const n = e.target as Node | null;
@@ -323,7 +379,6 @@ export default function AIResponsesPage() {
       if (dataFormatTriggerRef.current?.contains(n)) return;
       if (dataFormatMenuPortalRef.current?.contains(n)) return;
       if (escalateTriggerRef.current?.contains(n)) return;
-      if (escalateMenuPortalRef.current?.contains(n)) return;
       setIsContentTypeOpen(false);
       setIsDataFormatOpen(false);
       setEscalateMenuOpen(false);
@@ -359,23 +414,35 @@ export default function AIResponsesPage() {
     () => filterAiInbox(aiConversations, menuFilter, channelFilter),
     [aiConversations, menuFilter, channelFilter],
   );
+  const filteredWithSearch = useMemo(() => {
+    const q = listSearchQuery.trim().toLowerCase();
+    if (!q) return filtered;
+    return filtered.filter((c) => c.name.toLowerCase().includes(q) || c.snippet.toLowerCase().includes(q));
+  }, [filtered, listSearchQuery]);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   useEffect(() => {
-    if (filtered.length === 0) {
+    if (filteredWithSearch.length === 0) {
       setSelectedId(null);
       return;
     }
-    if (!selectedId || !filtered.some((c) => c.id === selectedId)) {
-      setSelectedId(filtered[0]!.id);
+    if (!selectedId || !filteredWithSearch.some((c) => c.id === selectedId)) {
+      setSelectedId(filteredWithSearch[0]!.id);
     }
-  }, [filtered, selectedId]);
+  }, [filteredWithSearch, selectedId]);
 
   useEffect(() => {
     setViewMode("cards");
+    setThreadSearchOpen(false);
+    setThreadSearchQuery("");
+    setReplyEnabled(false);
   }, [selectedId]);
 
-  const messagesQuery = useMessagesQuery(mode === "chat" ? selectedId : null, { limit: 200 });
+  const messagesQuery = useMessagesQuery(mode === "chat" ? selectedId : null, { limit: 100 });
+  const messagesPageQuery = usePageQuery(messagesQuery, {
+    isEmpty: () => false,
+    errorFallback: t("queryBoundary.errorDefault"),
+  });
 
   const selectedApiConversation = useMemo(() => {
     if (!selectedId) return undefined;
@@ -385,7 +452,7 @@ export default function AIResponsesPage() {
       trashQuery.data?.conversations,
     ];
     for (const pool of pools) {
-      const match = pool?.find((row) => row.id === selectedId && row.source === "ai");
+      const match = pool?.find((row) => row.id === selectedId);
       if (match) return match;
     }
     return undefined;
@@ -396,14 +463,36 @@ export default function AIResponsesPage() {
     trashQuery.data?.conversations,
   ]);
 
-  const thread: AiReviewThread | undefined = useMemo(() => {
+  const isEscalatedToSupport =
+    Boolean(selectedApiConversation?.source === "support" || selectedApiConversation?.isEscalated);
+
+  const thread: AiReviewThread | SupportThread | undefined = useMemo(() => {
     if (!selectedId || !selectedApiConversation) return undefined;
-    return buildAiReviewThread(
-      selectedApiConversation,
-      messagesQuery.data?.messages ?? [],
-      workspaceTimezone,
-    );
-  }, [selectedId, selectedApiConversation, messagesQuery.data?.messages, workspaceTimezone]);
+    const messages = messagesQuery.data?.messages ?? [];
+    if (isEscalatedToSupport || replyEnabled) {
+      return buildSupportThread(selectedApiConversation, messages, workspaceTimezone, {
+        teamByProfileId,
+        notAssignedLabel: t("support.agentNotAssigned"),
+      });
+    }
+    return buildAiReviewThread(selectedApiConversation, messages, workspaceTimezone);
+  }, [
+    selectedId,
+    selectedApiConversation,
+    messagesQuery.data?.messages,
+    workspaceTimezone,
+    isEscalatedToSupport,
+    replyEnabled,
+    teamByProfileId,
+    t,
+  ]);
+
+  const visibleThreadMessages = useMemo(() => {
+    if (!thread) return [];
+    const q = threadSearchQuery.trim().toLowerCase();
+    if (!q) return thread.messages;
+    return thread.messages.filter((m) => m.text.toLowerCase().includes(q));
+  }, [thread, threadSearchQuery]);
 
   const afterFilterNav = (goList: boolean) => {
     if (isMobile) setMobilePanel(goList ? "list" : "filters");
@@ -517,29 +606,157 @@ export default function AIResponsesPage() {
       });
   };
 
+  const handleAiContext = useCallback(
+    (convId: string, action: SupportConversationMenuAction) => {
+      switch (action.type) {
+        case "moveToTrash": {
+          void archiveConversationMutation
+            .mutateAsync(convId)
+            .catch((error) => {
+              setPageError(getApiErrorMessage(error, t("support.error.updateFailed")));
+            });
+          setMenuFilter("trash");
+          setChannelFilter("all");
+          setSelectedId(convId);
+          if (isMobile) setMobilePanel("chat");
+          break;
+        }
+        case "restoreFromTrash": {
+          void reopenConversationMutation
+            .mutateAsync(convId)
+            .catch((error) => {
+              setPageError(getApiErrorMessage(error, t("support.error.updateFailed")));
+            });
+          setMenuFilter("all");
+          setChannelFilter("all");
+          setSelectedId(convId);
+          if (isMobile) setMobilePanel("chat");
+          break;
+        }
+        default:
+          break;
+      }
+    },
+    [archiveConversationMutation, reopenConversationMutation, isMobile, t],
+  );
+
+  const confirmEmptyTrash = useCallback(async () => {
+    try {
+      await emptyTrashMutation.mutateAsync();
+      setSelectedId(null);
+      setEmptyTrashModalOpen(false);
+    } catch (error) {
+      setPageError(getApiErrorMessage(error, t("support.error.updateFailed")));
+    }
+  }, [emptyTrashMutation, t]);
+
+  const resolveAssignee = useCallback(
+    (conversation: PlatformConversation) => {
+      if (!conversation.handlerAgent && !conversation.assignedAgentId) return null;
+      const member = teamMembers.find((m) => m.id === conversation.assignedAgentId);
+      const name = conversation.handlerAgent ?? member?.fullName ?? t("support.assignedTo");
+      return {
+        id: conversation.assignedAgentId,
+        name,
+        initials: member?.initials ?? memberInitials(name),
+      };
+    },
+    [teamMembers, t],
+  );
+
+  const flashEscalation = useCallback(
+    (label: string) => {
+      setEscalateFlash(label);
+      window.setTimeout(() => setEscalateFlash(null), 2200);
+    },
+    [],
+  );
+
+  // Escalate with auto-assignment to a random support agent (chosen by the API).
+  const handleEscalateAuto = useCallback(() => {
+    if (!selectedId) return;
+    setEscalateMenuOpen(false);
+    void (async () => {
+      try {
+        const res = await escalateMutation.mutateAsync({ conversationId: selectedId });
+        const agentId = res?.conversation?.assignedAgentId ?? undefined;
+        const agentName = teamMembers.find((m) => m.id === agentId)?.fullName;
+        flashEscalation(agentName ?? t("support.unassigned"));
+        setMenuFilter("escalated");
+      } catch (error) {
+        setPageError(getApiErrorMessage(error, t("support.error.updateFailed")));
+      }
+    })();
+  }, [selectedId, escalateMutation, teamMembers, flashEscalation, t]);
+
+  // Escalate (or reassign, if already escalated) to a specific support agent.
   const handleEscalateToAgent = (agent: TeamMemberOption) => {
     if (!selectedId) return;
     setEscalateMenuOpen(false);
     void (async () => {
       try {
-        await updateConversationMutation.mutateAsync({
-          conversationId: selectedId,
-          payload: {
-            status: "escalated",
-            activityStatus: "escalated",
-            isEscalated: true,
-            needsAiReview: false,
-          },
-        });
-        await assignMutation.mutateAsync({ conversationId: selectedId, agentId: agent.id });
-        setEscalateFlash(agent.fullName);
-        window.setTimeout(() => setEscalateFlash(null), 2200);
-        router.push(customerSupportEscalationHref(selectedId));
-      } catch {
-        // Keep UI unchanged on failure.
+        if (isEscalatedToSupport) {
+          await assignMutation.mutateAsync({ conversationId: selectedId, agentId: agent.id });
+        } else {
+          await escalateMutation.mutateAsync({ conversationId: selectedId, agentId: agent.id });
+          setMenuFilter("escalated");
+        }
+        flashEscalation(agent.fullName);
+      } catch (error) {
+        setPageError(getApiErrorMessage(error, t("support.error.updateFailed")));
       }
     })();
   };
+
+  // Admin answers directly: open the reply box. Sending the first reply flips the
+  // conversation to Customer Support (handled server-side), so no escalation step.
+  const handleReplyMyself = () => {
+    if (!selectedId) return;
+    setReplyEnabled(true);
+    setViewMode("transcript");
+    if (isMobile) setMobilePanel("chat");
+  };
+
+  const handleUnassignEscalation = () => {
+    if (!selectedId) return;
+    setEscalateMenuOpen(false);
+    void unassignMutation.mutateAsync(selectedId).catch((error) => {
+      setPageError(getApiErrorMessage(error, t("support.error.updateFailed")));
+    });
+  };
+
+  const sendReply = useCallback(
+    async (
+      threadId: string,
+      payload: {
+        text: string;
+        attachments: { kind: "image" | "file"; url: string; name: string }[];
+        internalOnly?: boolean;
+      },
+    ) => {
+      try {
+        if (payload.text.trim()) {
+          await sendMessageMutation.mutateAsync({
+            conversationId: threadId,
+            text: payload.text.trim(),
+            internalOnly: payload.internalOnly,
+          });
+        }
+        for (const att of payload.attachments) {
+          await sendMessageMutation.mutateAsync({
+            conversationId: threadId,
+            contentType: att.kind === "image" ? "image" : "document",
+            mediaUrl: att.url,
+            text: att.name,
+            internalOnly: payload.internalOnly,
+          });
+        }
+      } catch (error) {
+        setPageError(getApiErrorMessage(error, t("support.error.sendFailed")));
+      }
+    },
+    [sendMessageMutation, t],
+  );
 
   const filterPanel =
     mode === "chat" ? (
@@ -640,29 +857,68 @@ export default function AIResponsesPage() {
   const conversationList =
     mode === "chat" ? (
       <>
-        <div className={styles.convListHeader}>
+        <div className={`${styles.convListHeader} ${listSearchOpen ? styles.convListHeaderSearchOpen : ""}`}>
+          {!listSearchOpen ? (
+            <>
+              <button
+                type="button"
+                className={styles.iconBtn}
+                onClick={() => {
+                  if (isMobile) setMobilePanel("filters");
+                  else setIsPanel1Visible((v) => !v);
+                }}
+                aria-label={isMobile ? t("support.openFilters") : t("support.toggleSidebar")}
+              >
+                <MenuIcon size={18} />
+              </button>
+              <span className={styles.convListTitle}>{aiListHeading(menuFilter, channelFilter, t)}</span>
+            </>
+          ) : (
+            <input
+              ref={listSearchInputRef}
+              type="search"
+              className={styles.convListInlineSearch}
+              placeholder={t("support.searchPlaceholder")}
+              value={listSearchQuery}
+              onChange={(e) => setListSearchQuery(e.target.value)}
+              aria-label={t("support.filterListAria")}
+            />
+          )}
           <button
             type="button"
-            className={styles.iconBtn}
+            className={`${styles.iconBtn} ${listSearchOpen ? styles.iconBtnActive : ""}`}
+            aria-label={listSearchOpen ? t("support.closeSearch") : t("support.searchConversations")}
+            aria-expanded={listSearchOpen}
             onClick={() => {
-              if (isMobile) setMobilePanel("filters");
-              else setIsPanel1Visible((v) => !v);
+              setListSearchOpen((open) => {
+                if (open) setListSearchQuery("");
+                return !open;
+              });
             }}
-            aria-label={isMobile ? "Open filters" : "Toggle inbox sidebar"}
           >
-            <MenuIcon size={18} />
-          </button>
-          <span className={styles.convListTitle}>{aiListHeading(menuFilter, channelFilter, t)}</span>
-          <button type="button" className={styles.iconBtn} aria-label={t("ai.search")}>
             <SearchIcon size={18} />
           </button>
         </div>
-        {filtered.length === 0 ? (
+        {isAdminView && menuFilter === "trash" ? (
+          <div className={styles.trashToolbar}>
+            <button
+              type="button"
+              className={styles.emptyTrashIconBtn}
+              onClick={() => setEmptyTrashModalOpen(true)}
+              disabled={emptyTrashMutation.isPending}
+              aria-label={t("support.emptyTrash")}
+              data-hover-tip={t("support.emptyTrash")}
+            >
+              <TrashIcon size={20} />
+            </button>
+          </div>
+        ) : null}
+        {filteredWithSearch.length === 0 ? (
           <p style={{ padding: "var(--space-lg)", color: "var(--text-tertiary)", fontSize: "var(--font-size-sm)" }}>
             {t("ai.noMatches")}
           </p>
         ) : (
-          filtered.map((c) => {
+          filteredWithSearch.map((c) => {
             const avatarUrl = `https://i.pravatar.cc/150?u=${encodeURIComponent(c.id)}`;
             return (
               <ConversationCard
@@ -676,7 +932,9 @@ export default function AIResponsesPage() {
                 isAiReview
                 hideSnippet={viewMode === "cards"}
                 avatarUrl={avatarUrl}
+                inTrash={Boolean(c.inTrash)}
                 onClick={() => openThread(c.id)}
+                onSupportContextAction={(action) => handleAiContext(c.id, action)}
               />
             );
           })
@@ -767,7 +1025,230 @@ export default function AIResponsesPage() {
       </div>
     );
 
-  const activeRow = filtered.find((c) => c.id === selectedId);
+  const activeRow = useMemo(() => {
+    if (!selectedId) return undefined;
+    const fromList =
+      filteredWithSearch.find((c) => c.id === selectedId) ??
+      filtered.find((c) => c.id === selectedId) ??
+      aiConversations.find((c) => c.id === selectedId);
+    if (fromList) return fromList;
+    if (!selectedApiConversation) return undefined;
+    const member = teamMembers.find((m) => m.id === selectedApiConversation.assignedAgentId);
+    return mapConversationToPlatform(selectedApiConversation, member?.fullName, workspaceTimezone);
+  }, [
+    selectedId,
+    filteredWithSearch,
+    filtered,
+    aiConversations,
+    selectedApiConversation,
+    teamMembers,
+    workspaceTimezone,
+  ]);
+  const selectedInTrash = Boolean(activeRow?.inTrash ?? selectedApiConversation?.inTrash);
+  const activeAssignee = activeRow ? resolveAssignee(activeRow) : null;
+  const headerAssigneeLine = activeAssignee
+    ? `${t("support.assignedTo")} · ${activeAssignee.name}`
+    : isEscalatedToSupport
+      ? t("support.unassigned")
+      : undefined;
+  const canReplyInThread = replyEnabled && !selectedInTrash;
+  const assignedAgentId = selectedApiConversation?.assignedAgentId ?? activeRow?.assignedAgentId;
+
+  const renderEscalateActions = () => (
+    <>
+      {isEscalatedToSupport ? (
+        <p className={styles.escalatedNotice}>
+          {t("ai.escalatedNotice")}{" "}
+          <button
+            type="button"
+            className={styles.escalatedLinkBtn}
+            onClick={() => router.push(customerSupportEscalationHref(selectedId!))}
+          >
+            {t("ai.openEscalatedQueue")}
+          </button>
+        </p>
+      ) : null}
+      <div className={styles.escalateActionsRow}>
+        {!isEscalatedToSupport ? (
+          <button
+            type="button"
+            className={styles.primaryBtn}
+            onClick={handleEscalateAuto}
+            disabled={escalateMutation.isPending}
+          >
+            {t("ai.escalateToSupport")}
+          </button>
+        ) : null}
+        <button
+          ref={escalateTriggerRef}
+          type="button"
+          className={styles.secondaryBtn}
+          aria-expanded={escalateMenuOpen}
+          aria-haspopup="listbox"
+          onClick={() => setEscalateMenuOpen((v) => !v)}
+        >
+          {isEscalatedToSupport
+            ? assignedAgentId
+              ? t("support.reassign")
+              : t("ai.assignToAgent")
+            : t("ai.assignToAgent")}
+        </button>
+        {!replyEnabled ? (
+          <button type="button" className={styles.secondaryBtn} onClick={handleReplyMyself}>
+            {t("ai.replyMyself")}
+          </button>
+        ) : null}
+      </div>
+      <AssignConversationPopover
+        open={escalateMenuOpen}
+        anchorRef={escalateTriggerRef}
+        members={supportAgents}
+        assignedMemberId={assignedAgentId}
+        searchPlaceholder={t("support.searchTeamMembers")}
+        unassignLabel={t("support.unassign")}
+        onClose={() => setEscalateMenuOpen(false)}
+        onSelect={handleEscalateToAgent}
+        onUnassign={handleUnassignEscalation}
+      />
+      {escalateFlash ? (
+        <p className={styles.escalateFlash}>
+          {t("ai.openingSupport", { agent: escalateFlash })}
+        </p>
+      ) : null}
+    </>
+  );
+
+  const renderTranscriptPanel = (showBackButton: boolean) => (
+    <div className={styles.transcriptPanel}>
+      <div className={styles.ticketHeader}>
+        <ChatHeader
+          name={activeRow!.name}
+          phone={selectedApiConversation?.customerRef?.trim() || (thread!.phone !== "—" ? thread!.phone : undefined)}
+          assigneeLine={headerAssigneeLine}
+          avatarUrl={thread!.avatarUrl}
+          onBack={isMobile ? () => setMobilePanel("list") : undefined}
+        >
+          {showBackButton ? (
+            <button type="button" className={styles.secondaryBtn} onClick={() => setViewMode("cards")}>
+              {t("ai.backToReview")}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className={`${styles.iconBtn} ${threadSearchOpen ? styles.iconBtnActive : ""}`}
+            aria-label={threadSearchOpen ? t("support.closeSearch") : t("support.searchInThread")}
+            aria-expanded={threadSearchOpen}
+            onClick={() => {
+              setThreadSearchOpen((open) => {
+                if (open) setThreadSearchQuery("");
+                return !open;
+              });
+            }}
+          >
+            <SearchIcon size={20} />
+          </button>
+          <div className={styles.headerMenuWrapper} onMouseDown={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className={styles.iconBtn}
+              onClick={(e) => {
+                e.stopPropagation();
+                setHeaderMenuOpen((v) => !v);
+              }}
+              aria-expanded={headerMenuOpen}
+            >
+              <MoreIcon size={20} />
+            </button>
+            {headerMenuOpen ? (
+              <div className={styles.headerMenu} role="menu">
+                {selectedInTrash ? (
+                  <button
+                    type="button"
+                    className={styles.headerMenuItem}
+                    role="menuitem"
+                    onClick={() => {
+                      if (selectedId) handleAiContext(selectedId, { type: "restoreFromTrash" });
+                      setHeaderMenuOpen(false);
+                    }}
+                  >
+                    {t("support.restoreFromTrash")}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={`${styles.headerMenuItem} ${styles.headerMenuItemDanger}`}
+                    role="menuitem"
+                    onClick={() => {
+                      if (selectedId) handleAiContext(selectedId, { type: "moveToTrash" });
+                      setHeaderMenuOpen(false);
+                    }}
+                  >
+                    {t("support.moveToTrash")}
+                  </button>
+                )}
+              </div>
+            ) : null}
+          </div>
+        </ChatHeader>
+      </div>
+
+      {threadSearchOpen ? (
+        <div className={styles.threadSearchRow}>
+          <input
+            ref={threadSearchInputRef}
+            type="search"
+            className={styles.threadSearchInput}
+            placeholder={t("support.searchMessagesPlaceholder")}
+            value={threadSearchQuery}
+            onChange={(e) => setThreadSearchQuery(e.target.value)}
+            aria-label={t("support.searchInThread")}
+          />
+        </div>
+      ) : null}
+
+      {!canReplyInThread && !selectedInTrash ? (
+        <div className={styles.readOnlyNotice}>
+          <WarningIcon size={16} /> <span>{t("ai.readOnlyNotice")}</span>
+        </div>
+      ) : null}
+
+      <div className={styles.messageThread}>
+        {messagesPageQuery.isLoading ? (
+          <p className={styles.messagesLoading}>{t("support.loadingInbox")}</p>
+        ) : messagesPageQuery.isError ? (
+          <p className={styles.messagesLoading}>{messagesPageQuery.errorMessage}</p>
+        ) : visibleThreadMessages.length === 0 ? (
+          <p className={styles.messagesLoading}>{t("ai.noMessages")}</p>
+        ) : (
+          visibleThreadMessages.map((m, i) => (
+            <MessageBubble
+              key={i}
+              sender={m.sender}
+              text={m.text}
+              time={m.time}
+              isAgent={m.isAgent}
+              agentLabel={"agentLabel" in m ? m.agentLabel : m.isAgent ? "AI" : undefined}
+              avatarUrl={m.avatarUrl}
+              attachmentUrl={"attachmentUrl" in m ? m.attachmentUrl : undefined}
+              attachmentKind={"attachmentKind" in m ? m.attachmentKind : undefined}
+              attachmentName={"attachmentName" in m ? m.attachmentName : undefined}
+              internalOnly={"internalOnly" in m ? m.internalOnly : undefined}
+              enableMessageContextMenu
+            />
+          ))
+        )}
+      </div>
+
+      {canReplyInThread ? (
+        <ReplyBox
+          onSend={(payload) => selectedId && sendReply(selectedId, payload)}
+          disabled={!selectedId}
+          showAdminInternalToggle={isAdminView}
+          showAdminHoverHints={isAdminView}
+        />
+      ) : null}
+    </div>
+  );
 
   const previewScrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -782,7 +1263,12 @@ export default function AIResponsesPage() {
         viewMode === "cards" ? (
           <div className={styles.reviewLayout}>
             <div className={styles.ticketHeader}>
-              <ChatHeader name={activeRow.name} phone={thread.phone} avatarUrl={thread.avatarUrl} />
+              <ChatHeader
+                name={activeRow.name}
+                phone={thread.phone}
+                avatarUrl={thread.avatarUrl}
+                assigneeLine={headerAssigneeLine}
+              />
             </div>
             <div className={styles.reviewCardsScroll}>
               <div className={styles.reviewCard}>
@@ -791,7 +1277,7 @@ export default function AIResponsesPage() {
                   <span>{t("ai.aiSummary")}</span>
                 </div>
                 <div className={styles.reviewCardBody}>
-                  <p>{thread.summary}</p>
+                  <p>{"summary" in thread ? thread.summary : activeRow.snippet}</p>
                 </div>
               </div>
 
@@ -815,83 +1301,13 @@ export default function AIResponsesPage() {
                 </div>
                 <div className={styles.reviewCardBody}>
                   <p className={styles.transcriptDesc}>{t("ai.escalateDesc")}</p>
-                  {activeRow.escalated && activeRow.escalatedToSupportId ? (
-                    <p className={styles.escalatedNotice}>
-                      Escalated to Customer Support.{" "}
-                      <button
-                        type="button"
-                        className={styles.escalatedLinkBtn}
-                        onClick={() =>
-                          router.push(
-                            customerSupportEscalationHref(activeRow.escalatedToSupportId ?? selectedId!),
-                          )
-                        }
-                      >
-                        Open in Escalated queue →
-                      </button>
-                    </p>
-                  ) : null}
-                  <div className={styles.escalateActionWrap}>
-                    <button
-                      ref={escalateTriggerRef}
-                      type="button"
-                      className={styles.secondaryBtn}
-                      aria-expanded={escalateMenuOpen}
-                      aria-haspopup="listbox"
-                      disabled={activeRow.escalated}
-                      onClick={() => setEscalateMenuOpen((v) => !v)}
-                    >
-                      {activeRow.escalated ? "Already escalated" : "Escalate to support"}
-                    </button>
-                    <AnchoredDropdownMenuPortal open={escalateMenuOpen} anchorRef={escalateTriggerRef} menuRef={escalateMenuPortalRef}>
-                      <p className={styles.escalateMenuTitle}>Assign to agent</p>
-                      {teamMembers.map((agent) => (
-                        <button
-                          type="button"
-                          role="option"
-                          key={agent.id}
-                          className={styles.escalateAgentItem}
-                          onClick={() => handleEscalateToAgent(agent)}
-                        >
-                          <span className={styles.escalateAgentAvatar}>{agent.initials.charAt(0)}</span>
-                          <span className={styles.escalateAgentName}>{agent.fullName}</span>
-                        </button>
-                      ))}
-                    </AnchoredDropdownMenuPortal>
-                  </div>
-                  {escalateFlash ? (
-                    <p className={styles.escalateFlash}>Opening Customer Support · assigned to {escalateFlash}</p>
-                  ) : null}
+                  <div className={styles.escalateActionWrap}>{renderEscalateActions()}</div>
                 </div>
               </div>
             </div>
           </div>
         ) : (
-          <div className={styles.transcriptLayout}>
-            <div className={styles.ticketHeader}>
-              <ChatHeader name={activeRow.name} phone={thread.phone} avatarUrl={thread.avatarUrl}>
-                <button type="button" className={styles.secondaryBtn} onClick={() => setViewMode("cards")}>
-                  Back to Review
-                </button>
-              </ChatHeader>
-            </div>
-            <div className={styles.readOnlyNotice}>
-              <WarningIcon size={16} /> <span>This conversation was handled by AI. Replies are disabled.</span>
-            </div>
-            <div className={styles.messageThread}>
-              {thread.messages.map((m, i) => (
-                <MessageBubble
-                  key={i}
-                  sender={m.sender}
-                  text={m.text}
-                  time={m.time}
-                  isAgent={m.isAgent}
-                  agentLabel={m.isAgent ? "AI" : undefined}
-                  avatarUrl={m.avatarUrl}
-                />
-              ))}
-            </div>
-          </div>
+          renderTranscriptPanel(true)
         )
       ) : (
         <div style={{ padding: "var(--space-2xl)", color: "var(--text-tertiary)", textAlign: "center" }}>{t("ai.selectConversation")}</div>
@@ -1224,9 +1640,12 @@ export default function AIResponsesPage() {
         }
         panel3={
           <QueryBoundary
-            isLoading={activePageQuery.isLoading}
-            isError={activePageQuery.isError}
-            errorMessage={activePageQuery.errorMessage}
+            isLoading={
+              activePageQuery.isLoading ||
+              (mode === "chat" && viewMode === "transcript" && messagesPageQuery.isLoading)
+            }
+            isError={activePageQuery.isError || messagesPageQuery.isError}
+            errorMessage={activePageQuery.errorMessage ?? messagesPageQuery.errorMessage}
             isEmpty={false}
             skeletonRows={10}
           >
@@ -1240,6 +1659,36 @@ export default function AIResponsesPage() {
         mobilePanel={mobilePanel}
         onMobilePanelChange={setMobilePanel}
       />
+      {emptyTrashModalOpen ? (
+        <div
+          className={styles.confirmBackdrop}
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setEmptyTrashModalOpen(false);
+          }}
+        >
+          <div className={styles.confirmModal} role="dialog" aria-modal="true" aria-labelledby="ai-empty-trash-title">
+            <h2 className={styles.confirmModalTitle} id="ai-empty-trash-title">
+              {t("support.emptyTrashConfirmTitle")}
+            </h2>
+            <p className={styles.confirmModalHint}>{t("support.emptyTrashConfirmBody")}</p>
+            <div className={styles.confirmModalActions}>
+              <button type="button" className={styles.confirmBtnSecondary} onClick={() => setEmptyTrashModalOpen(false)}>
+                {t("flows.cancel")}
+              </button>
+              <button
+                type="button"
+                className={styles.confirmBtnDanger}
+                disabled={emptyTrashMutation.isPending}
+                onClick={() => void confirmEmptyTrash()}
+              >
+                {emptyTrashMutation.isPending ? t("support.emptyTrashPending") : t("support.emptyTrash")}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      <PageToast message={pageError} onDismiss={() => setPageError(null)} />
     </div>
   );
 }

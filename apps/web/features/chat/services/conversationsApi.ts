@@ -18,6 +18,7 @@ export type ConversationsListParams = {
   assignedAgentId?: string;
   inTrash?: boolean;
   source?: "support" | "ai";
+  includeEscalated?: boolean;
 };
 
 export type UpdateConversationPayload = {
@@ -45,6 +46,7 @@ function buildConversationsQuery(params?: ConversationsListParams): string {
   if (params?.assignedAgentId) query.set("assignedAgentId", params.assignedAgentId);
   if (params?.inTrash != null) query.set("inTrash", String(params.inTrash));
   if (params?.source) query.set("source", params.source);
+  if (params?.includeEscalated) query.set("includeEscalated", "true");
   const suffix = query.toString();
   return suffix ? `?${suffix}` : "";
 }
@@ -124,6 +126,20 @@ export async function emptyTrash(): Promise<{ deleted: boolean }> {
   });
 }
 
+export async function escalateConversation(
+  conversationId: string,
+  agentId?: string,
+): Promise<ConversationDetailResponse> {
+  if (!isApiEnabled()) {
+    throw new Error("API is not configured");
+  }
+
+  return apiFetch<ConversationDetailResponse>(`/conversations/${conversationId}/escalate`, {
+    method: "POST",
+    body: JSON.stringify(agentId ? { agentId } : {}),
+  });
+}
+
 function listParamsKey(params?: ConversationsListParams): Record<string, string> {
   return {
     limit: String(params?.limit ?? 100),
@@ -134,6 +150,7 @@ function listParamsKey(params?: ConversationsListParams): Record<string, string>
     assignedAgentId: params?.assignedAgentId ?? "",
     inTrash: params?.inTrash != null ? String(params.inTrash) : "false",
     source: params?.source ?? "",
+    includeEscalated: params?.includeEscalated ? "true" : "",
   };
 }
 
@@ -192,6 +209,18 @@ export function useEmptyTrashMutation() {
 
   return useMutation({
     mutationFn: () => emptyTrash(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.conversations.all });
+    },
+  });
+}
+
+export function useEscalateConversationMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ conversationId, agentId }: { conversationId: string; agentId?: string }) =>
+      escalateConversation(conversationId, agentId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.conversations.all });
     },

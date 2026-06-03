@@ -155,7 +155,8 @@ function mapApiConversations(
   timeZone: string,
 ): PlatformConversation[] {
   return rows
-    .filter((row) => row.source !== "ai")
+    // Native support conversations + AI conversations escalated to support.
+    .filter((row) => row.source !== "ai" || row.isEscalated)
     .map((row) => {
       const member = teamMembers.find((m) => m.id === row.assignedAgentId);
       return mapConversationToPlatform(row, member?.fullName, timeZone);
@@ -221,8 +222,8 @@ function CustomerSupportPageContent() {
 
   const effectiveAssignedAgentId = isAdminView && selectedAgentId !== "all" ? selectedAgentId : undefined;
   const isTrashView = menuFilter === "trash";
-  const supportListParams = { limit: 100, inTrash: false as const, source: "support" as const, assignedAgentId: effectiveAssignedAgentId };
-  const supportTrashParams = { limit: 100, inTrash: true as const, source: "support" as const, assignedAgentId: effectiveAssignedAgentId };
+  const supportListParams = { limit: 100, inTrash: false as const, includeEscalated: true as const, assignedAgentId: effectiveAssignedAgentId };
+  const supportTrashParams = { limit: 100, inTrash: true as const, includeEscalated: true as const, assignedAgentId: effectiveAssignedAgentId };
   const inboxQuery = useConversationsQuery(supportListParams);
   const trashQuery = useConversationsQuery(supportTrashParams);
   const activeListQuery = isTrashView ? trashQuery : inboxQuery;

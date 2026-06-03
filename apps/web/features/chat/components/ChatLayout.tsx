@@ -382,6 +382,7 @@ export function ConversationCard({
   };
 
   const supportMenu = Boolean(onSupportContextAction && contextMeta && !isAiReview);
+  const aiTrashMenu = Boolean(onSupportContextAction && isAiReview);
 
   return (
     <>
@@ -525,21 +526,19 @@ export function ConversationCard({
           <button
             type="button"
             className={styles.ctxMenuRow}
-            onClick={() => (onSupportContextAction ? runSupportAction({ type: "escalate" }) : closeMenu())}
+            onClick={() => (onSupportContextAction && !isAiReview ? runSupportAction({ type: "escalate" }) : closeMenu())}
           >
             Escalate
           </button>
-          <button
-            type="button"
-            className={`${styles.ctxMenuRow} ${styles.ctxMenuRowDanger}`}
-            onClick={() =>
-              onSupportContextAction
-                ? runSupportAction({ type: inTrash ? "restoreFromTrash" : "moveToTrash" })
-                : closeMenu()
-            }
-          >
-            {inTrash ? t("support.restoreFromTrash") : t("support.moveToTrash")}
-          </button>
+          {(supportMenu || aiTrashMenu) && onSupportContextAction ? (
+            <button
+              type="button"
+              className={`${styles.ctxMenuRow} ${styles.ctxMenuRowDanger}`}
+              onClick={() => runSupportAction({ type: inTrash ? "restoreFromTrash" : "moveToTrash" })}
+            >
+              {inTrash ? t("support.restoreFromTrash") : t("support.moveToTrash")}
+            </button>
+          ) : null}
         </div>
       ) : null}
     </>

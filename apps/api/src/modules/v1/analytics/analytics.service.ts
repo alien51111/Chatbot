@@ -358,6 +358,8 @@ export class AnalyticsService extends TenantAwareService {
       const leads = await this.fetchLeads(conversationIds);
 
       const convsInPeriod = this.filterConversationsByPeriod(conversations, start, end);
+      const lastWeekStart = new Date(end.getTime() - 7 * MS_PER_DAY);
+      const convsLastWeek = this.filterConversationsByPeriod(conversations, lastWeekStart, end);
       const leadsInPeriod = this.filterLeadsByPeriod(leads, start, end);
       const { qualified, notQualified, pending } = this.countLeadStatuses(leadsInPeriod);
 
@@ -381,7 +383,7 @@ export class AnalyticsService extends TenantAwareService {
           openComplaints,
           channels: this.buildChannelBars(convsInPeriod),
           recentActivity: this.buildRecentActivity(convsInPeriod),
-          areaDaySamples: this.buildAreaDaySamples(convsInPeriod, maxDays),
+          areaDaySamples: this.buildAreaDaySamples(convsLastWeek, 7),
         },
       };
     } catch (error) {

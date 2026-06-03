@@ -123,17 +123,19 @@ function matchesAiMenu(c: PlatformConversation, menu: AiMenuFilter): boolean {
   if (!c.inTrash && menu === "trash") return false;
   if (c.inTrash) return menu === "trash";
 
+  // Escalated AI conversations leave the regular inbox and live only in the
+  // "Escalated" filter until a human reply hands them to Customer Support.
   switch (menu) {
     case "all":
-      return true;
+      return !c.escalated;
     case "needsReview":
-      return !!c.needsAiReview;
+      return !!c.needsAiReview && !c.escalated;
     case "escalated":
       return !!c.escalated;
     case "trash":
       return false;
     default:
-      return true;
+      return !c.escalated;
   }
 }
 
@@ -164,9 +166,9 @@ export function getAiInboxFilterCounts(conversations: PlatformConversation[]) {
       trash: countAi((c) => !!c.inTrash),
     },
     channels: {
-      facebook: countAi((c) => !c.inTrash && c.channel === "Facebook"),
-      instagram: countAi((c) => !c.inTrash && c.channel === "Instagram"),
-      whatsapp: countAi((c) => !c.inTrash && c.channel === "WhatsApp"),
+      facebook: countAi((c) => !c.inTrash && !c.escalated && c.channel === "Facebook"),
+      instagram: countAi((c) => !c.inTrash && !c.escalated && c.channel === "Instagram"),
+      whatsapp: countAi((c) => !c.inTrash && !c.escalated && c.channel === "WhatsApp"),
     },
   } as const;
 }

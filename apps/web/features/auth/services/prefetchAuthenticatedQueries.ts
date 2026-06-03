@@ -9,8 +9,8 @@ export function prefetchAuthenticatedQueries(queryClient: QueryClient): void {
   if (!isTenantApiReady()) return;
 
   void queryClient.prefetchQuery({
-    queryKey: queryKeys.dashboard.metrics("today"),
-    queryFn: () => fetchDashboardMetrics("today"),
+    queryKey: queryKeys.dashboard.metrics("lastMonth"),
+    queryFn: () => fetchDashboardMetrics("lastMonth"),
   });
 
   void queryClient.prefetchQuery({

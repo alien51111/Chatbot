@@ -150,7 +150,8 @@ export function getDashboardMetrics(period: DashboardPeriod): DashboardMetrics {
 
   const channels = buildChannelBars(convs);
 
-  const areaDaySamples = buildAreaDaySamples(convs, period);
+  const convsLastWeek = ALL_PLATFORM_CONVERSATIONS.filter((c) => inDashboardPeriod(c.daysAgo, "lastWeek"));
+  const areaDaySamples = buildAreaDaySamples(convsLastWeek, "lastWeek");
   const recentActivity = buildRecentActivity(convs);
 
   return {

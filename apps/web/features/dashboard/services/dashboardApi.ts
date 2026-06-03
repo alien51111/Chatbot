@@ -49,7 +49,7 @@ function isApiEnabled() {
 }
 
 export async function fetchDashboardMetrics(
-  period: DashboardPeriod = "today",
+  period: DashboardPeriod = "lastMonth",
 ): Promise<DashboardMetricsResponse> {
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
@@ -59,7 +59,7 @@ export async function fetchDashboardMetrics(
   return apiFetch<DashboardMetricsResponse>(`/analytics/dashboard?${query.toString()}`);
 }
 
-export function useDashboardMetricsQuery(period: DashboardPeriod = "today") {
+export function useDashboardMetricsQuery(period: DashboardPeriod = "lastMonth") {
   return useQuery({
     queryKey: queryKeys.dashboard.metrics(period),
     queryFn: () => fetchDashboardMetrics(period),
