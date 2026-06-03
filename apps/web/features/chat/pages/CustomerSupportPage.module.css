@@ -9,6 +9,192 @@
   border-bottom: 1px solid var(--content-border);
 }
 
+<<<<<<< Updated upstream
+=======
+.convListHeaderSearchOpen {
+  gap: var(--space-sm);
+}
+
+.convListInlineSearch {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--content-border);
+  background: var(--content-bg);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+}
+
+.convListInlineSearch::placeholder {
+  color: var(--text-tertiary);
+}
+
+.trashToolbar {
+  display: flex;
+  align-items: center;
+  padding: var(--space-sm) var(--space-lg);
+  background: var(--content-bg-card);
+}
+
+.emptyTrashIconBtn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.emptyTrashIconBtn:hover:not(:disabled) {
+  color: var(--status-not-qualified, rgb(228, 48, 48));
+  border-color: var(--status-not-qualified, rgb(228, 48, 48));
+  background: rgba(228, 48, 48, 0.08);
+}
+
+.emptyTrashIconBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.emptyTrashIconBtn[data-hover-tip]:hover::after,
+.emptyTrashIconBtn[data-hover-tip]:focus-visible::after {
+  content: attr(data-hover-tip);
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 20;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  background: var(--content-bg-card);
+  border: 1px solid var(--content-border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  color: var(--text-primary);
+  opacity: 0.5;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ── Empty trash confirmation (matches platform modals e.g. Roles settings) ── */
+.confirmBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-lg);
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(2px);
+}
+
+.confirmModal {
+  width: 100%;
+  max-width: 27.5rem;
+  background: var(--content-bg-card);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-2xl);
+  padding: var(--space-xl);
+  box-shadow: var(--shadow-lg);
+}
+
+.confirmModalTitle {
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: var(--space-sm);
+}
+
+.confirmModalHint {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin-bottom: var(--space-lg);
+}
+
+.confirmModalActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-md);
+  margin-top: var(--space-lg);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--content-border);
+}
+
+.confirmBtnSecondary {
+  padding: var(--space-sm) var(--space-xl);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--content-border);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-md);
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.confirmBtnSecondary:hover {
+  border-color: var(--text-tertiary);
+  color: var(--text-primary);
+}
+
+.confirmBtnDanger {
+  padding: var(--space-sm) var(--space-xl);
+  border-radius: var(--radius-md);
+  background: var(--status-not-qualified);
+  color: #fff;
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  font-family: inherit;
+  border: none;
+  cursor: pointer;
+  transition: filter var(--transition-fast);
+}
+
+.confirmBtnDanger:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+
+.confirmBtnDanger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.threadSearchRow {
+  padding: var(--space-sm) var(--space-lg);
+  border-bottom: 1px solid var(--content-border);
+  background: var(--content-bg);
+}
+
+.threadSearchInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--content-border);
+  background: var(--surface-bg, var(--content-bg));
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+}
+
+.threadSearchInput::placeholder {
+  color: var(--text-tertiary);
+}
+
+>>>>>>> Stashed changes
 .convListTitle {
   font-size: var(--font-size-md);
   color: var(--text-primary);

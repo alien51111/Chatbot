@@ -5,6 +5,12 @@ export type ThreadMessage = {
   text: string;
   time: string;
   isAgent?: boolean;
+<<<<<<< Updated upstream
+=======
+  /** Full agent line above bubble, e.g. "Agent Ahmed" or "Agent not assigned". */
+  agentLabel?: string;
+  internalOnly?: boolean;
+>>>>>>> Stashed changes
   avatarUrl?: string;
   attachmentUrl?: string;
   attachmentKind?: "image" | "file";

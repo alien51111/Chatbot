@@ -159,11 +159,35 @@ export const en = {
   "support.searchPlaceholder": "Search by name or message…",
   "support.filterListAria": "Filter conversation list",
   "support.noMatches": "No conversations match these filters.",
+<<<<<<< Updated upstream
+=======
+  "support.assignTo": "Assign To",
+  "support.reassign": "Reassign",
+  "support.unassigned": "Unassigned",
+  "support.assignedTo": "Assigned",
+  "support.agentNotAssigned": "not assigned",
+  "support.unassign": "Unassign",
+  "support.searchTeamMembers": "Search team members...",
+>>>>>>> Stashed changes
   "support.selectConversation": "Select a conversation",
   "support.loadingInbox": "Loading inbox…",
   "support.searchInThread": "Search in sidebar",
   "support.markImportant": "Mark Important",
   "support.moveToTrash": "Move to trash",
+<<<<<<< Updated upstream
+=======
+  "support.restoreFromTrash": "Restore from trash",
+  "support.emptyTrash": "Empty trash",
+  "support.emptyTrashConfirmTitle": "Empty trash?",
+  "support.emptyTrashConfirmBody": "All conversations in trash will be permanently deleted. This cannot be undone.",
+  "support.emptyTrashPending": "Emptying trash…",
+  "support.emptyTrashConfirm": "Permanently delete all conversations in trash? This cannot be undone.",
+  "support.error.loadInboxFailed": "Could not load conversations from the server.",
+  "support.error.loadTeamFailed": "Could not load team members. Assignment may be unavailable.",
+  "support.error.assignFailed": "Could not update assignment. Please try again.",
+  "support.error.updateFailed": "Could not update this conversation. Please try again.",
+  "support.error.sendFailed": "Could not send your message. Please try again.",
+>>>>>>> Stashed changes
   "support.issue.complaint": "Complaint",
   "support.issue.general": "General",
   "support.issue.loan": "Loan",
@@ -263,6 +287,13 @@ export const en = {
   "chat.analyzing": "Analyzing…",
   "chat.savedReplies": "Saved replies",
   "chat.noSavedReplies": "No saved replies yet. Tap + to add one.",
+<<<<<<< Updated upstream
+=======
+  "chat.internalNote": "Note",
+  "chat.internalNoteHint": "Only you and the agent can see this",
+  "chat.internalNoteTooltip": "Internal note — visible only to your team",
+  "chat.copyMessage": "Copy",
+>>>>>>> Stashed changes
 
   /* Qualifications */
   "qual.title": "Loan qualification assessment overview",
@@ -584,11 +615,35 @@ export const ar: Record<keyof typeof en, string> = {
   "support.searchPlaceholder": "البحث بالاسم أو الرسالة…",
   "support.filterListAria": "تصفية قائمة المحادثات",
   "support.noMatches": "لا توجد محادثات تطابق عوامل التصفية هذه.",
+<<<<<<< Updated upstream
+=======
+  "support.assignTo": "تعيين إلى",
+  "support.reassign": "إعادة التعيين",
+  "support.unassigned": "غير معيّن",
+  "support.assignedTo": "مُسند إلى",
+  "support.agentNotAssigned": "غير معيّن",
+  "support.unassign": "إلغاء التعيين",
+  "support.searchTeamMembers": "البحث عن أعضاء الفريق...",
+>>>>>>> Stashed changes
   "support.selectConversation": "اختر محادثة",
   "support.loadingInbox": "جارٍ تحميل صندوق الوارد…",
   "support.searchInThread": "البحث في الشريط الجانبي",
   "support.markImportant": "وضع علامة مهمة",
   "support.moveToTrash": "نقل إلى سلة المهملات",
+<<<<<<< Updated upstream
+=======
+  "support.restoreFromTrash": "استعادة من سلة المهملات",
+  "support.emptyTrash": "إفراغ سلة المهملات",
+  "support.emptyTrashConfirmTitle": "إفراغ سلة المهملات؟",
+  "support.emptyTrashConfirmBody": "سيتم حذف جميع المحادثات في سلة المهملات نهائياً. لا يمكن التراجع عن هذا الإجراء.",
+  "support.emptyTrashPending": "جارٍ إفراغ سلة المهملات…",
+  "support.emptyTrashConfirm": "حذف جميع المحادثات في سلة المهملات نهائياً؟ لا يمكن التراجع عن هذا الإجراء.",
+  "support.error.loadInboxFailed": "تعذّر تحميل المحادثات من الخادم.",
+  "support.error.loadTeamFailed": "تعذّر تحميل أعضاء الفريق. قد لا يكون التعيين متاحاً.",
+  "support.error.assignFailed": "تعذّر تحديث التعيين. يرجى المحاولة مرة أخرى.",
+  "support.error.updateFailed": "تعذّر تحديث هذه المحادثة. يرجى المحاولة مرة أخرى.",
+  "support.error.sendFailed": "تعذّر إرسال رسالتك. يرجى المحاولة مرة أخرى.",
+>>>>>>> Stashed changes
   "support.issue.complaint": "شكوى",
   "support.issue.general": "عام",
   "support.issue.loan": "قرض",
@@ -685,6 +740,13 @@ export const ar: Record<keyof typeof en, string> = {
   "chat.analyzing": "جارٍ التحليل…",
   "chat.savedReplies": "الردود المحفوظة",
   "chat.noSavedReplies": "لا توجد ردود محفوظة بعد. اضغط + للإضافة.",
+<<<<<<< Updated upstream
+=======
+  "chat.internalNote": "ملاحظة",
+  "chat.internalNoteHint": "أنت والوكيل فقط يمكنكما رؤية هذا",
+  "chat.internalNoteTooltip": "ملاحظة داخلية — مرئية لفريقك فقط",
+  "chat.copyMessage": "نسخ",
+>>>>>>> Stashed changes
 
   "qual.title": "نظرة عامة على تقييم تأهيل القروض",
   "qual.period.day": "هذا اليوم",

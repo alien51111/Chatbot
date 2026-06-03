@@ -8,10 +8,10 @@ import {
   BookmarkIcon,
   AttachmentIcon,
   SendIcon,
-  SparklesIcon,
   QualificationsIcon,
   PlusIcon,
 } from "@/components/icons";
+import EmojiPickerPanel from "./EmojiPickerPanel";
 import type { SupportIssueType } from "@/features/chat/services/platformConversations";
 import type { InboxChannelFilter, SupportIssueFilter, SupportStatusFilter } from "@/features/chat/services/inboxFilters";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
@@ -26,8 +26,6 @@ export type SupportConversationMenuAction =
   | { type: "escalate" }
   | { type: "moveToTrash" }
   | { type: "applyRowFilters" };
-
-const REPLY_EMOJIS = ["😀", "😊", "🙏", "👍", "👋", "❤️", "😂", "🎉", "✅", "📎", "☎️", "✨", "🔥", "💬", "🙌"];
 
 const SAVED_REPLIES_STORAGE_KEY = "kt-vitas-saved-replies";
 
@@ -314,18 +312,15 @@ export function ConversationCard({
   const [contextMenu, setContextMenu] = React.useState<{ x: number; y: number } | null>(null);
   const [ctxMenuPos, setCtxMenuPos] = React.useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const ctxMenuRef = React.useRef<HTMLDivElement>(null);
-  const [ctxOpenSection, setCtxOpenSection] = React.useState<"status" | "issue" | null>(null);
 
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    setCtxOpenSection(null);
     setContextMenu({ x: e.clientX, y: e.clientY });
   };
 
   const closeMenu = () => {
     setContextMenu(null);
-    setCtxOpenSection(null);
   };
 
   React.useLayoutEffect(() => {
@@ -417,16 +412,12 @@ export function ConversationCard({
         >
           {supportMenu ? (
             <>
-              <button
-                type="button"
-                className={styles.ctxAccordionHeader}
-                onClick={() => setCtxOpenSection((s) => (s === "status" ? null : "status"))}
-              >
-                Ticket status
-                <ChevronDownIcon size={14} className={ctxOpenSection === "status" ? styles.ctxChevronOpen : styles.ctxChevronShut} />
-              </button>
-              {ctxOpenSection === "status" ? (
-                <div className={styles.ctxAccordionBody}>
+              <div className={styles.ctxMenuItemWrap}>
+                <button type="button" className={styles.ctxMenuItem}>
+                  Ticket status
+                  <ChevronDownIcon size={14} className={styles.chevronRight} aria-hidden />
+                </button>
+                <div className={styles.ctxSubMenu} role="menu">
                   {(
                     [
                       ["Unread", { type: "setConversationStatus" as const, status: "unread" as const }],
@@ -435,23 +426,25 @@ export function ConversationCard({
                       ["Escalated", { type: "setConversationStatus" as const, status: "escalated" as const }],
                     ] as const
                   ).map(([label, action]) => (
-                    <button key={label} type="button" className={styles.ctxMenuRow} onClick={() => runSupportAction(action)}>
+                    <button
+                      key={label}
+                      type="button"
+                      className={styles.ctxSubMenuItem}
+                      role="menuitem"
+                      onClick={() => runSupportAction(action)}
+                    >
                       {label}
                     </button>
                   ))}
                 </div>
-              ) : null}
+              </div>
 
-              <button
-                type="button"
-                className={styles.ctxAccordionHeader}
-                onClick={() => setCtxOpenSection((s) => (s === "issue" ? null : "issue"))}
-              >
-                Issue type
-                <ChevronDownIcon size={14} className={ctxOpenSection === "issue" ? styles.ctxChevronOpen : styles.ctxChevronShut} />
-              </button>
-              {ctxOpenSection === "issue" ? (
-                <div className={styles.ctxAccordionBody}>
+              <div className={styles.ctxMenuItemWrap}>
+                <button type="button" className={styles.ctxMenuItem}>
+                  Issue type
+                  <ChevronDownIcon size={14} className={styles.chevronRight} aria-hidden />
+                </button>
+                <div className={styles.ctxSubMenu} role="menu">
                   {(
                     [
                       ["Complaint", { type: "setConversationIssue" as const, issue: "complaint" as const }],
@@ -460,12 +453,18 @@ export function ConversationCard({
                       ["Other", { type: "setConversationIssue" as const, issue: "other" as const }],
                     ] as const
                   ).map(([label, action]) => (
-                    <button key={label} type="button" className={styles.ctxMenuRow} onClick={() => runSupportAction(action)}>
+                    <button
+                      key={label}
+                      type="button"
+                      className={styles.ctxSubMenuItem}
+                      role="menuitem"
+                      onClick={() => runSupportAction(action)}
+                    >
                       {label}
                     </button>
                   ))}
                 </div>
-              ) : null}
+              </div>
 
               <button type="button" className={styles.ctxMenuRowPrimary} onClick={() => runSupportAction({ type: "applyRowFilters" })}>
                 Match filters to this chat
@@ -499,6 +498,8 @@ export function ConversationCard({
 export function ChatHeader({
   name,
   phone,
+  phoneLabel,
+  assigneeLine,
   channel,
   children,
   avatarUrl,
@@ -507,6 +508,10 @@ export function ChatHeader({
 }: {
   name: string;
   phone?: string;
+  /** e.g. "WhatsApp" — shown above the number when provided. */
+  phoneLabel?: string;
+  /** Current handler, e.g. "Assigned · Ahmed Hassan" or "Unassigned". */
+  assigneeLine?: string;
   channel?: string;
   children?: React.ReactNode;
   avatarUrl?: string;
@@ -514,6 +519,7 @@ export function ChatHeader({
   onBack?: () => void;
 }) {
   const { t } = useLanguage();
+  const displayPhone = phone?.trim();
   return (
     <div className={styles.chatHeader}>
       <div className={styles.chatHeaderLeft}>
@@ -529,7 +535,13 @@ export function ChatHeader({
         </div>
         <div className={styles.chatHeaderInfo}>
           <span className={styles.chatHeaderName}>{name}</span>
-          {phone && <span className={styles.chatHeaderPhone}>{phone}</span>}
+          {displayPhone && displayPhone !== "—" ? (
+            <span className={styles.chatHeaderPhone}>
+              {phoneLabel ? <span className={styles.chatHeaderPhoneLabel}>{phoneLabel}: </span> : null}
+              {displayPhone}
+            </span>
+          ) : null}
+          {assigneeLine ? <span className={styles.chatHeaderAssignee}>{assigneeLine}</span> : null}
         </div>
       </div>
       <div className={styles.chatHeaderActions}>
@@ -545,51 +557,87 @@ export function MessageBubble({
   text,
   time,
   isAgent = false,
-  agentName = "Noor",
+  agentName,
   agentLabel,
   avatarUrl,
   attachmentUrl,
   attachmentKind,
   attachmentName,
+<<<<<<< Updated upstream
+=======
+  internalOnly = false,
+  enableMessageContextMenu = false,
+>>>>>>> Stashed changes
 }: {
   sender: string;
   text: string;
   time: string;
   isAgent?: boolean;
   agentName?: string;
-  /** When set, shown instead of `Agent {agentName}` (e.g. "AI"). */
+  /** When set, shown instead of `Agent {agentName}` (e.g. "Agent Ahmed", "AI"). */
   agentLabel?: string;
   avatarUrl?: string;
   attachmentUrl?: string;
   attachmentKind?: "image" | "file";
   attachmentName?: string;
+<<<<<<< Updated upstream
+=======
+  internalOnly?: boolean;
+  enableMessageContextMenu?: boolean;
+>>>>>>> Stashed changes
 }) {
   const { t } = useLanguage();
-  const [aiSummary, setAiSummary] = React.useState<string | null>(null);
-  const [aiLoading, setAiLoading] = React.useState(false);
-  const aiSource = text.trim() || attachmentName || "";
+  const [msgContextMenu, setMsgContextMenu] = React.useState<{ x: number; y: number } | null>(null);
+  const [msgMenuPos, setMsgMenuPos] = React.useState({ top: 0, left: 0 });
+  const msgMenuRef = React.useRef<HTMLDivElement>(null);
 
-  const handleAiClick = () => {
-    if (aiSummary) {
-      setAiSummary(null);
-      return;
+  const copyableText = text.trim() || attachmentName || "";
+
+  const handleMessageContextMenu = (e: React.MouseEvent) => {
+    if (!enableMessageContextMenu || !copyableText) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setMsgContextMenu({ x: e.clientX, y: e.clientY });
+  };
+
+  const closeMsgMenu = () => setMsgContextMenu(null);
+
+  React.useLayoutEffect(() => {
+    if (!msgContextMenu || !msgMenuRef.current) return;
+    const pad = 8;
+    const rect = msgMenuRef.current.getBoundingClientRect();
+    let left = msgContextMenu.x;
+    let top = msgContextMenu.y;
+    if (left + rect.width > window.innerWidth - pad) left = window.innerWidth - rect.width - pad;
+    if (top + rect.height > window.innerHeight - pad) top = window.innerHeight - rect.height - pad;
+    setMsgMenuPos({ left: Math.max(pad, left), top: Math.max(pad, top) });
+  }, [msgContextMenu]);
+
+  React.useEffect(() => {
+    if (!msgContextMenu) return;
+    const onDoc = (ev: MouseEvent) => {
+      if (msgMenuRef.current?.contains(ev.target as Node)) return;
+      closeMsgMenu();
+    };
+    document.addEventListener("click", onDoc);
+    return () => document.removeEventListener("click", onDoc);
+  }, [msgContextMenu]);
+
+  const copyMessage = async () => {
+    if (!copyableText) return;
+    try {
+      await navigator.clipboard.writeText(copyableText);
+    } catch {
+      /* clipboard may be unavailable */
     }
-    setAiLoading(true);
-    setTimeout(() => {
-      const summaries: Record<string, string> = {
-        "And one last thing before I forget, what files I need to attach?": "📋 Key Info: Customer asking about required document attachments.",
-        "You just need to attach your ID and some papers that are listed in the requierments list": "📋 Key Info: Agent advised to attach ID and documents from requirements list.",
-        "okay I'll check them later": "📋 Key Info: Customer will review documents later.",
-        "Done preparing your form you can receive it now.": "📋 Key Info: Agent completed form preparation — ready for customer pickup.",
-        "Thank you!": "📋 Key Info: Customer expressed gratitude. No action needed.",
-      };
-      setAiSummary(summaries[text] || `📋 Key Info: ${(aiSource || "Attachment").slice(0, 60)}${aiSource.length > 60 ? "…" : ""}`);
-      setAiLoading(false);
-    }, 600);
+    closeMsgMenu();
   };
 
   return (
-    <div className={`${styles.msgOuter} ${isAgent ? styles.msgOuterAgent : styles.msgOuterCustomer}`}>
+    <div
+      className={`${styles.msgOuter} ${isAgent ? styles.msgOuterAgent : styles.msgOuterCustomer}`}
+      onContextMenu={handleMessageContextMenu}
+    >
       {!isAgent && (
         <div className={styles.msgHeader}>
           <div className={styles.msgAvatar}>
@@ -600,6 +648,7 @@ export function MessageBubble({
       )}
       {isAgent && (
         <div className={styles.msgHeaderAgent}>
+<<<<<<< Updated upstream
           <span className={styles.msgSender}>{agentLabel ?? `Agent ${agentName}`}</span>
         </div>
       )}
@@ -610,6 +659,24 @@ export function MessageBubble({
           </button>
         )}
         <div className={`${styles.msgBubble} ${isAgent ? styles.msgAgent : styles.msgCustomer}`}>
+=======
+          <span className={styles.msgSender}>
+            {agentLabel ?? (agentName ? `Agent ${agentName}` : "Agent")}
+          </span>
+          {internalOnly ? <span className={styles.msgInternalTag}>Internal</span> : null}
+        </div>
+      )}
+      <div className={styles.msgBubbleRow}>
+        <div
+          className={`${styles.msgBubble} ${
+            isAgent
+              ? internalOnly
+                ? styles.msgAgentInternal
+                : styles.msgAgent
+              : styles.msgCustomer
+          }`}
+        >
+>>>>>>> Stashed changes
           {attachmentUrl && attachmentKind === "image" ? (
             <div className={styles.msgAttachmentImgWrap}>
               <img src={attachmentUrl} alt={attachmentName || "Attachment"} className={styles.msgAttachmentImg} />
@@ -623,22 +690,20 @@ export function MessageBubble({
           {text ? <p className={styles.msgText}>{text}</p> : null}
           <span className={styles.msgTime}>{time}</span>
         </div>
-        {!isAgent && (
-          <button type="button" className={styles.msgAiBtn} onClick={handleAiClick} title="AI: Extract key info">
-            <SparklesIcon size={13} />
-          </button>
-        )}
       </div>
-      {aiLoading && (
-        <div className={`${styles.msgAiSummary} ${isAgent ? styles.msgAiSummaryAgent : ""}`}>
-          <span className={styles.aiLoadingDots}>{t("chat.analyzing")}</span>
+      {msgContextMenu ? (
+        <div
+          ref={msgMenuRef}
+          className={styles.ctxMenuContainer}
+          style={{ top: msgMenuPos.top, left: msgMenuPos.left }}
+          role="menu"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button type="button" className={styles.ctxMenuRow} role="menuitem" onClick={() => void copyMessage()}>
+            {t("chat.copyMessage")}
+          </button>
         </div>
-      )}
-      {aiSummary && (
-        <div className={`${styles.msgAiSummary} ${isAgent ? styles.msgAiSummaryAgent : ""}`}>
-          {aiSummary}
-        </div>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -647,10 +712,20 @@ export function ReplyBox({
   onSend,
   disabled = false,
   placeholder = "Send your message…",
+<<<<<<< Updated upstream
+=======
+  showAdminInternalToggle = false,
+  showAdminHoverHints = false,
+>>>>>>> Stashed changes
 }: {
   onSend?: (payload: { text: string; attachments: ReplyAttachmentPayload[] }) => void;
   disabled?: boolean;
   placeholder?: string;
+<<<<<<< Updated upstream
+=======
+  showAdminInternalToggle?: boolean;
+  showAdminHoverHints?: boolean;
+>>>>>>> Stashed changes
 }) {
   const { t } = useLanguage();
   const [text, setText] = React.useState("");
@@ -810,8 +885,29 @@ export function ReplyBox({
     setSavedAddOpen(false);
   };
 
+<<<<<<< Updated upstream
   return (
     <div className={styles.replyBoxContainer}>
+=======
+  const internalNoteHint = t("chat.internalNoteTooltip");
+
+  return (
+    <div className={styles.replyBoxOuter}>
+      {showAdminInternalToggle ? (
+        <button
+          type="button"
+          className={`${styles.replyNoteBtn} ${internalOnly ? styles.replyNoteBtnActive : ""} ${showAdminHoverHints ? styles.replyNoteHoverTip : ""}`}
+          onClick={() => setInternalOnly((value) => !value)}
+          disabled={disabled}
+          aria-pressed={internalOnly}
+          data-hover-tip={showAdminHoverHints ? internalNoteHint : undefined}
+          aria-label={`${t("chat.internalNote")}. ${internalNoteHint}`}
+        >
+          {t("chat.internalNote")}
+        </button>
+      ) : null}
+      <div className={`${styles.replyBoxContainer} ${internalOnly ? styles.replyBoxContainerInternal : ""}`}>
+>>>>>>> Stashed changes
       {attachments.length > 0 ? (
         <div className={styles.replyAttachmentsRow}>
           {attachments.map((a) => (
@@ -840,15 +936,7 @@ export function ReplyBox({
           >
             <EmojiIcon size={20} />
           </button>
-          {emojiOpen ? (
-            <div className={styles.replyEmojiPopover} role="listbox">
-              {REPLY_EMOJIS.map((em) => (
-                <button key={em} type="button" className={styles.replyEmojiPick} onClick={() => insertEmoji(em)}>
-                  {em}
-                </button>
-              ))}
-            </div>
-          ) : null}
+          {emojiOpen ? <EmojiPickerPanel onPick={insertEmoji} /> : null}
         </div>
         <textarea
           ref={textareaRef}
