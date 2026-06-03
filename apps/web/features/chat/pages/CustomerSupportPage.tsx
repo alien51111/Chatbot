@@ -17,7 +17,7 @@ import AssignConversationPopover from "@/features/chat/components/AssignConversa
 import { useCanAssignConversations } from "@/features/auth/hooks/useFeatureAccess";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { useCompanySettings } from "@/lib/context/CompanySettingsContext";
-import { memberInitials } from "@/lib/roleLabels";
+import { formatRoleLabel, memberInitials } from "@/lib/roleLabels";
 import { useTeamMembersQuery, type TeamMemberOption } from "@/features/chat/services/teamApi";
 import {
   useConversationsQuery,
@@ -591,8 +591,15 @@ function CustomerSupportPageContent() {
             aria-expanded={agentPickerOpen}
             aria-haspopup="listbox"
           >
-            <span className={styles.agentsBarLabel}>{t("support.agents")}</span>
-            {selectedAgent ? <span className={styles.agentsBarSelection}>{selectedAgent.fullName}</span> : null}
+            <span className={styles.agentsBarIconWrap} aria-hidden>
+              <UsersIcon size={16} />
+            </span>
+            <span className={styles.agentsBarText}>
+              <span className={styles.agentsBarLabel}>{t("support.agents")}</span>
+              <span className={styles.agentsBarSelection}>
+                {selectedAgent ? selectedAgent.fullName : t("support.allAgents")}
+              </span>
+            </span>
             <ChevronDownIcon
               size={14}
               className={`${styles.agentsBarChevron} ${agentPickerOpen ? styles.agentsBarChevronOpen : ""}`}
@@ -600,31 +607,60 @@ function CustomerSupportPageContent() {
           </button>
           {agentPickerOpen ? (
             <div className={styles.agentPickerPanel} role="listbox" aria-label={t("support.agents")}>
-              <button
-                type="button"
-                className={`${styles.agentPickerRow} ${selectedAgentId === "all" ? styles.agentPickerRowActive : ""}`}
-                onClick={() => {
-                  setSelectedAgentId("all");
-                  setAgentPickerOpen(false);
-                  afterFilterNav(true);
-                }}
-              >
-                {t("support.allAgents")}
-              </button>
-              {supportAgents.map((agent) => (
+              <p className={styles.agentPickerTitle}>{t("support.filterByAgent")}</p>
+              <div className={styles.agentPickerList}>
                 <button
-                  key={agent.id}
                   type="button"
-                  className={`${styles.agentPickerRow} ${selectedAgentId === agent.id ? styles.agentPickerRowActive : ""}`}
+                  role="option"
+                  aria-selected={selectedAgentId === "all"}
+                  className={`${styles.agentPickerRow} ${selectedAgentId === "all" ? styles.agentPickerRowActive : ""}`}
                   onClick={() => {
-                    setSelectedAgentId(agent.id);
+                    setSelectedAgentId("all");
                     setAgentPickerOpen(false);
                     afterFilterNav(true);
                   }}
                 >
-                  {agent.fullName}
+                  <span className={`${styles.agentPickerAvatar} ${styles.agentPickerAvatarAll}`}>
+                    <UsersIcon size={14} />
+                  </span>
+                  <span className={styles.agentPickerMeta}>
+                    <span className={styles.agentPickerName}>{t("support.allAgents")}</span>
+                    <span className={styles.agentPickerRole}>{t("support.allAgentsHint")}</span>
+                  </span>
+                  {selectedAgentId === "all" ? <span className={styles.agentPickerCheck} aria-hidden>✓</span> : null}
                 </button>
-              ))}
+                {supportAgents.length === 0 ? (
+                  <p className={styles.agentPickerEmpty}>{t("support.noSupportAgents")}</p>
+                ) : (
+                  supportAgents.map((agent) => (
+                    <button
+                      key={agent.id}
+                      type="button"
+                      role="option"
+                      aria-selected={selectedAgentId === agent.id}
+                      className={`${styles.agentPickerRow} ${selectedAgentId === agent.id ? styles.agentPickerRowActive : ""}`}
+                      onClick={() => {
+                        setSelectedAgentId(agent.id);
+                        setAgentPickerOpen(false);
+                        afterFilterNav(true);
+                      }}
+                    >
+                      <span className={styles.agentPickerAvatar}>
+                        {agent.initials || memberInitials(agent.fullName)}
+                      </span>
+                      <span className={styles.agentPickerMeta}>
+                        <span className={styles.agentPickerName}>{agent.fullName}</span>
+                        <span className={styles.agentPickerRole}>{formatRoleLabel(agent.role)}</span>
+                      </span>
+                      {selectedAgentId === agent.id ? (
+                        <span className={styles.agentPickerCheck} aria-hidden>
+                          ✓
+                        </span>
+                      ) : null}
+                    </button>
+                  ))
+                )}
+              </div>
             </div>
           ) : null}
         </div>
