@@ -1,40 +1,51 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import styles from "./SettingsShell.module.css";
-import { SettingsIcon, BellIcon, IntegrationsIcon, RobotIcon, RolesIcon } from "@/components/icons";
+import {
+  SettingsIcon,
+  RolesIcon,
+  UsersIcon,
+} from "@/components/icons";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import type { TranslationKey } from "@/lib/i18n/translations";
+import { useFeatureAccess } from "@/features/auth/hooks/useFeatureAccess";
+import { SETTINGS_SUB_PAGES, canAccessSettingsPage } from "@/lib/permissions";
 
-const subNavItems: { labelKey: TranslationKey; href: string; icon: typeof SettingsIcon }[] = [
-  { labelKey: "settings.general", href: "/settings/general", icon: SettingsIcon },
-  { labelKey: "settings.notifications", href: "/settings/notifications", icon: BellIcon },
-  { labelKey: "settings.integrations", href: "/settings/integrations", icon: IntegrationsIcon },
-  { labelKey: "settings.aiConfiguration", href: "/settings/ai-configuration", icon: RobotIcon },
-  { labelKey: "settings.roles", href: "/settings/roles", icon: RolesIcon },
-];
+const ICONS = {
+  personal: UsersIcon,
+  general: SettingsIcon,
+  roles: RolesIcon,
+} as const;
 
 export default function SettingsShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { t } = useLanguage();
+  const access = useFeatureAccess();
+
+  const visibleItems = useMemo(
+    () => SETTINGS_SUB_PAGES.filter((page) => canAccessSettingsPage(access, page.id)),
+    [access],
+  );
 
   return (
     <div className={styles.shell}>
       <aside className={styles.subNav} aria-label={t("settings.sections")}>
         <h2 className={styles.subNavTitle}>{t("settings.title")}</h2>
         <nav className={styles.subNavList}>
-          {subNavItems.map((item) => {
+          {visibleItems.map((item) => {
             const isActive = pathname === item.href;
+            const Icon = ICONS[item.id];
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 className={`${styles.subNavLink} ${isActive ? styles.subNavLinkActive : ""}`}
               >
-                <item.icon size={17} />
-                <span>{t(item.labelKey)}</span>
+                <Icon size={17} />
+                <span>{t(item.labelKey as TranslationKey)}</span>
               </Link>
             );
           })}

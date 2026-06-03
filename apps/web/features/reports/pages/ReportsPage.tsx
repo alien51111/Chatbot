@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import styles from "./ReportsPage.module.css";
 import { DownloadIcon } from "@/components/icons";
 import {
@@ -9,10 +9,12 @@ import {
   type ReportChannelFilter,
   type ReportFilters,
   type ReportTabId,
-  getMonthlyReportSnapshot,
 } from "@/features/reports/services/reportPanelData";
 import { downloadVitasMonthlySummaryPdf } from "@/features/reports/services/vitasMonthlyReportPdf";
+import { useReportsSnapshotQuery } from "@/features/reports/services/reportsApi";
 import { ReportDetailPanel } from "@/features/reports/components/ReportDetailPanel";
+import { QueryBoundary } from "@/features/layout";
+import { usePageQuery } from "@/lib/hooks/usePageQuery";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import { REPORT_CARD_KEYS } from "@/lib/i18n/translations";
 
@@ -26,7 +28,17 @@ export default function ReportsPage() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [panelTab, setPanelTab] = useState<ReportTabId>("overview");
 
-  const livePreview = useMemo(() => getMonthlyReportSnapshot(filters), [filters]);
+  const reportsQuery = useReportsSnapshotQuery(filters);
+  const pageQuery = usePageQuery(reportsQuery, {
+    isEmpty: () => false,
+    errorFallback: t("queryBoundary.errorDefault"),
+  });
+  const reportSnapshot = reportsQuery.data?.report;
+  const livePreview = reportSnapshot?.kpi ?? {
+    totalConversations: 0,
+    qualifiedLeads: 0,
+    acceptedLoans: 0,
+  };
 
   useEffect(() => {
     if (!panelOpen) return;
@@ -43,8 +55,9 @@ export default function ReportsPage() {
   }, []);
 
   const handleExportPdf = useCallback(() => {
-    downloadVitasMonthlySummaryPdf(filters, locale);
-  }, [filters, locale]);
+    if (!reportSnapshot) return;
+    downloadVitasMonthlySummaryPdf(reportSnapshot, locale);
+  }, [reportSnapshot, locale]);
 
   const channelLabel = (ch: ReportChannelFilter) => {
     if (ch === "All") return t("reports.allChannels");
@@ -126,11 +139,18 @@ export default function ReportsPage() {
         </div>
       </section>
 
+      <QueryBoundary
+        isLoading={pageQuery.isLoading}
+        isError={pageQuery.isError}
+        errorMessage={pageQuery.errorMessage}
+        isEmpty={false}
+        skeletonRows={6}
+      >
       <p className={styles.liveStrip} aria-live="polite">
         {t("reports.liveStrip")}{" "}
-        <strong>{t("reports.conversations", { count: formatNumber(livePreview.kpi.totalConversations) })}</strong>,{" "}
-        <strong>{t("reports.qualified", { count: formatNumber(livePreview.kpi.qualifiedLeads) })}</strong>,{" "}
-        <strong>{t("reports.acceptedLoans", { count: formatNumber(livePreview.kpi.acceptedLoans) })}</strong>
+        <strong>{t("reports.conversations", { count: formatNumber(livePreview.totalConversations) })}</strong>,{" "}
+        <strong>{t("reports.qualified", { count: formatNumber(livePreview.qualifiedLeads) })}</strong>,{" "}
+        <strong>{t("reports.acceptedLoans", { count: formatNumber(livePreview.acceptedLoans) })}</strong>
       </p>
 
       <section className={styles.reportsGrid} id="reports-grid">
@@ -157,6 +177,7 @@ export default function ReportsPage() {
           </div>
         ))}
       </section>
+      </QueryBoundary>
 
       <ReportDetailPanel
         open={panelOpen}
@@ -164,6 +185,9 @@ export default function ReportsPage() {
         filters={filters}
         activeTab={panelTab}
         onTabChange={setPanelTab}
+        report={reportSnapshot}
+        isReportLoading={reportsQuery.isLoading}
+        isReportError={reportsQuery.isError}
       />
     </div>
   );

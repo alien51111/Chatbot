@@ -4,14 +4,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   type ReportFilters,
   type ReportTabId,
-  getAgentPerformanceRows,
-  getGeographicDistribution,
-  getMonthlyReportSnapshot,
 } from "@/features/reports/services/reportPanelData";
+import type { ReportsSnapshot } from "@/features/reports/services/reportsApi";
 import { downloadExcelCompatibleCsv } from "@/features/reports/services/exportTableExcel";
 import { DownloadIcon } from "@/components/icons";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import { REPORT_TAB_KEYS } from "@/lib/i18n/translations";
+import { QueryBoundary } from "@/features/layout";
 import styles from "./reportPanel.module.css";
 
 const LIME = "#c9d63c";
@@ -87,16 +86,32 @@ type Props = {
   filters: ReportFilters;
   activeTab: ReportTabId;
   onTabChange: (t: ReportTabId) => void;
+  report?: ReportsSnapshot | null;
+  isReportLoading?: boolean;
+  isReportError?: boolean;
 };
 
 const TAB_IDS: ReportTabId[] = ["overview", "channel", "geographic", "agent"];
 
-export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChange }: Props) {
+export function ReportDetailPanel({
+  open,
+  onClose,
+  filters,
+  activeTab,
+  onTabChange,
+  report,
+  isReportLoading = false,
+  isReportError = false,
+}: Props) {
   const { t, formatNumber } = useLanguage();
   const formatInt = formatNumber;
-  const report = useMemo(() => getMonthlyReportSnapshot(filters), [filters]);
-  const { rows: agentRows } = useMemo(() => getAgentPerformanceRows(filters), [filters]);
-  const geographic = useMemo(() => getGeographicDistribution(filters), [filters]);
+  const agentRows = report?.agentRows ?? [];
+  const geographic = report?.geographic ?? {
+    byBranch: [],
+    byRegion: [],
+    totalQualified: 0,
+    totalAssessed: 0,
+  };
 
   const [barTip, setBarTip] = useState<{ left: number; top: number; lines: string[] } | null>(null);
   const [lineTipOv, setLineTipOv] = useState<{ left: number; top: number; lines: string[] } | null>(null);
@@ -113,9 +128,11 @@ export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChan
   const monthLabelY = 172;
   const legendY = 198;
   const barChartH = barVb.h;
+  const conversationBars = report?.conversationBars ?? [];
+  const conversionLine = report?.conversionLine ?? [];
   const maxBar =
-    report.conversationBars.reduce((m, b) => Math.max(m, b.qualified + b.notQualified), 0) || 1;
-  const nBar = Math.max(1, report.conversationBars.length);
+    conversationBars.reduce((m, b) => Math.max(m, b.qualified + b.notQualified), 0) || 1;
+  const nBar = Math.max(1, conversationBars.length);
   const plotInnerW = barVb.w - 2 * barPadX;
   const groupW = plotInnerW / nBar;
   const innerW = 14;
@@ -125,7 +142,7 @@ export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChan
 
   const lineVb = { w: 500, h: 248 };
   const linePadOv = { l: 44, r: 64, t: 18, b: 50 };
-  const lineGeoOv = useConversionLineGeometry(report.conversionLine, lineVb, linePadOv, 14);
+  const lineGeoOv = useConversionLineGeometry(conversionLine, lineVb, linePadOv, 14);
 
   const showBarTip = useCallback(
     (e: React.MouseEvent, b: ConversationBarRow) => {
@@ -195,6 +212,25 @@ export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChan
 
   if (!open) return null;
 
+  if (!report) {
+    return (
+      <div className={styles.layer} role="dialog" aria-modal="true" aria-labelledby="report-panel-title">
+        <button type="button" className={styles.backdrop} onClick={onClose} aria-label={t("reports.panel.close")} />
+        <div className={styles.shell}>
+          <QueryBoundary
+            isLoading={isReportLoading}
+            isError={isReportError}
+            errorMessage={t("queryBoundary.errorDefault")}
+            isEmpty={false}
+            skeletonRows={8}
+          >
+            <div className={styles.body} />
+          </QueryBoundary>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.layer} role="dialog" aria-modal="true" aria-labelledby="report-panel-title">
       <button type="button" className={styles.backdrop} onClick={onClose} aria-label={t("reports.panel.close")} />
@@ -228,6 +264,13 @@ export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChan
         </nav>
 
         <div className={styles.body}>
+          <QueryBoundary
+            isLoading={isReportLoading}
+            isError={isReportError}
+            errorMessage={t("queryBoundary.errorDefault")}
+            isEmpty={false}
+            skeletonRows={8}
+          >
           {activeTab === "overview" && (
             <>
               <div className={styles.kpiGrid}>
@@ -297,7 +340,7 @@ export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChan
                       role="img"
                       aria-label="Qualified and not qualified assessments by month"
                     >
-                      {report.conversationBars.map((b, i) => {
+                      {conversationBars.map((b, i) => {
                         const groupCenterX = barPadX + i * groupW + groupW / 2;
                         const x0 = groupCenterX - pairW / 2;
                         const qh = (b.qualified / maxBar) * barMaxPlotH;
@@ -747,6 +790,7 @@ export function ReportDetailPanel({ open, onClose, filters, activeTab, onTabChan
               </div>
             </div>
           )}
+          </QueryBoundary>
         </div>
       </div>
     </div>

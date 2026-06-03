@@ -230,6 +230,16 @@ export function FilterIcon({ size = defaults.size, color = defaults.color, class
   );
 }
 
+export function InfoHintIcon({ size = defaults.size, color = defaults.color, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className}>
+      <circle cx="12" cy="12" r="9" stroke={color} strokeWidth="1.8" />
+      <path d="M12 7.5V13" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
+      <circle cx="12" cy="16.25" r="1.05" fill={color} />
+    </svg>
+  );
+}
+
 export function DownloadIcon({ size = defaults.size, color = defaults.color, className }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className}>
@@ -338,6 +348,15 @@ export function UsersIcon({ size = defaults.size, color = defaults.color, classN
       <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
       <circle cx="9" cy="7" r="4" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
       <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function AdminNoteIcon({ size = defaults.size, color = defaults.color, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className}>
+      <path d="M12 2l7 3v6c0 5-3.2 8.9-7 11-3.8-2.1-7-6-7-11V5l7-3z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M9.5 12.5l1.8 1.8 3.4-3.6" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

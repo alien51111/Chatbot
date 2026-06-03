@@ -3,50 +3,44 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import styles from "./RolesSettingsPage.module.css";
 import { SearchIcon, ChevronDownIcon, FilterIcon } from "@/components/icons";
+import { InfoHint } from "@/components/InfoHint";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
+import {
+  DEFAULT_ROLE_ACCESS,
+  PERMISSION_FEATURES,
+  ROLE_CARD_DEFINITIONS,
+  type FeatureAccessMap,
+  type FeatureKey,
+} from "@/lib/permissions";
+import { clearCustomPermissions, saveCustomPermissions } from "@/lib/permissions/storage";
+import { QueryBoundary } from "@/features/layout";
+import { usePageQuery } from "@/lib/hooks/usePageQuery";
+import { getApiErrorMessage } from "@/services/api/client";
+import {
+  useDeactivateUserMutation,
+  useInviteUserMutation,
+  useUpdateUserMutation,
+  useUpdateUserRoleMutation,
+  useUsersQuery,
+} from "@/features/settings/services/usersApi";
+import {
+  mapTeamUserToMember,
+  uiRoleIdToApiRole,
+  type TeamMemberRow,
+} from "@/features/settings/services/mapTeamUsers";
 
-/* ── Permission model (matches UI labels in design) ── */
-
-const PERMISSION_FEATURES = [
-  { key: "viewDashboard", label: "View Dashboard" },
-  { key: "manageFlows", label: "Manage Flows" },
-  { key: "handleConversations", label: "Handle Conversations" },
-  { key: "exportReports", label: "Export Reports" },
-  { key: "manageSettings", label: "Manage Settings" },
-  { key: "manageTeam", label: "Manage Team" },
-  { key: "viewAnalytics", label: "View Analytics" },
-  { key: "aiConfiguration", label: "AI Configuration" },
-] as const;
-
-type PermissionKey = (typeof PERMISSION_FEATURES)[number]["key"];
-
-type PermissionsMap = Record<PermissionKey, boolean>;
+type PermissionKey = FeatureKey;
+type PermissionsMap = FeatureAccessMap;
 
 function allPermissions(value: boolean): PermissionsMap {
-  return Object.fromEntries(
-    PERMISSION_FEATURES.map((f) => [f.key, value])
-  ) as PermissionsMap;
+  return Object.fromEntries(PERMISSION_FEATURES.map((f) => [f.key, value])) as PermissionsMap;
 }
 
-const DEFAULT_ROLE_PRESETS: Record<string, PermissionsMap> = {
-  admin: {
-    ...allPermissions(true),
-  },
-  loan_officer: {
-    ...allPermissions(false),
-    viewDashboard: true,
-    handleConversations: true,
-    exportReports: true,
-    viewAnalytics: true,
-  },
-  customer_support: {
-    ...allPermissions(false),
-    viewDashboard: true,
-    handleConversations: true,
-  },
-};
+const DEFAULT_ROLE_PRESETS = DEFAULT_ROLE_ACCESS;
 
 type RoleIconVariant = "admin" | "officer" | "support";
+
+const ROLE_CARD_VISIBLE_PERMISSIONS = 4;
 
 type RoleDefinition = {
   id: string;
@@ -57,17 +51,7 @@ type RoleDefinition = {
   locked: boolean;
 };
 
-type TeamMember = {
-  id: string;
-  name: string;
-  email: string;
-  initials: string;
-  avatarColor: string;
-  roleId: string;
-  active: boolean;
-  /** When set, overrides the role card permissions for this member only. */
-  customPermissions: PermissionsMap | null;
-};
+type TeamMember = TeamMemberRow;
 
 type MemberStatusFilter = "all" | "active" | "inactive";
 
@@ -76,13 +60,6 @@ type MemberRoleFilter = "all" | Set<string>;
 
 function clonePerms(p: PermissionsMap): PermissionsMap {
   return { ...p };
-}
-
-function initialsFromName(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return (parts[0]![0]! + parts[1]![0]!).toUpperCase();
 }
 
 /* ── Inline icons (match dashboard stroke style) ── */
@@ -224,7 +201,7 @@ function MemberRowActions({
                 setOpen(false);
               }}
             >
-              Delete
+              Remove
             </button>
           </li>
         </ul>
@@ -341,10 +318,16 @@ function TeamMembersFilterControl({
           aria-labelledby={filterPanelHeadingId}
         >
           <div className={styles.filterPanelHeader}>
-            <h3 className={styles.filterPanelTitle} id={filterPanelHeadingId}>
-              Filters
-            </h3>
-            <p className={styles.filterPanelSubtitle}>Open Role or Status to narrow the member list.</p>
+            <div className={styles.filterPanelTitleRow}>
+              <h3 className={styles.filterPanelTitle} id={filterPanelHeadingId}>
+                Filters
+              </h3>
+              <InfoHint
+                placement="bottom"
+                label="About filters"
+                hint="Open Role or Status to narrow the member list."
+              />
+            </div>
           </div>
           <div className={styles.filterPanelBody}>
             <div className={styles.filterExpandBlock}>
@@ -442,69 +425,38 @@ function TeamMembersFilterControl({
 export default function RolesPage() {
   const { t } = useLanguage();
   const titleId = useId();
+  const [memberActionError, setMemberActionError] = useState<string | null>(null);
+  const [permissionsRevision, setPermissionsRevision] = useState(0);
   const [memberSearch, setMemberSearch] = useState("");
   const [memberRoleFilter, setMemberRoleFilter] = useState<MemberRoleFilter>("all");
   const [memberStatusFilter, setMemberStatusFilter] = useState<MemberStatusFilter>("all");
 
-  const [roles, setRoles] = useState<RoleDefinition[]>(() => [
-    {
-      id: "admin",
-      name: "Admin",
-      description: "Full system access",
-      icon: "admin",
-      permissions: clonePerms(DEFAULT_ROLE_PRESETS.admin!),
-      locked: true,
-    },
-    {
-      id: "loan_officer",
-      name: "Loan Officer",
-      description: "Process loan applications",
-      icon: "officer",
-      permissions: clonePerms(DEFAULT_ROLE_PRESETS.loan_officer!),
-      locked: true,
-    },
-    {
-      id: "customer_support",
-      name: "Customer Support",
-      description: "Handle customer inquiries",
-      icon: "support",
-      permissions: clonePerms(DEFAULT_ROLE_PRESETS.customer_support!),
-      locked: true,
-    },
-  ]);
+  const includeInactiveMembers = memberStatusFilter !== "active";
+  const usersQuery = useUsersQuery({ limit: 100, includeInactive: includeInactiveMembers });
+  const usersPageQuery = usePageQuery(usersQuery, {
+    isEmpty: () => false,
+    errorFallback: "Failed to load team members.",
+  });
+  const inviteUserMutation = useInviteUserMutation();
+  const updateUserMutation = useUpdateUserMutation();
+  const updateUserRoleMutation = useUpdateUserRoleMutation();
+  const deactivateUserMutation = useDeactivateUserMutation();
 
-  const [members, setMembers] = useState<TeamMember[]>(() => [
-    {
-      id: "m1",
-      name: "Noor Saadi",
-      email: "noor.saadi@vitas.iq",
-      initials: "NS",
-      avatarColor: "var(--brand-primary)",
-      roleId: "admin",
-      active: true,
-      customPermissions: null,
-    },
-    {
-      id: "m2",
-      name: "Ahmed Hassan",
-      email: "ahmed.hassan@vitas.iq",
-      initials: "AH",
-      avatarColor: "var(--status-in-progress)",
-      roleId: "loan_officer",
-      active: true,
-      customPermissions: null,
-    },
-    {
-      id: "m3",
-      name: "Sara Ali",
-      email: "sara.ali@vitas.iq",
-      initials: "SA",
-      avatarColor: "#9b59b6",
-      roleId: "customer_support",
-      active: false,
-      customPermissions: null,
-    },
-  ]);
+  const [roles, setRoles] = useState<RoleDefinition[]>(() =>
+    ROLE_CARD_DEFINITIONS.map((role) => ({
+      id: role.id,
+      name: role.name,
+      description: role.description,
+      icon: role.icon,
+      permissions: clonePerms(DEFAULT_ROLE_PRESETS[role.id] ?? allPermissions(false)),
+      locked: role.locked,
+    })),
+  );
+
+  const members = useMemo(
+    () => (usersQuery.data?.users ?? []).map((user, index) => mapTeamUserToMember(user, index)),
+    [permissionsRevision, usersQuery.data?.users],
+  );
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteName, setInviteName] = useState("");
@@ -559,23 +511,23 @@ export default function RolesPage() {
     setInviteOpen(true);
   }, [roles]);
 
-  const submitInvite = useCallback(() => {
+  const submitInvite = useCallback(async () => {
     const name = inviteName.trim();
     const email = inviteEmail.trim();
     if (!name || !email) return;
-    const next: TeamMember = {
-      id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `m-${Date.now()}`,
-      name,
-      email,
-      initials: initialsFromName(name),
-      avatarColor: "var(--brand-primary)",
-      roleId: inviteRoleId,
-      active: true,
-      customPermissions: null,
-    };
-    setMembers((prev) => [...prev, next]);
-    setInviteOpen(false);
-  }, [inviteEmail, inviteName, inviteRoleId]);
+
+    setMemberActionError(null);
+    try {
+      await inviteUserMutation.mutateAsync({
+        email,
+        fullName: name,
+        role: uiRoleIdToApiRole(inviteRoleId),
+      });
+      setInviteOpen(false);
+    } catch (error) {
+      setMemberActionError(getApiErrorMessage(error, "Failed to invite member."));
+    }
+  }, [inviteEmail, inviteName, inviteRoleId, inviteUserMutation]);
 
   const openEditMember = useCallback((m: TeamMember) => {
     setEditMember(m);
@@ -585,33 +537,53 @@ export default function RolesPage() {
     setEditActive(m.active);
   }, []);
 
-  const saveEditMember = useCallback(() => {
+  const saveEditMember = useCallback(async () => {
     if (!editMember) return;
     const name = editName.trim();
     const email = editEmail.trim();
     if (!name || !email) return;
-    setMembers((prev) =>
-      prev.map((x) =>
-        x.id === editMember.id
-          ? {
-              ...x,
-              name,
-              email,
-              initials: initialsFromName(name),
-              roleId: editRoleId,
-              active: editActive,
-            }
-          : x
-      )
-    );
-    setEditMember(null);
-  }, [editActive, editEmail, editMember, editName, editRoleId]);
 
-  const confirmDeleteMember = useCallback(() => {
+    setMemberActionError(null);
+    try {
+      await updateUserMutation.mutateAsync({
+        userId: editMember.id,
+        payload: {
+          fullName: name,
+          email,
+          isActive: editActive,
+        },
+      });
+      if (editRoleId !== editMember.roleId) {
+        await updateUserRoleMutation.mutateAsync({
+          userId: editMember.id,
+          payload: { role: uiRoleIdToApiRole(editRoleId) },
+        });
+      }
+      setEditMember(null);
+    } catch (error) {
+      setMemberActionError(getApiErrorMessage(error, "Failed to update member."));
+    }
+  }, [
+    editActive,
+    editEmail,
+    editMember,
+    editName,
+    editRoleId,
+    updateUserMutation,
+    updateUserRoleMutation,
+  ]);
+
+  const confirmDeleteMember = useCallback(async () => {
     if (!deleteMember) return;
-    setMembers((prev) => prev.filter((x) => x.id !== deleteMember.id));
-    setDeleteMember(null);
-  }, [deleteMember]);
+
+    setMemberActionError(null);
+    try {
+      await deactivateUserMutation.mutateAsync(deleteMember.id);
+      setDeleteMember(null);
+    } catch (error) {
+      setMemberActionError(getApiErrorMessage(error, "Failed to deactivate member."));
+    }
+  }, [deactivateUserMutation, deleteMember]);
 
   const openEditRole = useCallback((r: RoleDefinition) => {
     setEditRole(r);
@@ -639,13 +611,42 @@ export default function RolesPage() {
     setEditRole(null);
   }, [editRole, roleEditDescription, roleEditName, roleEditPerms]);
 
-  const updateMemberRole = useCallback((memberId: string, roleId: string) => {
-    setMembers((prev) => prev.map((m) => (m.id === memberId ? { ...m, roleId } : m)));
-  }, []);
+  const updateMemberRole = useCallback(
+    async (memberId: string, roleId: string) => {
+      setMemberActionError(null);
+      try {
+        await updateUserRoleMutation.mutateAsync({
+          userId: memberId,
+          payload: { role: uiRoleIdToApiRole(roleId) },
+        });
+      } catch (error) {
+        setMemberActionError(getApiErrorMessage(error, "Failed to update member role."));
+      }
+    },
+    [updateUserRoleMutation],
+  );
 
-  const toggleMemberActive = useCallback((memberId: string) => {
-    setMembers((prev) => prev.map((m) => (m.id === memberId ? { ...m, active: !m.active } : m)));
-  }, []);
+  const toggleMemberActive = useCallback(
+    async (memberId: string) => {
+      const member = members.find((m) => m.id === memberId);
+      if (!member) return;
+
+      setMemberActionError(null);
+      try {
+        if (member.active) {
+          await deactivateUserMutation.mutateAsync(memberId);
+        } else {
+          await updateUserMutation.mutateAsync({
+            userId: memberId,
+            payload: { isActive: true },
+          });
+        }
+      } catch (error) {
+        setMemberActionError(getApiErrorMessage(error, "Failed to update member status."));
+      }
+    },
+    [deactivateUserMutation, members, updateUserMutation],
+  );
 
   const togglePerm = useCallback((key: PermissionKey) => {
     setRoleEditPerms((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -668,21 +669,21 @@ export default function RolesPage() {
     const role = roleById[editMemberPermissions.roleId];
     const matchesRole =
       !!role && PERMISSION_FEATURES.every((f) => memberPermsEdit[f.key] === role.permissions[f.key]);
-    setMembers((prev) =>
-      prev.map((x) =>
-        x.id === editMemberPermissions.id
-          ? { ...x, customPermissions: matchesRole ? null : clonePerms(memberPermsEdit) }
-          : x
-      )
-    );
+    if (matchesRole) {
+      clearCustomPermissions(editMemberPermissions.id);
+    } else {
+      saveCustomPermissions(editMemberPermissions.id, memberPermsEdit);
+    }
+    setPermissionsRevision((value) => value + 1);
+    window.dispatchEvent(new Event("vitas-permissions-changed"));
     setEditMemberPermissions(null);
   }, [editMemberPermissions, memberPermsEdit, roleById]);
 
   const resetMemberPermissionsToRole = useCallback(() => {
     if (!editMemberPermissions) return;
-    setMembers((prev) =>
-      prev.map((x) => (x.id === editMemberPermissions.id ? { ...x, customPermissions: null } : x))
-    );
+    clearCustomPermissions(editMemberPermissions.id);
+    setPermissionsRevision((value) => value + 1);
+    window.dispatchEvent(new Event("vitas-permissions-changed"));
     setEditMemberPermissions(null);
   }, [editMemberPermissions]);
 
@@ -733,7 +734,18 @@ export default function RolesPage() {
           </div>
         </div>
 
-        <div className={styles.tableWrap} role="region" aria-label="Team members table">
+        <div
+          className={styles.tableWrap}
+          role="region"
+          aria-label="Team members table"
+          data-member-count={filteredMembers.length}
+        >
+          <QueryBoundary
+            isLoading={usersPageQuery.isLoading}
+            isError={usersPageQuery.isError}
+            isEmpty={usersPageQuery.isEmpty}
+            errorMessage={usersPageQuery.errorMessage}
+          >
           <table className={styles.table}>
             <thead>
               <tr>
@@ -805,7 +817,9 @@ export default function RolesPage() {
             </tbody>
           </table>
           {filteredMembers.length === 0 ? <p className={styles.emptyHint}>No members match your search.</p> : null}
+          </QueryBoundary>
         </div>
+        {memberActionError ? <p className={styles.emptyHint}>{memberActionError}</p> : null}
       </section>
 
       {/* Roles & Permissions */}
@@ -814,56 +828,72 @@ export default function RolesPage() {
           Roles &amp; Permissions
         </h2>
         <p className={styles.rolesSectionHint}>
-          Edits to each role below apply to every team member assigned that role. To grant different access to an
-          individual, use the row menu → Permissions.
+          Three base roles define default access. Use the team member menu → Permissions to apply per-user
+          overrides when needed.
         </p>
         <div className={styles.rolesGrid}>
-          {roles.map((role) => (
-            <article key={role.id} className={styles.roleCard}>
-              <div className={styles.roleCardTop}>
-                <div
-                  className={`${styles.roleIcon} ${styles[`roleIcon_${role.icon}`]}`}
-                  aria-hidden
-                >
-                  <RoleCardIcon variant={role.icon} />
-                </div>
-                <div className={styles.roleCardTitles}>
-                  <h3 className={styles.roleCardName}>{role.name}</h3>
+          {roles.map((role) => {
+            const visiblePermissions = PERMISSION_FEATURES.slice(0, ROLE_CARD_VISIBLE_PERMISSIONS);
+            const morePermissionCount = Math.max(
+              0,
+              PERMISSION_FEATURES.length - ROLE_CARD_VISIBLE_PERMISSIONS,
+            );
+
+            return (
+              <article key={role.id} className={styles.roleCard}>
+                <div className={styles.roleCardTop}>
+                  <div className={styles.roleCardHeader}>
+                    <div
+                      className={`${styles.roleIcon} ${styles[`roleIcon_${role.icon}`]}`}
+                      aria-hidden
+                    >
+                      <RoleCardIcon variant={role.icon} />
+                    </div>
+                    <div className={styles.roleCardTitleRow}>
+                      <h3 className={styles.roleCardName}>{role.name}</h3>
+                      <button
+                        type="button"
+                        className={styles.iconGhostBtn}
+                        aria-label={`Edit ${role.name} role`}
+                        onClick={() => openEditRole(role)}
+                      >
+                        <PencilIcon size={16} />
+                      </button>
+                    </div>
+                  </div>
                   <p className={styles.roleCardDesc}>{role.description}</p>
                 </div>
-                <button
-                  type="button"
-                  className={styles.iconGhostBtn}
-                  aria-label={`Edit ${role.name} role`}
-                  onClick={() => openEditRole(role)}
-                >
-                  <PencilIcon size={16} />
+                <ul className={styles.permList} aria-label={`Permissions for ${role.name}`}>
+                  {visiblePermissions.map((f) => (
+                    <li key={f.key} className={styles.permRow}>
+                      <span className={styles.permLabel}>{f.label}</span>
+                      <span
+                        className={styles.permInd}
+                        aria-label={role.permissions[f.key] ? "Allowed" : "Not allowed"}
+                      >
+                        {role.permissions[f.key] ? (
+                          <span className={styles.permCheck} aria-hidden>
+                            ✓
+                          </span>
+                        ) : (
+                          <span className={styles.permDash} aria-hidden>
+                            —
+                          </span>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                  {morePermissionCount > 0 ? (
+                    <li className={styles.permMore}>+{morePermissionCount} more</li>
+                  ) : null}
+                </ul>
+                <button type="button" className={styles.editRoleBtn} onClick={() => openEditRole(role)}>
+                  <PencilIcon size={15} />
+                  <span>Edit Role</span>
                 </button>
-              </div>
-              <ul className={styles.permList} aria-label={`Permissions for ${role.name}`}>
-                {PERMISSION_FEATURES.map((f) => (
-                  <li key={f.key} className={styles.permRow}>
-                    <span className={styles.permLabel}>{f.label}</span>
-                    <span className={styles.permInd} aria-label={role.permissions[f.key] ? "Allowed" : "Not allowed"}>
-                      {role.permissions[f.key] ? (
-                        <span className={styles.permCheck} aria-hidden>
-                          ✓
-                        </span>
-                      ) : (
-                        <span className={styles.permDash} aria-hidden>
-                          —
-                        </span>
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <button type="button" className={styles.editRoleBtn} onClick={() => openEditRole(role)}>
-                <PencilIcon size={15} />
-                <span>Edit Role</span>
-              </button>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       </section>
 
@@ -1138,18 +1168,24 @@ export default function RolesPage() {
         >
           <div className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="delete-title">
             <h2 className={styles.modalTitle} id="delete-title">
-              Remove member?
+              Remove from team?
             </h2>
             <p className={styles.modalHint}>
-              <strong>{deleteMember.name}</strong> ({deleteMember.email}) will be removed from the team list. This action only updates this dashboard view unless connected
-              to your auth provider.
+              <strong>{deleteMember.name}</strong> ({deleteMember.email}) will be deactivated and removed from the active
+              team list. They will not be able to sign in. Past conversations, leads, and reports stay linked to their
+              account.
             </p>
             <div className={styles.modalActions}>
               <button type="button" className={styles.btnSecondary} onClick={() => setDeleteMember(null)}>
                 Cancel
               </button>
-              <button type="button" className={styles.btnDanger} onClick={confirmDeleteMember}>
-                Delete member
+              <button
+                type="button"
+                className={styles.btnDanger}
+                disabled={deactivateUserMutation.isPending}
+                onClick={() => void confirmDeleteMember()}
+              >
+                {deactivateUserMutation.isPending ? "Removing…" : "Remove member"}
               </button>
             </div>
           </div>

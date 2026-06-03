@@ -1,8 +1,10 @@
 "use client";
 
 import React, { createContext, useState, useContext, useEffect } from "react";
+import { CompanySettingsBootstrap } from "@/features/settings/components/CompanySettingsBootstrap";
 import Sidebar from "./Sidebar";
 import TopHeader from "./TopHeader";
+import { NavAccessGuard } from "./NavAccessGuard";
 import styles from "./DashboardLayout.module.css";
 
 interface ThemeContextType {
@@ -57,10 +59,11 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         <div
           className={`${styles.dashboardLayout} ${sidebarCollapsed ? styles.sidebarCollapsed : ""}`}
         >
+          <CompanySettingsBootstrap />
           <Sidebar />
           <TopHeader />
           <main className={styles.mainContent} id="main-content">
-            {children}
+            <NavAccessGuard>{children}</NavAccessGuard>
           </main>
         </div>
       </SidebarLayoutContext.Provider>

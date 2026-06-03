@@ -9,8 +9,6 @@
   border-bottom: 1px solid var(--content-border);
 }
 
-<<<<<<< Updated upstream
-=======
 .convListHeaderSearchOpen {
   gap: var(--space-sm);
 }
@@ -194,7 +192,6 @@
   color: var(--text-tertiary);
 }
 
->>>>>>> Stashed changes
 .convListTitle {
   font-size: var(--font-size-md);
   color: var(--text-primary);

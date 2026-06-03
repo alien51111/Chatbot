@@ -10,6 +10,8 @@ import { firstGraphicLetter, useCompanySettings } from "@/lib/context/CompanySet
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import type { TranslationKey } from "@/lib/i18n/translations";
 import { useLogout } from "@/features/auth";
+import { useFeatureAccess } from "@/features/auth/hooks/useFeatureAccess";
+import { canAccessNav, firstAllowedSettingsPath, type NavItemId } from "@/lib/permissions";
 import {
   DashboardIcon,
   QualificationsIcon,
@@ -21,25 +23,13 @@ import {
   LogoutIcon,
 } from "@/components/icons";
 
-const menuItems: { labelKey: TranslationKey; href: string; icon: typeof DashboardIcon }[] = [
-  { labelKey: "nav.dashboard", href: "/dashboard", icon: DashboardIcon },
-  { labelKey: "nav.customerSupport", href: "/customer-support", icon: CustomerSupportIcon },
-  { labelKey: "nav.aiResponses", href: "/ai-responses", icon: AIResponsesIcon },
-  { labelKey: "nav.qualifications", href: "/qualifications", icon: QualificationsIcon },
-  { labelKey: "nav.automatedFlows", href: "/automated-flows", icon: AutomatedFlowsIcon },
-  { labelKey: "nav.reports", href: "/reports", icon: ReportsIcon },
-];
-
-const settingsSubAppPaths = [
-  "/settings/general",
-  "/settings/notifications",
-  "/settings/integrations",
-  "/settings/ai-configuration",
-  "/settings/roles",
-];
-
-const settingsItems = [
-  { labelKey: "nav.general" as const, href: "/settings/general", icon: SettingsIcon, match: "subapp" as const },
+const menuItems: { id: NavItemId; labelKey: TranslationKey; href: string; icon: typeof DashboardIcon }[] = [
+  { id: "dashboard", labelKey: "nav.dashboard", href: "/dashboard", icon: DashboardIcon },
+  { id: "customer-support", labelKey: "nav.customerSupport", href: "/customer-support", icon: CustomerSupportIcon },
+  { id: "ai-responses", labelKey: "nav.aiResponses", href: "/ai-responses", icon: AIResponsesIcon },
+  { id: "qualifications", labelKey: "nav.qualifications", href: "/qualifications", icon: QualificationsIcon },
+  { id: "automated-flows", labelKey: "nav.automatedFlows", href: "/automated-flows", icon: AutomatedFlowsIcon },
+  { id: "reports", labelKey: "nav.reports", href: "/reports", icon: ReportsIcon },
 ];
 
 function CollapseChevron({ collapsed, isRtl }: { collapsed: boolean; isRtl: boolean }) {
@@ -75,9 +65,20 @@ export default function Sidebar() {
   const { companyName, companyLogo } = useCompanySettings();
   const { t, isRtl } = useLanguage();
   const logout = useLogout();
+  const access = useFeatureAccess();
+
+  const visibleMenuItems = useMemo(
+    () => menuItems.filter((item) => canAccessNav(access, item.id)),
+    [access],
+  );
+
+  const settingsHref = useMemo(() => firstAllowedSettingsPath(access), [access]);
+  const showSettings = canAccessNav(access, "settings");
 
   const brandLetter = useMemo(() => firstGraphicLetter(companyName), [companyName]);
   const hasLogoGraphic = companyLogo.trim() !== "";
+
+  const settingsActive = pathname.startsWith("/settings");
 
   return (
     <aside
@@ -122,7 +123,7 @@ export default function Sidebar() {
         <div className={styles.section}>
           <span className={styles.sectionLabel}>{t("nav.menu")}</span>
           <ul className={styles.navList}>
-            {menuItems.map((item) => {
+            {visibleMenuItems.map((item) => {
               const isActive = pathname.startsWith(item.href);
               const label = t(item.labelKey);
               return (
@@ -142,31 +143,24 @@ export default function Sidebar() {
           </ul>
         </div>
 
-        <div className={styles.section}>
-          <span className={styles.sectionLabel}>{t("nav.settings")}</span>
-          <ul className={styles.navList}>
-            {settingsItems.map((item) => {
-              const isActive =
-                item.match === "subapp"
-                  ? settingsSubAppPaths.some((p) => pathname === p)
-                  : pathname.startsWith(item.href);
-              const label = t(item.labelKey);
-              return (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    className={`${styles.navLink} ${isActive ? styles.navLinkActive : ""}`}
-                    id={`nav-${item.href.replace(/\//g, "-").slice(1)}`}
-                    title={sidebarCollapsed ? label : undefined}
-                  >
-                    <item.icon size={17} />
-                    <span className={styles.navLinkLabel}>{label}</span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+        {showSettings ? (
+          <div className={styles.section}>
+            <span className={styles.sectionLabel}>{t("nav.settings")}</span>
+            <ul className={styles.navList}>
+              <li>
+                <Link
+                  href={settingsHref}
+                  className={`${styles.navLink} ${settingsActive ? styles.navLinkActive : ""}`}
+                  id="nav-settings-general"
+                  title={sidebarCollapsed ? t("nav.general") : undefined}
+                >
+                  <SettingsIcon size={17} />
+                  <span className={styles.navLinkLabel}>{t("nav.general")}</span>
+                </Link>
+              </li>
+            </ul>
+          </div>
+        ) : null}
       </nav>
 
       <div className={styles.userSection}>

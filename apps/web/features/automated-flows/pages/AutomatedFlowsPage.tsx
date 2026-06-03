@@ -16,52 +16,36 @@ import { PencilIcon, PlusIcon, SearchIcon } from "@/components/icons";
 import type { FlowDocument, GreetingMessage } from "@/features/automated-flows/types/flowTypes";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import {
-  STORAGE_KEY,
-  LEGACY_STORAGE_KEY,
   DEFAULT_GREETING_TEXT,
   defaultGreetingMessage,
   formatEditedNow,
-  loadPlatformGreeting,
   migrateLegacyFlowDocument,
   normalizeFlowNode,
   getTriggerClientMessage,
   rfNode,
-  savePlatformGreeting,
   uid,
   serializeFlow,
   validateFlowGraph,
 } from "@/features/automated-flows/types/flowTypes";
+import {
+  mapApiFlowToDocument,
+  useCreateFlowMutation,
+  useFlowsQuery,
+  usePublishFlowMutation,
+  useSaveFlowDraftMutation,
+  useUpdateFlowMutation,
+  isFlowsApiEnabled,
+} from "@/features/automated-flows/services/flowsApi";
+import { useCanEditAutomatedFlows } from "@/features/auth/hooks/useFeatureAccess";
+import { QueryBoundary } from "@/features/layout";
+import { usePageQuery } from "@/lib/hooks/usePageQuery";
+import { getApiErrorMessage } from "@/services/api/client";
 
-function demoFlow(): FlowDocument {
-  const n1 = rfNode("trigger", { x: 120, y: 48 });
-  (n1.data as { clientMessage?: string }).clientMessage = "New Lead Qualification";
-  const n2 = rfNode("questionYesNo", { x: 120, y: 220 });
-  const n3 = rfNode("sendMessage", { x: 380, y: 160 });
-  const n4 = rfNode("endQualified", { x: 620, y: 160 });
-  const n5 = rfNode("endNotQualified", { x: 120, y: 400 });
-  const eid = () => uid("e");
-  return {
-    id: uid("flow"),
-    name: "New Lead Qualification",
-    description: "Route new leads through qualification before routing to an agent.",
-    active: true,
-    lastEdited: formatEditedNow(),
-    greeting: { enabled: true, text: DEFAULT_GREETING_TEXT },
-    nodes: [n1, n2, n3, n4, n5],
-    edges: [
-      { id: eid(), source: n1.id, sourceHandle: "out", target: n2.id },
-      { id: eid(), source: n2.id, sourceHandle: "yes", target: n3.id },
-      { id: eid(), source: n3.id, sourceHandle: "out", target: n4.id },
-      { id: eid(), source: n2.id, sourceHandle: "no", target: n5.id },
-    ],
-  };
-}
-
-function blankFlow(): FlowDocument {
+function blankFlow(name = "Untitled flow"): FlowDocument {
   const t = rfNode("trigger", { x: 160, y: 96 });
   return {
     id: uid("flow"),
-    name: "Untitled flow",
+    name,
     description: "Describe what this flow does for your team.",
     active: false,
     lastEdited: formatEditedNow(),
@@ -89,16 +73,6 @@ function syncFlowsGreeting(flows: FlowDocument[], greeting: GreetingMessage): Fl
   return flows.map((f) => ({ ...f, greeting: { ...greeting } }));
 }
 
-function writeFlowsToStorage(next: FlowDocument[], greeting: GreetingMessage): void {
-  try {
-    const synced = syncFlowsGreeting(next, greeting);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(synced));
-    savePlatformGreeting(greeting);
-  } catch {
-    /* ignore quota */
-  }
-}
-
 function hydrateDoc(rawDoc: FlowDocument): FlowDocument {
   const migrated = migrateLegacyFlowDocument(rawDoc);
   const base = migrated ?? rawDoc;
@@ -111,6 +85,19 @@ function hydrateDoc(rawDoc: FlowDocument): FlowDocument {
 
 export default function AutomatedFlowsPage() {
   const { t } = useLanguage();
+  const canEdit = useCanEditAutomatedFlows();
+  const apiEnabled = isFlowsApiEnabled();
+
+  const flowsQuery = useFlowsQuery();
+  const pageQuery = usePageQuery(flowsQuery, {
+    isEmpty: () => false,
+    errorFallback: t("flows.error.loadFailed"),
+  });
+  const createFlowMutation = useCreateFlowMutation();
+  const updateFlowMutation = useUpdateFlowMutation();
+  const saveFlowDraftMutation = useSaveFlowDraftMutation();
+  const publishFlowMutation = usePublishFlowMutation();
+
   const [flows, setFlows] = useState<FlowDocument[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -131,115 +118,85 @@ export default function AutomatedFlowsPage() {
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
   const selectedIdRef = useRef<string | null>(null);
   const platformGreetingRef = useRef(platformGreeting);
-  const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingPersistRef = useRef<FlowDocument[] | null>(null);
+  const createRequestedRef = useRef(false);
+  const hydratedFromQueryRef = useRef(false);
 
   platformGreetingRef.current = platformGreeting;
   selectedIdRef.current = selectedId;
 
-  const flushPersist = useCallback(() => {
-    if (persistTimerRef.current) {
-      clearTimeout(persistTimerRef.current);
-      persistTimerRef.current = null;
-    }
-    if (pendingPersistRef.current) {
-      writeFlowsToStorage(pendingPersistRef.current, platformGreetingRef.current);
-      pendingPersistRef.current = null;
-    }
-  }, []);
+  useEffect(() => {
+    if (!apiEnabled || !flowsQuery.data) return;
 
-  const schedulePersist = useCallback(
-    (next: FlowDocument[]) => {
-      pendingPersistRef.current = next;
-      if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
-      persistTimerRef.current = setTimeout(() => {
-        persistTimerRef.current = null;
-        if (pendingPersistRef.current) {
-          writeFlowsToStorage(pendingPersistRef.current, platformGreetingRef.current);
-          pendingPersistRef.current = null;
+    const { documents, greeting } = flowsQuery.data;
+    const hydrated = documents.map((doc) => hydrateDoc(doc));
+
+    setPlatformGreeting(greeting);
+    setGreetingDraft(greeting.text || DEFAULT_GREETING_TEXT);
+
+    setFlows((current) => {
+      if (!hydratedFromQueryRef.current) {
+        hydratedFromQueryRef.current = true;
+        return syncFlowsGreeting(hydrated, greeting);
+      }
+
+      const serverById = new Map(hydrated.map((doc) => [doc.id, doc]));
+      const merged = current
+        .filter((local) => serverById.has(local.id) || !apiEnabled)
+        .map((local) => {
+          if (local.id === selectedIdRef.current) return local;
+          return serverById.get(local.id) ?? local;
+        });
+
+      for (const doc of hydrated) {
+        if (!merged.some((local) => local.id === doc.id)) {
+          merged.push(doc);
         }
-      }, 200);
+      }
+
+      return syncFlowsGreeting(merged, greeting);
+    });
+
+    setSelectedId((current) => {
+      if (current && hydrated.some((f) => f.id === current)) return current;
+      return hydrated[0]?.id ?? null;
+    });
+  }, [apiEnabled, flowsQuery.data]);
+
+  useEffect(() => {
+    if (!apiEnabled || !flowsQuery.isSuccess || createRequestedRef.current) return;
+    if ((flowsQuery.data?.flows.length ?? 0) > 0) return;
+
+    createRequestedRef.current = true;
+    createFlowMutation.mutate("New Lead Qualification", {
+      onError: (error) => {
+        createRequestedRef.current = false;
+        setConnectMsg(getApiErrorMessage(error, t("flows.error.createFailed")));
+      },
+    });
+  }, [apiEnabled, flowsQuery.isSuccess, flowsQuery.data?.flows.length, createFlowMutation, t]);
+
+  const patchFlow = useCallback(
+    (flowId: string, updater: (f: FlowDocument) => FlowDocument) => {
+      setFlows((prev) =>
+        prev.map((f) =>
+          f.id === flowId ? updater({ ...f, lastEdited: formatEditedNow() }) : f,
+        ),
+      );
     },
     [],
   );
 
-  useEffect(() => () => flushPersist(), [flushPersist]);
-
-  const patchFlow = useCallback(
-    (flowId: string, updater: (f: FlowDocument) => FlowDocument) => {
-      setFlows((prev) => {
-        const next = prev.map((f) =>
-          f.id === flowId ? updater({ ...f, lastEdited: formatEditedNow() }) : f,
-        );
-        schedulePersist(next);
-        return next;
-      });
-    },
-    [schedulePersist],
-  );
-
-  const replaceFlows = useCallback(
-    (next: FlowDocument[]) => {
-      flushPersist();
-      writeFlowsToStorage(next, platformGreetingRef.current);
-      setFlows(syncFlowsGreeting(next, platformGreetingRef.current));
-    },
-    [flushPersist],
-  );
-
-  const updatePlatformGreeting = useCallback(
-    (patch: Partial<GreetingMessage>) => {
-      setPlatformGreeting((prev) => {
-        const next = { ...prev, ...patch };
-        setFlows((flowList) => {
-          const synced = syncFlowsGreeting(flowList, next);
-          schedulePersist(synced);
-          return synced;
-        });
-        savePlatformGreeting(next);
-        return next;
-      });
-    },
-    [schedulePersist],
-  );
-
-  /* eslint-disable react-hooks/set-state-in-effect -- one-time client hydration from localStorage */
-  useEffect(() => {
-    try {
-      const rawExisting = localStorage.getItem(STORAGE_KEY);
-      const rawLegacy = rawExisting ?? localStorage.getItem(LEGACY_STORAGE_KEY);
-      if (!rawLegacy) throw new Error("no-storage");
-      const parsed = JSON.parse(rawLegacy) as unknown;
-      if (!Array.isArray(parsed) || parsed.length === 0) throw new Error("empty-array");
-      const normalized = (parsed as FlowDocument[])
-        .map((f) => hydrateDoc(f))
-        .filter((d) => Array.isArray(d.nodes) && d.nodes.length > 0);
-      if (normalized.length === 0) throw new Error("no-docs");
-      const storedGreeting = loadPlatformGreeting();
-      const greeting =
-        storedGreeting ??
-        normalized.find((f) => f.greeting?.enabled)?.greeting ??
-        normalized[0]?.greeting ??
-        defaultGreetingMessage();
-      setPlatformGreeting(greeting);
-      setGreetingDraft(greeting.text || DEFAULT_GREETING_TEXT);
-      setFlows(syncFlowsGreeting(normalized, greeting));
-      setSelectedId(normalized[0]!.id);
-      savePlatformGreeting(greeting);
-      return;
-    } catch {
-      /* fallthrough */
-    }
-    const seed = [demoFlow(), blankFlow()].map(hydrateDoc);
-    const greeting = seed.find((f) => f.greeting.enabled)?.greeting ?? defaultGreetingMessage();
-    setPlatformGreeting(greeting);
-    setGreetingDraft(greeting.text || DEFAULT_GREETING_TEXT);
-    const synced = syncFlowsGreeting(seed, greeting);
-    setFlows(synced);
-    setSelectedId(synced[0]!.id);
-    writeFlowsToStorage(synced, greeting);
+  const replaceFlows = useCallback((next: FlowDocument[]) => {
+    setFlows(syncFlowsGreeting(next, platformGreetingRef.current));
   }, []);
-  /* eslint-enable react-hooks/set-state-in-effect */
+
+  const updatePlatformGreeting = useCallback((patch: Partial<GreetingMessage>) => {
+    setPlatformGreeting((prev) => {
+      const next = { ...prev, ...patch };
+      setFlows((flowList) => syncFlowsGreeting(flowList, next));
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     if (!connectMsg) return;
@@ -341,11 +298,21 @@ export default function AutomatedFlowsPage() {
 
   const commitListEdit = () => {
     if (!listEditingId) return;
+    const name = listDraftName.trim();
+    const description = listDraftDesc;
     patchFlow(listEditingId, (f) => ({
       ...f,
-      name: listDraftName.trim() || f.name,
-      description: listDraftDesc,
+      name: name || f.name,
+      description,
     }));
+    if (apiEnabled) {
+      void updateFlowMutation.mutateAsync({
+        flowId: listEditingId,
+        payload: { name: name || undefined, description },
+      }).catch((error) => {
+        setConnectMsg(getApiErrorMessage(error, t("flows.error.saveFailed")));
+      });
+    }
     setListEditingId(null);
   };
 
@@ -358,26 +325,46 @@ export default function AutomatedFlowsPage() {
 
   const commitHeaderEdit = () => {
     if (!selectedId || !selected) return;
+    const name = headerDraftName.trim();
+    const description = headerDraftDesc;
     patchFlow(selectedId, (f) => ({
       ...f,
-      name: headerDraftName.trim() || f.name,
-      description: headerDraftDesc,
+      name: name || f.name,
+      description,
     }));
+    if (apiEnabled) {
+      void updateFlowMutation.mutateAsync({
+        flowId: selectedId,
+        payload: { name: name || undefined, description },
+      }).catch((error) => {
+        setConnectMsg(getApiErrorMessage(error, t("flows.error.saveFailed")));
+      });
+    }
     setHeaderEditing(false);
   };
 
   const addFlow = () => {
+    if (apiEnabled) {
+      createFlowMutation.mutate("Untitled flow", {
+        onSuccess: (created) => {
+          const doc = mapApiFlowToDocument(created, platformGreetingRef.current);
+          setFlows((prev) => syncFlowsGreeting([doc, ...prev], platformGreetingRef.current));
+          selectFlow(doc.id);
+        },
+        onError: (error) => {
+          setConnectMsg(getApiErrorMessage(error, t("flows.error.createFailed")));
+        },
+      });
+      return;
+    }
+
     const next = { ...blankFlow(), greeting: { ...platformGreetingRef.current } };
     const trig = next.nodes.find((n) => n.type === "trigger");
     if (trig) {
       const d = trig.data as { clientMessage?: string };
       d.clientMessage = next.name;
     }
-    setFlows((prev) => {
-      const merged = syncFlowsGreeting([next, ...prev], platformGreetingRef.current);
-      schedulePersist(merged);
-      return merged;
-    });
+    setFlows((prev) => syncFlowsGreeting([next, ...prev], platformGreetingRef.current));
     selectFlow(next.id);
   };
 
@@ -436,9 +423,7 @@ export default function AutomatedFlowsPage() {
       const next = [...prev];
       const at = Math.min(Math.max(0, pendingDelete.insertIndex), next.length);
       next.splice(at, 0, pendingDelete.flow);
-      const synced = syncFlowsGreeting(next, platformGreetingRef.current);
-      schedulePersist(synced);
-      return synced;
+      return syncFlowsGreeting(next, platformGreetingRef.current);
     });
     setSelectedId(pendingDelete.flow.id);
     setPendingDelete(null);
@@ -446,15 +431,21 @@ export default function AutomatedFlowsPage() {
 
   const toggleFlowActive = (flowId: string, active: boolean) => {
     patchFlow(flowId, (f) => ({ ...f, active }));
+    if (apiEnabled) {
+      void updateFlowMutation.mutateAsync({ flowId, payload: { isActive: active } }).catch((error) => {
+        setConnectMsg(getApiErrorMessage(error, t("flows.error.saveFailed")));
+      });
+    }
   };
 
-  const saveFlow = () => {
+  const saveFlow = async () => {
     if (!selectedId || !selected) return;
     const validation = validateFlowGraph(selected.nodes, selected.edges);
     if (validation) {
       setConnectMsg(validation);
       return;
     }
+
     const serialized = serializeFlow(
       selected.id,
       selected.name,
@@ -463,8 +454,19 @@ export default function AutomatedFlowsPage() {
       selected.nodes,
       selected.edges,
     );
-    // eslint-disable-next-line no-console -- contract snapshot until API wiring
-    console.log("[serializeFlow]", serialized);
+
+    if (apiEnabled) {
+      try {
+        await saveFlowDraftMutation.mutateAsync({ flowId: selectedId, payload: serialized });
+        if (selected.active) {
+          await publishFlowMutation.mutateAsync(selectedId);
+        }
+      } catch (error) {
+        setConnectMsg(getApiErrorMessage(error, t("flows.error.saveFailed")));
+        return;
+      }
+    }
+
     patchFlow(selectedId, (f) => ({ ...f }));
     setSavedFlash(true);
     window.setTimeout(() => setSavedFlash(false), 1800);
@@ -472,6 +474,14 @@ export default function AutomatedFlowsPage() {
 
   return (
     <div className={styles.pageRoot} id="automated-flows-page">
+      <QueryBoundary
+        isLoading={apiEnabled ? pageQuery.isLoading : false}
+        isError={apiEnabled ? pageQuery.isError : false}
+        errorMessage={pageQuery.errorMessage}
+        isEmpty={false}
+        skeletonRows={12}
+        skeletonShowHeader
+      >
       <div className={styles.workspace}>
         <aside className={styles.flowsPane} aria-label={t("flows.listAria")}>
           <div className={styles.flowsPaneHead}>
@@ -484,9 +494,11 @@ export default function AutomatedFlowsPage() {
               >
                 {t("flows.testFlows")}
               </button>
+              {canEdit ? (
               <button type="button" className={styles.newFlowBtn} onClick={addFlow}>
                 <PlusIcon size={16} color="#1a1a1a" /> {t("flows.newFlow")}
               </button>
+              ) : null}
             </div>
           </div>
 
@@ -503,7 +515,9 @@ export default function AutomatedFlowsPage() {
                   <input
                     type="checkbox"
                     checked={platformGreeting.enabled}
+                    disabled={!canEdit}
                     onChange={(e) => {
+                      if (!canEdit) return;
                       const on = e.target.checked;
                       if (on && !greetingDraft.trim()) {
                         setGreetingDraft(DEFAULT_GREETING_TEXT);
@@ -535,11 +549,13 @@ export default function AutomatedFlowsPage() {
                     dir="auto"
                     className={styles.greetingTa}
                     value={greetingDraft}
+                    readOnly={!canEdit}
                     onChange={(e) => setGreetingDraft(e.target.value)}
                     placeholder={DEFAULT_GREETING_TEXT}
                     rows={3}
                   />
                   <div className={styles.greetingSaveRow}>
+                    {canEdit ? (
                     <button
                       type="button"
                       className={styles.greetingSave}
@@ -547,6 +563,7 @@ export default function AutomatedFlowsPage() {
                     >
                       {t("flows.save")}
                     </button>
+                    ) : null}
                   </div>
                 </>
               )}
@@ -602,9 +619,12 @@ export default function AutomatedFlowsPage() {
                     selectFlow(f.id);
                   }
                 }}
-                onContextMenu={(e) => openFlowContextMenu(e, f.id)}
+                onContextMenu={(e) => {
+                  if (!canEdit) return;
+                  openFlowContextMenu(e, f.id);
+                }}
               >
-                {listEditingId === f.id ? (
+                {listEditingId === f.id && canEdit ? (
                   <div className={styles.flowRowEdit}>
                     <input
                       className={styles.flowRowInput}
@@ -637,6 +657,7 @@ export default function AutomatedFlowsPage() {
                         onClick={(e) => e.stopPropagation()}
                         onKeyDown={(e) => e.stopPropagation()}
                       >
+                        {canEdit ? (
                         <button
                           type="button"
                           className={styles.flowRowPencil}
@@ -648,6 +669,8 @@ export default function AutomatedFlowsPage() {
                         >
                           <PencilIcon size={14} />
                         </button>
+                        ) : null}
+                        {canEdit ? (
                         <label className={styles.switch} onClick={(e) => e.stopPropagation()}>
                           <input
                             type="checkbox"
@@ -656,6 +679,11 @@ export default function AutomatedFlowsPage() {
                           />
                           <span className={styles.switchSlider} />
                         </label>
+                        ) : (
+                        <span className={f.active ? styles.statusPillOn : styles.statusPillOff}>
+                          {f.active ? t("flows.active") : t("flows.inactive")}
+                        </span>
+                        )}
                       </div>
                     </div>
                     <p className={styles.flowRowDesc}>{f.description}</p>
@@ -672,7 +700,7 @@ export default function AutomatedFlowsPage() {
             <>
               <header className={styles.builderHeader}>
                 <div className={styles.builderHeaderMain}>
-                  {headerEditing ? (
+                  {headerEditing && canEdit ? (
                     <div className={styles.headerEdit}>
                       <input
                         className={styles.headerNameInput}
@@ -703,6 +731,7 @@ export default function AutomatedFlowsPage() {
                         <span className={selected.active ? styles.statusPillOn : styles.statusPillOff}>
                           {selected.active ? t("flows.active") : t("flows.inactive")}
                         </span>
+                        {canEdit ? (
                         <button
                           type="button"
                           className={styles.headerPencil}
@@ -711,15 +740,18 @@ export default function AutomatedFlowsPage() {
                         >
                           <PencilIcon size={15} />
                         </button>
+                        ) : null}
                       </div>
                       <p className={styles.builderFlowDesc}>{selected.description}</p>
                     </div>
                   )}
                 </div>
                 <div className={styles.builderActions}>
+                  {canEdit ? (
                   <button type="button" className={styles.btnOutline} onClick={saveFlow}>
                     {t("flows.saveFlow")}
                   </button>
+                  ) : null}
                   <button
                     type="button"
                     className={styles.btnOutline}
@@ -729,6 +761,12 @@ export default function AutomatedFlowsPage() {
                   </button>
                 </div>
               </header>
+
+              {!canEdit ? (
+                <p className={styles.readOnlyBanner} role="status">
+                  {t("flows.readOnlyHint")}
+                </p>
+              ) : null}
 
               <div className={styles.canvasStage}>
                 <div className={styles.canvasViewport}>
@@ -747,6 +785,7 @@ export default function AutomatedFlowsPage() {
                         onNodesChange={handleNodesChange}
                         onEdgesChange={handleEdgesChange}
                         onConnectRejected={(msg) => setConnectMsg(msg)}
+                        readOnly={!canEdit}
                       />
                     ) : null}
                     {isCanvasSwitching ? <div className={styles.canvasSwitchOverlay} aria-hidden /> : null}
@@ -759,8 +798,9 @@ export default function AutomatedFlowsPage() {
           )}
         </section>
       </div>
+      </QueryBoundary>
 
-      {contextMenu && contextMenuFlow ? (
+      {canEdit && contextMenu && contextMenuFlow ? (
         <div
           ref={contextMenuRef}
           className={styles.flowContextMenu}

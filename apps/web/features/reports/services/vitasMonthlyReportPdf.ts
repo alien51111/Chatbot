@@ -5,15 +5,8 @@ import {
   type AppLocale,
   type TranslationKey,
 } from "@/lib/i18n/translations";
-import {
-  formatResponseDuration,
-  getAgentPerformanceRows,
-  getMonthlyReportSnapshot,
-  getPdfChannelCards,
-  getPdfPeakHoursHeatmap,
-  getPdfQualificationFunnel,
-  type ReportFilters,
-} from "./reportPanelData";
+import type { ReportsSnapshot } from "./reportsApi";
+import { formatResponseDuration } from "./reportPanelData";
 
 const DARK: [number, number, number] = [11, 18, 11];
 const LIME: [number, number, number] = [212, 225, 87];
@@ -76,21 +69,24 @@ function pdfCell(
 }
 
 /** Two-page Vitas monthly summary — matches dashboard export template. */
-export function downloadVitasMonthlySummaryPdf(filters: ReportFilters, locale?: AppLocale): void {
+export function downloadVitasMonthlySummaryPdf(snapshot: ReportsSnapshot, locale?: AppLocale): void {
   const lang = locale ?? readStoredLocale();
   const t = createTranslator(lang);
-  const report = getMonthlyReportSnapshot(filters);
-  const { rows: agentRows } = getAgentPerformanceRows(filters);
-  const channelCards = getPdfChannelCards(filters);
-  const heatmap = getPdfPeakHoursHeatmap(filters);
-  const funnelRows = getPdfQualificationFunnel(filters);
+  const report = snapshot;
+  const agentRows = report.agentRows;
+  const channelCards = report.pdfChannelCards;
+  const heatmap = report.peakHoursHeatmap;
+  const funnelRows = report.qualificationFunnel;
+
+  const start = new Date(`${report.filters.startISO}T00:00:00Z`);
+  const end = new Date(`${report.filters.endISO}T00:00:00Z`);
 
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
   const margin = 14;
 
-  const periodShort = `${report.start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${report.end.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
+  const periodShort = `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${end.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
   const generated = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
   // ─── Page 1 ───
@@ -518,7 +514,7 @@ export function downloadVitasMonthlySummaryPdf(filters: ReportFilters, locale?: 
   doc.setTextColor(...LIME);
   doc.text("Page 2 / 2", pageW - margin, pageH - 4, { align: "right" });
 
-  const safe = `vitas-monthly-summary_${filters.startISO}_${filters.endISO}`
+  const safe = `vitas-monthly-summary_${report.filters.startISO}_${report.filters.endISO}`
     .replace(/[^\w\-.]+/g, "_")
     .slice(0, 100);
   doc.save(`${safe}.pdf`);
