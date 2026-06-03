@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import styles from "./CustomerSupportPage.module.css";
 import ChatLayout, {
@@ -13,26 +13,44 @@ import ChatLayout, {
   type ChatMobilePanel,
   type SupportConversationMenuAction,
 } from "@/features/chat/components/ChatLayout";
+import AssignConversationPopover from "@/features/chat/components/AssignConversationPopover";
+import { useCanAssignConversations } from "@/features/auth/hooks/useFeatureAccess";
+import { useAuthStore } from "@/features/auth/store/authStore";
+import { useCompanySettings } from "@/lib/context/CompanySettingsContext";
+import { memberInitials } from "@/lib/roleLabels";
+import { useTeamMembersQuery, type TeamMemberOption } from "@/features/chat/services/teamApi";
+import {
+  useConversationsQuery,
+  useUpdateConversationMutation,
+  useArchiveConversationMutation,
+  useReopenConversationMutation,
+  useEmptyTrashMutation,
+  useAssignConversationMutation,
+  useUnassignConversationMutation,
+  findApiConversationInCache,
+} from "@/features/chat/services/conversationsApi";
+import { useMessagesQuery, useSendMessageMutation } from "@/features/chat/services/messagesApi";
+import { mapConversationToPlatform, supportStatusToApiStatus } from "@/features/chat/services/mapConversationToPlatform";
+import { buildSupportThread } from "@/features/chat/services/mapMessagesToThread";
 import {
   MoreIcon,
   UsersIcon,
   InboxIcon,
   StarIcon,
-  DocumentIcon,
   TrashIcon,
+  DocumentIcon,
   WarningIcon,
   QuestionIcon,
   ArchiveIcon,
   TrendingUpIcon,
-  FileIcon,
   DoubleCheckIcon,
   CheckCircleIcon,
   SearchIcon,
   MenuIcon,
+  ChevronDownIcon,
 } from "@/components/icons";
-import { SUPPORT_THREAD_BY_ID, type SupportThread, type ThreadMessage } from "@/features/chat/services/chatThreadContent";
+import type { SupportThread } from "@/features/chat/services/chatThreadContent";
 import type { PlatformConversation, PlatformChannel } from "@/features/chat/services/platformConversations";
-import { loadMergedSupportThreads, loadSupportConversations, persistInbox, subscribeInbox } from "@/features/chat/services/inboxStore";
 import {
   filterSupportInbox,
   effectiveSupportStatus,
@@ -47,6 +65,11 @@ import {
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import type { TranslationKey } from "@/lib/i18n/translations";
 import { useIsNarrowMobile } from "@/hooks/useIsNarrowMobile";
+import { QueryBoundary } from "@/features/layout";
+import { usePageQuery } from "@/lib/hooks/usePageQuery";
+import PageToast from "@/features/layout/components/PageToast";
+import { getApiErrorMessage } from "@/services/api/client";
+import { useQueryClient } from "@tanstack/react-query";
 
 function FacebookIconLocal({ size = 16 }: { size?: number }) {
   return (
@@ -84,6 +107,7 @@ function listHeading(
   channel: InboxChannelFilter,
   status: SupportStatusFilter,
   issue: SupportIssueFilter,
+  agentName: string | null,
   translate: (key: TranslationKey) => string,
 ): string {
   const menuWord: Record<SupportMenuFilter, TranslationKey> = {
@@ -95,6 +119,9 @@ function listHeading(
     teamQueue: "support.teamQueue",
   };
   const parts = [translate(menuWord[menu])];
+  if (agentName) {
+    parts.push(agentName);
+  }
   if (channel !== "all") {
     const label = inboxChannelToPlatformChannel(channel);
     if (label) parts.push(label);
@@ -121,12 +148,27 @@ function platformToInboxChannel(ch: PlatformChannel): InboxChannelFilter {
   return "whatsapp";
 }
 
-function formatThreadTime() {
-  return new Date().toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+function mapApiConversations(
+  rows: import("@/services/socket/types").ApiConversation[],
+  teamMembers: TeamMemberOption[],
+  timeZone: string,
+): PlatformConversation[] {
+  return rows
+    .filter((row) => row.source !== "ai")
+    .map((row) => {
+      const member = teamMembers.find((m) => m.id === row.assignedAgentId);
+      return mapConversationToPlatform(row, member?.fullName, timeZone);
+    });
 }
 
 function CustomerSupportPageContent() {
   const { t } = useLanguage();
+  const { workspaceTimezone } = useCompanySettings();
+  const queryClient = useQueryClient();
+  const canAssignConversations = useCanAssignConversations();
+  const currentUserId = useAuthStore((state) => state.user?.id);
+  const currentUserRole = useAuthStore((state) => state.user?.role);
+  const isAdminView = currentUserRole === "admin";
   const searchParams = useSearchParams();
   const escalatedDeepLink = searchParams.get("status") === "escalated";
   const threadFromUrl = searchParams.get("thread");
@@ -138,44 +180,155 @@ function CustomerSupportPageContent() {
   const [channelFilter, setChannelFilter] = useState<InboxChannelFilter>("all");
   const [statusFilter, setStatusFilter] = useState<SupportStatusFilter>(escalatedDeepLink ? "escalated" : "all");
   const [issueFilter, setIssueFilter] = useState<SupportIssueFilter>("all");
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-
-  const [conversations, setConversations] = useState<PlatformConversation[]>(() => loadSupportConversations());
-  const [threadsById, setThreadsById] = useState<Record<string, SupportThread>>(() => loadMergedSupportThreads());
+  const [selectedAgentId, setSelectedAgentId] = useState<string | "all">("all");
+  const [agentPickerOpen, setAgentPickerOpen] = useState(false);
+  const agentPickerRef = useRef<HTMLDivElement | null>(null);
+  const [listSearchOpen, setListSearchOpen] = useState(false);
+  const [listSearchQuery, setListSearchQuery] = useState("");
+  const listSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const [threadSearchOpen, setThreadSearchOpen] = useState(false);
+  const [threadSearchQuery, setThreadSearchQuery] = useState("");
+  const threadSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const searchFromUrl = searchParams.get("search");
 
   useEffect(() => {
-    const sync = () => {
-      setConversations(loadSupportConversations());
-      setThreadsById(loadMergedSupportThreads());
+    if (!searchFromUrl) return;
+    setListSearchQuery(searchFromUrl);
+    setListSearchOpen(true);
+  }, [searchFromUrl]);
+
+  useEffect(() => {
+    if (!listSearchOpen) return;
+    listSearchInputRef.current?.focus();
+  }, [listSearchOpen]);
+
+  useEffect(() => {
+    if (!threadSearchOpen) return;
+    threadSearchInputRef.current?.focus();
+  }, [threadSearchOpen]);
+
+  useEffect(() => {
+    if (!agentPickerOpen) return;
+    const closeOnOutside = (event: MouseEvent) => {
+      if (agentPickerRef.current?.contains(event.target as Node)) return;
+      setAgentPickerOpen(false);
     };
-    sync();
-    return subscribeInbox(sync);
-  }, []);
+    document.addEventListener("mousedown", closeOnOutside);
+    return () => document.removeEventListener("mousedown", closeOnOutside);
+  }, [agentPickerOpen]);
 
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      const extraThreads: Record<string, SupportThread> = {};
-      for (const [id, thread] of Object.entries(threadsById)) {
-        if (!(id in SUPPORT_THREAD_BY_ID)) extraThreads[id] = thread;
-      }
-      persistInbox({ supportConversations: conversations, supportThreads: extraThreads });
-    }, 200);
-    return () => window.clearTimeout(t);
-  }, [conversations, threadsById]);
+  const effectiveAssignedAgentId = isAdminView && selectedAgentId !== "all" ? selectedAgentId : undefined;
+  const isTrashView = menuFilter === "trash";
+  const supportListParams = { limit: 100, inTrash: false as const, source: "support" as const, assignedAgentId: effectiveAssignedAgentId };
+  const supportTrashParams = { limit: 100, inTrash: true as const, source: "support" as const, assignedAgentId: effectiveAssignedAgentId };
+  const inboxQuery = useConversationsQuery(supportListParams);
+  const trashQuery = useConversationsQuery(supportTrashParams);
+  const activeListQuery = isTrashView ? trashQuery : inboxQuery;
+  const pageQuery = usePageQuery(activeListQuery, {
+    isEmpty: () => false,
+    errorFallback: t("support.error.loadInboxFailed"),
+  });
 
-  const fc = useMemo(() => getSupportInboxFilterCounts(conversations), [conversations]);
+  const teamQuery = useTeamMembersQuery(canAssignConversations || isAdminView);
+  const teamMembers = teamQuery.data ?? [];
+  const supportAgents = useMemo(
+    () =>
+      teamMembers.filter((member) =>
+        ["support_agent", "support", "agent", "customer_support"].includes(member.role),
+      ),
+    [teamMembers],
+  );
+  const selectedAgent = useMemo(
+    () => supportAgents.find((agent) => agent.id === selectedAgentId) ?? null,
+    [selectedAgentId, supportAgents],
+  );
+
+  const updateConversationMutation = useUpdateConversationMutation();
+  const archiveConversationMutation = useArchiveConversationMutation();
+  const reopenConversationMutation = useReopenConversationMutation();
+  const emptyTrashMutation = useEmptyTrashMutation();
+  const assignMutation = useAssignConversationMutation();
+  const unassignMutation = useUnassignConversationMutation();
+  const sendMessageMutation = useSendMessageMutation();
+
+  const conversations = useMemo(
+    () => mapApiConversations(activeListQuery.data?.conversations ?? [], teamMembers, workspaceTimezone),
+    [activeListQuery.data?.conversations, teamMembers, workspaceTimezone],
+  );
+
+  const inboxConversations = useMemo(
+    () => mapApiConversations(inboxQuery.data?.conversations ?? [], teamMembers, workspaceTimezone),
+    [inboxQuery.data?.conversations, teamMembers, workspaceTimezone],
+  );
+
+  const [assignOpenId, setAssignOpenId] = useState<string | null>(null);
+  const assignAnchorRef = useRef<HTMLButtonElement | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const fc = useMemo(() => {
+    const base = getSupportInboxFilterCounts(inboxConversations, currentUserId);
+    return {
+      ...base,
+      menu: {
+        ...base.menu,
+        trash: trashQuery.data?.total ?? 0,
+      },
+    };
+  }, [inboxConversations, currentUserId, trashQuery.data?.total]);
+
   const filteredByRules = useMemo(
-    () => filterSupportInbox(conversations, menuFilter, channelFilter, statusFilter, issueFilter),
-    [conversations, menuFilter, channelFilter, statusFilter, issueFilter]
+    () => filterSupportInbox(conversations, menuFilter, channelFilter, statusFilter, issueFilter, currentUserId),
+    [conversations, menuFilter, channelFilter, statusFilter, issueFilter, currentUserId],
   );
   const filtered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = listSearchQuery.trim().toLowerCase();
     if (!q) return filteredByRules;
     return filteredByRules.filter((c) => c.name.toLowerCase().includes(q) || c.snippet.toLowerCase().includes(q));
-  }, [filteredByRules, searchQuery]);
+  }, [filteredByRules, listSearchQuery]);
+
+  const resolveAssignee = useCallback(
+    (conversation: PlatformConversation) => {
+      if (!conversation.handlerAgent && !conversation.assignedAgentId) return null;
+      const member = teamMembers.find((m) => m.id === conversation.assignedAgentId);
+      const name = conversation.handlerAgent ?? member?.fullName ?? "Assigned";
+      return {
+        id: conversation.assignedAgentId,
+        name,
+        initials: member?.initials ?? memberInitials(name),
+      };
+    },
+    [teamMembers],
+  );
+
+  const handleAssignMember = useCallback(
+    async (conversationId: string, member: TeamMemberOption) => {
+      setAssignOpenId(null);
+      try {
+        await assignMutation.mutateAsync({ conversationId, agentId: member.id });
+      } catch (error) {
+        setPageError(getApiErrorMessage(error, t("support.error.assignFailed")));
+      }
+    },
+    [assignMutation, t],
+  );
+
+  const handleUnassign = useCallback(
+    async (conversationId: string) => {
+      setAssignOpenId(null);
+      try {
+        await unassignMutation.mutateAsync(conversationId);
+      } catch (error) {
+        setPageError(getApiErrorMessage(error, t("support.error.assignFailed")));
+      }
+    },
+    [unassignMutation, t],
+  );
 
   const [selectedId, setSelectedId] = useState<string | null>(threadFromUrl);
+
+  useEffect(() => {
+    setThreadSearchOpen(false);
+    setThreadSearchQuery("");
+  }, [selectedId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -216,16 +369,20 @@ function CustomerSupportPageContent() {
 
   const handleSupportContext = useCallback(
     (convId: string, action: SupportConversationMenuAction) => {
+      const applyConversationUpdate = async (
+        payload: Parameters<typeof updateConversationMutation.mutateAsync>[0]["payload"],
+      ) => {
+        try {
+          await updateConversationMutation.mutateAsync({ conversationId: convId, payload });
+        } catch (error) {
+          setPageError(getApiErrorMessage(error, t("support.error.updateFailed")));
+        }
+      };
+
       switch (action.type) {
         case "setConversationStatus": {
           const st = action.status;
-          setConversations((prev) =>
-            prev.map((c) => {
-              if (c.id !== convId) return c;
-              if (st === "escalated") return { ...c, escalated: true, supportStatus: c.supportStatus ?? "in_progress" };
-              return { ...c, escalated: false, supportStatus: st };
-            })
-          );
+          void applyConversationUpdate(supportStatusToApiStatus(st));
           setMenuFilter("inbox");
           setStatusFilter(st === "escalated" ? "escalated" : st);
           setSelectedId(convId);
@@ -234,7 +391,7 @@ function CustomerSupportPageContent() {
         }
         case "setConversationIssue": {
           const iss = action.issue;
-          setConversations((prev) => prev.map((c) => (c.id === convId ? { ...c, issueType: iss } : c)));
+          void applyConversationUpdate({ issueType: iss });
           setMenuFilter("inbox");
           setIssueFilter(iss);
           setSelectedId(convId);
@@ -242,23 +399,36 @@ function CustomerSupportPageContent() {
           break;
         }
         case "markImportant": {
-          setConversations((prev) => prev.map((c) => (c.id === convId ? { ...c, important: true } : c)));
+          const apiConv = findApiConversationInCache(queryClient, convId);
+          const tags = [...(apiConv?.tags ?? [])];
+          if (!tags.includes("important")) tags.push("important");
+          void applyConversationUpdate({ tags });
           setMenuFilter("important");
           setSelectedId(convId);
           goChatIfMobile();
           break;
         }
-        case "escalate": {
-          setConversations((prev) => prev.map((c) => (c.id === convId ? { ...c, escalated: true } : c)));
-          setMenuFilter("inbox");
-          setStatusFilter("escalated");
+        case "moveToTrash": {
+          void archiveConversationMutation
+            .mutateAsync(convId)
+            .catch((error) => {
+              setPageError(getApiErrorMessage(error, t("support.error.updateFailed")));
+            });
+          setMenuFilter("trash");
+          setChannelFilter("all");
+          setStatusFilter("all");
+          setIssueFilter("all");
           setSelectedId(convId);
           goChatIfMobile();
           break;
         }
-        case "moveToTrash": {
-          setConversations((prev) => prev.map((c) => (c.id === convId ? { ...c, inTrash: true } : c)));
-          setMenuFilter("trash");
+        case "restoreFromTrash": {
+          void reopenConversationMutation
+            .mutateAsync(convId)
+            .catch((error) => {
+              setPageError(getApiErrorMessage(error, t("support.error.updateFailed")));
+            });
+          setMenuFilter("inbox");
           setChannelFilter("all");
           setStatusFilter("all");
           setIssueFilter("all");
@@ -281,7 +451,15 @@ function CustomerSupportPageContent() {
           break;
       }
     },
-    [conversations, goChatIfMobile]
+    [
+      archiveConversationMutation,
+      reopenConversationMutation,
+      conversations,
+      goChatIfMobile,
+      queryClient,
+      t,
+      updateConversationMutation,
+    ],
   );
 
   const markImportantSelected = useCallback(() => {
@@ -294,35 +472,52 @@ function CustomerSupportPageContent() {
     handleSupportContext(selectedId, { type: "moveToTrash" });
   }, [handleSupportContext, selectedId]);
 
+  const restoreSelected = useCallback(() => {
+    if (!selectedId) return;
+    handleSupportContext(selectedId, { type: "restoreFromTrash" });
+  }, [handleSupportContext, selectedId]);
+
+  const handleEmptyTrash = useCallback(async () => {
+    if (!window.confirm(t("support.emptyTrashConfirm"))) return;
+    try {
+      await emptyTrashMutation.mutateAsync();
+      setSelectedId(null);
+    } catch (error) {
+      setPageError(getApiErrorMessage(error, t("support.error.updateFailed")));
+    }
+  }, [emptyTrashMutation, t]);
+
   const sendReply = useCallback(
-    (threadId: string, payload: { text: string; attachments: { kind: "image" | "file"; url: string; name: string }[] }) => {
-      const now = formatThreadTime();
-      setThreadsById((prev) => {
-        const th = prev[threadId];
-        if (!th) return prev;
-        const newMessages: ThreadMessage[] = [...th.messages];
+    async (
+      threadId: string,
+      payload: {
+        text: string;
+        attachments: { kind: "image" | "file"; url: string; name: string }[];
+        internalOnly?: boolean;
+      },
+    ) => {
+      try {
         if (payload.text.trim()) {
-          newMessages.push({ sender: "You", text: payload.text.trim(), time: now, isAgent: true });
-        }
-        for (const att of payload.attachments) {
-          newMessages.push({
-            sender: "You",
-            text: "",
-            time: now,
-            isAgent: true,
-            attachmentUrl: att.url,
-            attachmentKind: att.kind,
-            attachmentName: att.name,
+          await sendMessageMutation.mutateAsync({
+            conversationId: threadId,
+            text: payload.text.trim(),
+            internalOnly: payload.internalOnly,
           });
         }
-        return { ...prev, [threadId]: { ...th, messages: newMessages } };
-      });
-      const preview = payload.text.trim() || payload.attachments[0]?.name || "Attachment";
-      setConversations((prev) =>
-        prev.map((c) => (c.id === threadId ? { ...c, snippet: preview.slice(0, 80), timeLabel: "Just now", unread: 0 } : c))
-      );
+        for (const att of payload.attachments) {
+          await sendMessageMutation.mutateAsync({
+            conversationId: threadId,
+            contentType: att.kind === "image" ? "image" : "document",
+            mediaUrl: att.url,
+            text: att.name,
+            internalOnly: payload.internalOnly,
+          });
+        }
+      } catch (error) {
+        setPageError(getApiErrorMessage(error, t("support.error.sendFailed")));
+      }
     },
-    []
+    [sendMessageMutation, t],
   );
 
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
@@ -334,11 +529,90 @@ function CustomerSupportPageContent() {
     return () => document.removeEventListener("mousedown", onDoc);
   }, [headerMenuOpen]);
 
-  const thread = selectedId ? threadsById[selectedId] : undefined;
+  const messagesQuery = useMessagesQuery(selectedId, { limit: 100 });
+
+  const selectedApiConversation = useMemo(() => {
+    if (!selectedId) return undefined;
+    const pools = [
+      activeListQuery.data?.conversations,
+      inboxQuery.data?.conversations,
+      trashQuery.data?.conversations,
+    ];
+    for (const pool of pools) {
+      const match = pool?.find((row) => row.id === selectedId);
+      if (match) return match;
+    }
+    return undefined;
+  }, [selectedId, activeListQuery.data?.conversations, inboxQuery.data?.conversations, trashQuery.data?.conversations]);
+
+  const thread: SupportThread | undefined = useMemo(() => {
+    if (!selectedId || !selectedApiConversation) return undefined;
+    return buildSupportThread(
+      selectedApiConversation,
+      messagesQuery.data?.messages ?? [],
+      workspaceTimezone,
+    );
+  }, [selectedId, selectedApiConversation, messagesQuery.data?.messages, workspaceTimezone]);
+
+  const visibleThreadMessages = useMemo(() => {
+    if (!thread) return [];
+    const q = threadSearchQuery.trim().toLowerCase();
+    if (!q) return thread.messages;
+    return thread.messages.filter((m) => m.text.toLowerCase().includes(q));
+  }, [thread, threadSearchQuery]);
+
   const activeRow = filtered.find((c) => c.id === selectedId) ?? conversations.find((c) => c.id === selectedId);
+  const selectedInTrash = Boolean(activeRow?.inTrash ?? selectedApiConversation?.inTrash);
 
   const filterPanel = (
     <>
+      {isAdminView ? (
+        <div className={styles.agentsBarWrap} ref={agentPickerRef}>
+          <button
+            type="button"
+            className={`${styles.agentsBarBtn} ${agentPickerOpen || selectedAgentId !== "all" ? styles.agentsBarBtnActive : ""}`}
+            onClick={() => setAgentPickerOpen((open) => !open)}
+            aria-expanded={agentPickerOpen}
+            aria-haspopup="listbox"
+          >
+            <span className={styles.agentsBarLabel}>{t("support.agents")}</span>
+            {selectedAgent ? <span className={styles.agentsBarSelection}>{selectedAgent.fullName}</span> : null}
+            <ChevronDownIcon
+              size={14}
+              className={`${styles.agentsBarChevron} ${agentPickerOpen ? styles.agentsBarChevronOpen : ""}`}
+            />
+          </button>
+          {agentPickerOpen ? (
+            <div className={styles.agentPickerPanel} role="listbox" aria-label={t("support.agents")}>
+              <button
+                type="button"
+                className={`${styles.agentPickerRow} ${selectedAgentId === "all" ? styles.agentPickerRowActive : ""}`}
+                onClick={() => {
+                  setSelectedAgentId("all");
+                  setAgentPickerOpen(false);
+                  afterFilterNav(true);
+                }}
+              >
+                {t("support.allAgents")}
+              </button>
+              {supportAgents.map((agent) => (
+                <button
+                  key={agent.id}
+                  type="button"
+                  className={`${styles.agentPickerRow} ${selectedAgentId === agent.id ? styles.agentPickerRowActive : ""}`}
+                  onClick={() => {
+                    setSelectedAgentId(agent.id);
+                    setAgentPickerOpen(false);
+                    afterFilterNav(true);
+                  }}
+                >
+                  {agent.fullName}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       <FilterGroup title={t("nav.menu")}>
         <FilterItem
           label={t("support.inbox")}
@@ -361,42 +635,15 @@ function CustomerSupportPageContent() {
           }}
         />
         <FilterItem
-          label={t("support.drafts")}
-          active={menuFilter === "drafts"}
-          count={fc.menu.drafts}
-          icon={<FileIcon size={16} />}
-          onClick={() => {
-            setMenuFilter("drafts");
-            afterFilterNav(true);
-          }}
-        />
-        <FilterItem
           label={t("support.trash")}
           active={menuFilter === "trash"}
           count={fc.menu.trash}
           icon={<TrashIcon size={16} />}
           onClick={() => {
             setMenuFilter("trash");
-            afterFilterNav(true);
-          }}
-        />
-        <FilterItem
-          label={t("support.myAssigned")}
-          active={menuFilter === "myAssigned"}
-          count={fc.menu.myAssigned}
-          icon={<UsersIcon size={16} />}
-          onClick={() => {
-            setMenuFilter("myAssigned");
-            afterFilterNav(true);
-          }}
-        />
-        <FilterItem
-          label={t("support.teamQueue")}
-          active={menuFilter === "teamQueue"}
-          count={fc.menu.teamQueue}
-          icon={<UsersIcon size={16} />}
-          onClick={() => {
-            setMenuFilter("teamQueue");
+            setChannelFilter("all");
+            setStatusFilter("all");
+            setIssueFilter("all");
             afterFilterNav(true);
           }}
         />
@@ -564,51 +811,70 @@ function CustomerSupportPageContent() {
 
   const conversationList = (
     <>
-      <div className={styles.convListHeader}>
+      <div className={`${styles.convListHeader} ${listSearchOpen ? styles.convListHeaderSearchOpen : ""}`}>
+        {!listSearchOpen ? (
+          <>
+            <button
+              type="button"
+              className={styles.iconBtn}
+              onClick={() => {
+                if (isMobile) {
+                  setMobilePanel("filters");
+                } else {
+                  setIsPanel1Visible((v) => !v);
+                }
+              }}
+              aria-label={isMobile ? t("support.openFilters") : t("support.toggleSidebar")}
+            >
+              <MenuIcon size={18} />
+            </button>
+            <span className={styles.convListTitle}>
+              {listHeading(menuFilter, channelFilter, statusFilter, issueFilter, selectedAgent?.fullName ?? null, t)}
+            </span>
+            {isAdminView && menuFilter === "trash" ? (
+              <button
+                type="button"
+                className={styles.emptyTrashBtn}
+                onClick={() => void handleEmptyTrash()}
+                disabled={emptyTrashMutation.isPending}
+              >
+                {t("support.emptyTrash")}
+              </button>
+            ) : null}
+          </>
+        ) : (
+          <input
+            ref={listSearchInputRef}
+            type="search"
+            className={styles.convListInlineSearch}
+            placeholder={t("support.searchPlaceholder")}
+            value={listSearchQuery}
+            onChange={(e) => setListSearchQuery(e.target.value)}
+            aria-label={t("support.filterListAria")}
+          />
+        )}
         <button
           type="button"
-          className={styles.iconBtn}
+          className={`${styles.iconBtn} ${listSearchOpen ? styles.iconBtnActive : ""}`}
+          aria-label={listSearchOpen ? t("support.closeSearch") : t("support.searchConversations")}
+          aria-expanded={listSearchOpen}
           onClick={() => {
-            if (isMobile) {
-              setMobilePanel("filters");
-            } else {
-              setIsPanel1Visible((v) => !v);
-            }
+            setListSearchOpen((open) => {
+              if (open) setListSearchQuery("");
+              return !open;
+            });
           }}
-          aria-label={isMobile ? t("support.openFilters") : t("support.toggleSidebar")}
-        >
-          <MenuIcon size={18} />
-        </button>
-        <span className={styles.convListTitle}>{listHeading(menuFilter, channelFilter, statusFilter, issueFilter, t)}</span>
-        <button
-          type="button"
-          className={`${styles.iconBtn} ${searchOpen ? styles.iconBtnActive : ""}`}
-          aria-label={searchOpen ? "Close search" : "Search conversations"}
-          aria-expanded={searchOpen}
-          onClick={() => setSearchOpen((v) => !v)}
         >
           <SearchIcon size={18} />
         </button>
       </div>
-      {searchOpen ? (
-        <div className={styles.convListSearchRow}>
-          <input
-            type="search"
-            className={styles.convListSearchInput}
-            placeholder={t("support.searchPlaceholder")}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            aria-label={t("support.filterListAria")}
-          />
-        </div>
-      ) : null}
       {filtered.length === 0 ? (
         <p style={{ padding: "var(--space-lg)", color: "var(--text-tertiary)", fontSize: "var(--font-size-sm)" }}>
           {t("support.noMatches")}
         </p>
       ) : (
         filtered.map((c) => {
-          const threadRow = threadsById[c.id];
+          const assignee = resolveAssignee(c);
           const unreadNode =
             c.readReceipt === "delivered" ? (
               <DoubleCheckIcon size={14} color="var(--brand-primary)" />
@@ -623,7 +889,7 @@ function CustomerSupportPageContent() {
               time={c.timeLabel}
               channel={platformChannelToCardChannel(c.channel)}
               active={c.id === selectedId}
-              avatarUrl={threadRow?.avatarUrl}
+              avatarUrl={`https://i.pravatar.cc/150?u=${encodeURIComponent(c.id)}`}
               unread={unreadNode}
               issueType={c.issueType ? t(ISSUE_LABEL_KEYS[c.issueType]) : undefined}
               onClick={() => openThread(c.id)}
@@ -633,10 +899,35 @@ function CustomerSupportPageContent() {
                 issue: c.issueType ?? "all",
               }}
               onSupportContextAction={(action) => handleSupportContext(c.id, action)}
+              assignee={assignee}
+              showAssignmentControls={canAssignConversations}
+              assignMenuOpen={assignOpenId === c.id}
+              assignButtonRef={assignOpenId === c.id ? assignAnchorRef : undefined}
+              assignButtonLabel={t("support.assignTo")}
+              reassignButtonLabel={t("support.reassign")}
+              unassignedLabel={t("support.unassigned")}
+              onAssignClick={(event) => {
+                assignAnchorRef.current = event.currentTarget;
+                setAssignOpenId((prev) => (prev === c.id ? null : c.id));
+              }}
+              inTrash={Boolean(c.inTrash)}
             />
           );
         })
       )}
+      {canAssignConversations && assignOpenId ? (
+        <AssignConversationPopover
+          open={Boolean(assignOpenId)}
+          anchorRef={assignAnchorRef}
+          members={teamMembers}
+          assignedMemberId={conversations.find((c) => c.id === assignOpenId)?.assignedAgentId}
+          searchPlaceholder={t("support.searchTeamMembers")}
+          unassignLabel={t("support.unassign")}
+          onClose={() => setAssignOpenId(null)}
+          onSelect={(member) => void handleAssignMember(assignOpenId, member)}
+          onUnassign={() => void handleUnassign(assignOpenId)}
+        />
+      ) : null}
     </>
   );
 
@@ -651,7 +942,18 @@ function CustomerSupportPageContent() {
             ticketId={thread.ticketId}
             onBack={isMobile ? () => setMobilePanel("list") : undefined}
           >
-            <button type="button" className={styles.iconBtn} aria-label={t("support.searchInThread")} onClick={() => setSearchOpen(true)}>
+            <button
+              type="button"
+              className={`${styles.iconBtn} ${threadSearchOpen ? styles.iconBtnActive : ""}`}
+              aria-label={threadSearchOpen ? t("support.closeSearch") : t("support.searchInThread")}
+              aria-expanded={threadSearchOpen}
+              onClick={() => {
+                setThreadSearchOpen((open) => {
+                  if (open) setThreadSearchQuery("");
+                  return !open;
+                });
+              }}
+            >
               <SearchIcon size={20} />
             </button>
             <div className={styles.headerMenuWrapper} onMouseDown={(e) => e.stopPropagation()}>
@@ -679,25 +981,53 @@ function CustomerSupportPageContent() {
                   >
                     {t("support.markImportant")}
                   </button>
-                  <button
-                    type="button"
-                    className={`${styles.headerMenuItem} ${styles.headerMenuItemDanger}`}
-                    role="menuitem"
-                    onClick={() => {
-                      trashSelected();
-                      setHeaderMenuOpen(false);
-                    }}
-                  >
-                    {t("support.moveToTrash")}
-                  </button>
+                  {selectedInTrash ? (
+                    <button
+                      type="button"
+                      className={styles.headerMenuItem}
+                      role="menuitem"
+                      onClick={() => {
+                        restoreSelected();
+                        setHeaderMenuOpen(false);
+                      }}
+                    >
+                      {t("support.restoreFromTrash")}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className={`${styles.headerMenuItem} ${styles.headerMenuItemDanger}`}
+                      role="menuitem"
+                      onClick={() => {
+                        trashSelected();
+                        setHeaderMenuOpen(false);
+                      }}
+                    >
+                      {t("support.moveToTrash")}
+                    </button>
+                  )}
                 </div>
               ) : null}
             </div>
           </ChatHeader>
         </div>
 
+        {threadSearchOpen ? (
+          <div className={styles.threadSearchRow}>
+            <input
+              ref={threadSearchInputRef}
+              type="search"
+              className={styles.threadSearchInput}
+              placeholder={t("support.searchMessagesPlaceholder")}
+              value={threadSearchQuery}
+              onChange={(e) => setThreadSearchQuery(e.target.value)}
+              aria-label={t("support.searchInThread")}
+            />
+          </div>
+        ) : null}
+
         <div className={styles.messageThread}>
-          {thread.messages.map((m, i) => (
+          {visibleThreadMessages.map((m, i) => (
             <MessageBubble
               key={i}
               sender={m.sender}
@@ -708,11 +1038,16 @@ function CustomerSupportPageContent() {
               attachmentUrl={m.attachmentUrl}
               attachmentKind={m.attachmentKind}
               attachmentName={m.attachmentName}
+              internalOnly={m.internalOnly}
             />
           ))}
         </div>
 
-        <ReplyBox onSend={(payload) => selectedId && sendReply(selectedId, payload)} disabled={!selectedId} />
+        <ReplyBox
+          onSend={(payload) => selectedId && sendReply(selectedId, payload)}
+          disabled={!selectedId}
+          showAdminInternalToggle={isAdminView}
+        />
       </>
     ) : (
       <div style={{ padding: "var(--space-2xl)", color: "var(--text-tertiary)", textAlign: "center" }}>{t("support.selectConversation")}</div>
@@ -722,13 +1057,34 @@ function CustomerSupportPageContent() {
     <div id="customer-support-page">
       <ChatLayout
         panel1={filterPanel}
-        panel2={conversationList}
-        panel3={activeChat}
+        panel2={
+          <QueryBoundary
+            isLoading={pageQuery.isLoading}
+            isError={pageQuery.isError}
+            errorMessage={pageQuery.errorMessage}
+            isEmpty={false}
+            skeletonRows={8}
+          >
+            {conversationList}
+          </QueryBoundary>
+        }
+        panel3={
+          <QueryBoundary
+            isLoading={pageQuery.isLoading}
+            isError={pageQuery.isError}
+            errorMessage={pageQuery.errorMessage}
+            isEmpty={false}
+            skeletonRows={10}
+          >
+            {activeChat}
+          </QueryBoundary>
+        }
         panel1Title={t("support.inbox")}
         mobilePanel={mobilePanel}
         onMobilePanelChange={setMobilePanel}
         hidePanel1={!isPanel1Visible && !isMobile}
       />
+      <PageToast message={pageError} onDismiss={() => setPageError(null)} />
     </div>
   );
 }

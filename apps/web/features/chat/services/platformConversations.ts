@@ -32,6 +32,8 @@ export type PlatformConversation = {
   assignedToMe?: boolean;
   /** Primary human handler (support queue metrics). */
   handlerAgent?: string;
+  /** Assigned team member id (manual assignment). */
+  assignedAgentId?: string;
   /** AI queue — linked support ticket after escalation. */
   escalatedToSupportId?: string;
   /** Support queue — originating AI conversation id. */

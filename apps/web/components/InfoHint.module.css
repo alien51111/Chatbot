@@ -1,0 +1,145 @@
+.wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary);
+  border-radius: var(--radius-full);
+  cursor: help;
+  transition:
+    color var(--transition-fast),
+    background var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.trigger:hover {
+  color: var(--text-primary);
+  background: var(--content-bg);
+}
+
+.trigger:focus-visible {
+  outline: none;
+  color: var(--text-primary);
+  background: var(--content-bg);
+  box-shadow: 0 0 0 2px var(--brand-primary);
+}
+
+.bubble {
+  position: absolute;
+  z-index: var(--z-tooltip, 60);
+  inset-inline-start: 50%;
+  transform: translateX(-50%) translateY(-4px);
+  bottom: calc(100% + 0.5rem);
+  min-width: 12rem;
+  max-width: 17rem;
+  padding: 0.5rem 0.75rem;
+  background: #1a1a1a;
+  color: #fff;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: start;
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-md);
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--transition-fast),
+    transform var(--transition-fast),
+    visibility var(--transition-fast);
+  white-space: normal;
+}
+
+.bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  transform: translateX(-50%) rotate(45deg);
+  width: 8px;
+  height: 8px;
+  background: #1a1a1a;
+}
+
+.placementBottom .bubble {
+  bottom: auto;
+  top: calc(100% + 0.5rem);
+  transform: translateX(-50%) translateY(4px);
+}
+
+.placementBottom .bubble::after {
+  bottom: auto;
+  top: -4px;
+}
+
+.placementStart .bubble {
+  inset-inline-start: auto;
+  inset-inline-end: calc(100% + 0.5rem);
+  bottom: auto;
+  top: 50%;
+  transform: translateY(-50%) translateX(-4px);
+}
+
+.placementStart .bubble::after {
+  inset-inline-start: auto;
+  inset-inline-end: -4px;
+  left: auto;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.placementEnd .bubble {
+  inset-inline-start: calc(100% + 0.5rem);
+  inset-inline-end: auto;
+  bottom: auto;
+  top: 50%;
+  transform: translateY(-50%) translateX(4px);
+}
+
+.placementEnd .bubble::after {
+  inset-inline-start: -4px;
+  left: auto;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.wrap:hover .bubble,
+.wrap:focus-within .bubble {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: none;
+}
+
+.placementTop:hover .bubble,
+.placementTop:focus-within .bubble {
+  transform: translateX(-50%) translateY(0);
+}
+
+.placementBottom:hover .bubble,
+.placementBottom:focus-within .bubble {
+  transform: translateX(-50%) translateY(0);
+}
+
+.placementStart:hover .bubble,
+.placementStart:focus-within .bubble {
+  transform: translateY(-50%) translateX(0);
+}
+
+.placementEnd:hover .bubble,
+.placementEnd:focus-within .bubble {
+  transform: translateY(-50%) translateX(0);
+}

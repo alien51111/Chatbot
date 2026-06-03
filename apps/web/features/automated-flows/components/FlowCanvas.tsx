@@ -64,6 +64,7 @@ interface FlowCanvasProps {
   onNodesChange: (next: FlowGraphNode[]) => void;
   onEdgesChange: (next: FlowGraphEdge[]) => void;
   onConnectRejected: (msg: string) => void;
+  readOnly?: boolean;
 }
 
 const NODE_PALETTE = [
@@ -368,10 +369,11 @@ type HudProps = {
     kind: FlowNodeKind,
     screenToFlowPosition: (p: { x: number; y: number }) => { x: number; y: number },
   ) => void;
+  readOnly?: boolean;
 };
 
 function FlowOverlays(props: HudProps) {
-  const { addMenuOpen, setAddMenuOpen, onFabAddKind } = props;
+  const { addMenuOpen, setAddMenuOpen, onFabAddKind, readOnly } = props;
 
   const { zoom } = useViewport();
   const { fitView, zoomIn, zoomOut, zoomTo, screenToFlowPosition } = useReactFlow();
@@ -400,9 +402,12 @@ function FlowOverlays(props: HudProps) {
       </div>
 
       <p className={styles.zoomHintRf}>
-        Drag between handles to connect · Drag an arrow tip to rewire · Select a line and press Delete to remove
+        {readOnly
+          ? "View-only mode · Pan and zoom to explore the flow"
+          : "Drag between handles to connect · Drag an arrow tip to rewire · Select a line and press Delete to remove"}
       </p>
 
+      {!readOnly ? (
       <div className={styles.fabWrap}>
         <button
           type="button"
@@ -433,6 +438,7 @@ function FlowOverlays(props: HudProps) {
           </div>
         ) : null}
       </div>
+      ) : null}
     </>
   );
 }
@@ -448,6 +454,7 @@ function FlowCanvasRf(props: HudProps) {
     onSelectNode,
     onConnectionMade,
     setAddMenuOpen,
+    readOnly,
   } = props;
 
   const decoratedEdges: Edge[] = useMemo(() => {
@@ -460,12 +467,12 @@ function FlowCanvasRf(props: HudProps) {
         ...e,
         style: { stroke, strokeWidth: 2 },
         markerEnd: { type: MarkerType.ArrowClosed, color: stroke, width: 18, height: 18 },
-        selectable: true,
-        reconnectable: true,
-        focusable: true,
+        selectable: !readOnly,
+        reconnectable: !readOnly,
+        focusable: !readOnly,
       };
     });
-  }, [edges, nodesNorm]);
+  }, [edges, nodesNorm, readOnly]);
 
   const rfNodes: Node[] = useMemo(
     () => nodesNorm.map((n) => ({ ...n, selected: selectedId === n.id })),
@@ -474,19 +481,21 @@ function FlowCanvasRf(props: HudProps) {
 
   const onNodesRf = useCallback(
     (chs: Parameters<typeof applyNodeChanges>[0]) => {
+      if (readOnly) return;
       onNodesOuter(
         applyNodeChanges(chs as never, nodesNorm as never) as FlowGraphNode[],
       );
     },
-    [nodesNorm, onNodesOuter],
+    [nodesNorm, onNodesOuter, readOnly],
   );
 
   const onEdgesRf = useCallback(
     (chs: Parameters<typeof applyEdgeChanges>[0]) => {
+      if (readOnly) return;
       const nextEdges = applyEdgeChanges(chs, edges) as FlowGraphEdge[];
       onEdgesOuter(nextEdges);
     },
-    [edges, onEdgesOuter],
+    [edges, onEdgesOuter, readOnly],
   );
 
   const isValidConn = useCallback(
@@ -509,6 +518,7 @@ function FlowCanvasRf(props: HudProps) {
 
   const onConnectRf = useCallback(
     (c: Connection) => {
+      if (readOnly) return;
       if (!c.source || !c.target || !c.sourceHandle) return;
       const err = canConnectFlow({
         nodes: nodesNorm,
@@ -535,11 +545,12 @@ function FlowCanvasRf(props: HudProps) {
       );
       onConnectionMade();
     },
-    [nodesNorm, edges, onEdgesOuter, onConnectRejected, onConnectionMade],
+    [nodesNorm, edges, onEdgesOuter, onConnectRejected, onConnectionMade, readOnly],
   );
 
   const onReconnectRf = useCallback(
     (oldEdge: Edge, newConnection: Connection) => {
+      if (readOnly) return;
       if (!newConnection.source || !newConnection.target || !newConnection.sourceHandle) return;
       const err = canConnectFlow({
         nodes: nodesNorm,
@@ -567,20 +578,22 @@ function FlowCanvasRf(props: HudProps) {
       );
       onConnectionMade();
     },
-    [nodesNorm, edges, onEdgesOuter, onConnectRejected, onConnectionMade],
+    [nodesNorm, edges, onEdgesOuter, onConnectRejected, onConnectionMade, readOnly],
   );
 
   const onPaneClick = useCallback(() => {
+    if (readOnly) return;
     onSelectNode(null);
     setAddMenuOpen(false);
-  }, [onSelectNode, setAddMenuOpen]);
+  }, [onSelectNode, setAddMenuOpen, readOnly]);
 
   const onNodeClick = useCallback(
     (_e: React.MouseEvent, n: Node) => {
+      if (readOnly) return;
       onSelectNode(n.id);
       setAddMenuOpen(false);
     },
-    [onSelectNode, setAddMenuOpen],
+    [onSelectNode, setAddMenuOpen, readOnly],
   );
 
   return (
@@ -597,9 +610,12 @@ function FlowCanvasRf(props: HudProps) {
         isValidConnection={isValidConn}
         onPaneClick={onPaneClick}
         onNodeClick={onNodeClick}
-        edgesReconnectable
-        reconnectRadius={24}
-        deleteKeyCode={["Backspace", "Delete"]}
+        nodesDraggable={!readOnly}
+        nodesConnectable={!readOnly}
+        elementsSelectable={!readOnly}
+        edgesReconnectable={!readOnly}
+        reconnectRadius={readOnly ? 0 : 24}
+        deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
         minZoom={0.2}
         maxZoom={2.5}
         proOptions={{ hideAttribution: true }}
@@ -617,8 +633,13 @@ function FlowCanvasInner(props: FlowCanvasProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [connectBump, setConnectBump] = useState(0);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const readOnly = Boolean(props.readOnly);
 
   const nodesNorm = props.nodes;
+
+  useEffect(() => {
+    if (readOnly) setSelectedId(null);
+  }, [readOnly]);
 
   useEffect(() => {
     if (selectedId && !nodesNorm.some((n) => n.id === selectedId)) setSelectedId(null);
@@ -637,18 +658,19 @@ function FlowCanvasInner(props: FlowCanvasProps) {
 
   const patchSelectedData = useCallback(
     (patch: Partial<FlowGraphNode["data"]>) => {
-      if (!selectedId) return;
+      if (readOnly || !selectedId) return;
       props.onNodesChange(
         nodesNorm.map((n) =>
           n.id === selectedId ? { ...n, data: { ...n.data, ...patch } as FlowGraphNode["data"] } : n,
         ),
       );
     },
-    [selectedId, nodesNorm, props],
+    [selectedId, nodesNorm, props, readOnly],
   );
 
   const onFabAddKind = useCallback(
     (kind: FlowNodeKind, screenToFlow: (xy: { x: number; y: number }) => { x: number; y: number }) => {
+      if (readOnly) return;
       if (kind === "trigger" && flowHasTriggerNode(nodesNorm)) {
         props.onConnectRejected("Only one Trigger is allowed per flow.");
         return;
@@ -672,7 +694,7 @@ function FlowCanvasInner(props: FlowCanvasProps) {
       props.onNodesChange([...nodesNorm, fresh]);
       setSelectedId(fresh.id);
     },
-    [nodesNorm, props],
+    [nodesNorm, props, readOnly],
   );
 
   return (
@@ -692,12 +714,13 @@ function FlowCanvasInner(props: FlowCanvasProps) {
               addMenuOpen={addMenuOpen}
               setAddMenuOpen={setAddMenuOpen}
               onFabAddKind={onFabAddKind}
+              readOnly={readOnly}
             />
           </div>
         </ReactFlowProvider>
       </div>
 
-      {selectedRf ? (
+      {selectedRf && !readOnly ? (
         <div className={`${styles.editPanelWrap} ${styles.editPanelReveal}`} key={`${selectedRf.id}:${connectBump}`}>
           <FlowNodeEditPanel
             node={selectedRf}

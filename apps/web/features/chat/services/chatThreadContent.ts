@@ -5,6 +5,7 @@ export type ThreadMessage = {
   text: string;
   time: string;
   isAgent?: boolean;
+  internalOnly?: boolean;
   avatarUrl?: string;
   attachmentUrl?: string;
   attachmentKind?: "image" | "file";

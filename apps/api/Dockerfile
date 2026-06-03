@@ -1,26 +1,24 @@
 # --------------------------------------------------------
-# 1. Base Image with pnpm
+# 1. Base image with pnpm
 # --------------------------------------------------------
 FROM node:20-alpine AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable pnpm
-# Required for turbo to run properly on alpine
 RUN apk add --no-cache libc6-compat openssl
 RUN apk update
 
 # --------------------------------------------------------
-# 2. Prune Workspace
+# 2. Prune monorepo workspace to the api package
 # --------------------------------------------------------
 FROM base AS builder
 WORKDIR /app
 RUN npm install -g turbo
 COPY . .
-# This extracts ONLY the code/packages needed for the 'api' app
 RUN turbo prune api --docker
 
 # --------------------------------------------------------
-# 3. Install Dependencies & Build
+# 3. Install dependencies (including dev for build)
 # --------------------------------------------------------
 FROM base AS installer
 WORKDIR /app
@@ -28,33 +26,37 @@ WORKDIR /app
 COPY .gitignore .gitignore
 COPY --from=builder /app/out/json/ .
 COPY --from=builder /app/out/pnpm-lock.yaml ./pnpm-lock.yaml
-RUN pnpm install --frozen-lockfile --ignore-scripts
+RUN pnpm install --frozen-lockfile --filter=api...
 
-# Now copy the pruned source code
 COPY --from=builder /app/out/full/ .
-
-# 👉 ADD THIS NEW LINE: Generate the Prisma client now that the schema is copied
-RUN pnpm --filter api exec prisma generate --config ./prisma.config.ts
-
-# Build the app
-RUN pnpm turbo run build --filter=api...
+RUN pnpm --filter api build
 
 # --------------------------------------------------------
-# 4. Production Runner
+# 4. Production dependencies only
+# --------------------------------------------------------
+FROM base AS prod-deps
+WORKDIR /app
+COPY .gitignore .gitignore
+COPY --from=builder /app/out/json/ .
+COPY --from=builder /app/out/pnpm-lock.yaml ./pnpm-lock.yaml
+RUN pnpm install --frozen-lockfile --prod --filter=api...
+
+# --------------------------------------------------------
+# 5. Production runner
 # --------------------------------------------------------
 FROM base AS runner
 WORKDIR /app
 
-# Run as a non-root user for security
 RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nestjs
-USER nestjs
+RUN adduser --system --uid 1001 api
+USER api
 
-# Copy only the necessary files from the installer stage
-COPY --from=installer --chown=nestjs:nodejs /app .
+COPY --from=prod-deps --chown=api:nodejs /app .
+COPY --from=installer --chown=api:nodejs /app/apps/api/dist ./apps/api/dist
+COPY --from=installer --chown=api:nodejs /app/apps/api/package.json ./apps/api/package.json
 
-# Expose the port your NestJS app uses (default 3000)
+WORKDIR /app/apps/api
 EXPOSE 3000
+ENV NODE_ENV=production
 
-# Start the application
-CMD ["node", "apps/api/dist/main.js"]
+CMD ["node", "dist/main.js"]

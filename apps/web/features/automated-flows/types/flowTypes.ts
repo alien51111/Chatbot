@@ -463,10 +463,13 @@ function buildSerializedPlatformPayload(n: FlowGraphNode): SerializedPlatformPay
   }
 }
 
+import { submitQualification } from "@/features/qualifications/services/qualificationsApi";
+
 export function submitToBackend(payload: QualificationPayload, _nodes?: FlowGraphNode[]): void {
-  // Placeholder — replace with axios POST /api/qualifications/submit
-  // eslint-disable-next-line no-console
-  console.log("[submitToBackend]", payload);
+  void submitQualification(payload).catch((err) => {
+    // eslint-disable-next-line no-console
+    console.error("[submitToBackend]", err);
+  });
 }
 
 export type FlowSession = {

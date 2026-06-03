@@ -5,10 +5,13 @@ import Link from "next/link";
 import styles from "./DashboardPage.module.css";
 import StatusPill from "@/features/dashboard/components/StatusPill";
 import {
-  getDashboardMetrics,
+  emptyDashboardMetrics,
   PERIOD_ORDER,
+  useDashboardMetricsQuery,
   type DashboardPeriod,
-} from "@/features/dashboard/services/platformActivity";
+} from "@/features/dashboard/services/dashboardApi";
+import { QueryBoundary } from "@/features/layout";
+import { usePageQuery } from "@/lib/hooks/usePageQuery";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import { PERIOD_KEYS, type TranslationKey } from "@/lib/i18n/translations";
 
@@ -42,7 +45,12 @@ export default function DashboardPage() {
   const [filterOpen, setFilterOpen] = useState(false);
   const filterRef = useRef<HTMLDivElement>(null);
 
-  const m = getDashboardMetrics(period);
+  const metricsQuery = useDashboardMetricsQuery(period);
+  const pageQuery = usePageQuery(metricsQuery, {
+    isEmpty: () => false,
+    errorFallback: t("queryBoundary.errorDefault"),
+  });
+  const m = metricsQuery.data?.metrics ?? emptyDashboardMetrics(period);
   const periodPhrase = t(PERIOD_KEYS[period]);
   const formatInt = formatNumber;
   const channelLabel = (key: string): string => {
@@ -198,6 +206,13 @@ export default function DashboardPage() {
           </button>
         </div>
       </div>
+      <QueryBoundary
+        isLoading={pageQuery.isLoading}
+        isError={pageQuery.isError}
+        errorMessage={pageQuery.errorMessage}
+        isEmpty={false}
+        skeletonRows={12}
+      >
       <div className={styles.grid} id="dashboard-page">
 
         {/* ─── ROW 1 — 4 top KPI cards ─── */}
@@ -495,6 +510,7 @@ export default function DashboardPage() {
           </div>
         ) : null}
       </div>
+      </QueryBoundary>
     </div>
   );
 }

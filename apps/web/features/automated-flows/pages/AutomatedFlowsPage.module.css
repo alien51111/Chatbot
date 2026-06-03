@@ -571,6 +571,15 @@
   min-width: min(100%, 280px);
 }
 
+.readOnlyBanner {
+  margin: 0;
+  padding: var(--space-sm) var(--space-xl);
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  background: rgba(194, 205, 35, 0.12);
+  border-bottom: 1px solid var(--flows-divider);
+}
+
 .builderTitleBlock {
   display: flex;
   flex-direction: column;

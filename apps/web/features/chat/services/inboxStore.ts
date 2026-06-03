@@ -207,3 +207,43 @@ export function customerSupportEscalationHref(supportConversationId: string): st
   const q = new URLSearchParams({ status: "escalated", thread: supportConversationId });
   return `/customer-support?${q.toString()}`;
 }
+
+export function assignSupportConversation(
+  conversationId: string,
+  member: { id: string; fullName: string },
+): void {
+  const snapshot = loadInboxSnapshot();
+  const supportNext = snapshot.supportConversations.map((c) => {
+    if (c.id !== conversationId) return c;
+    return {
+      ...c,
+      handlerAgent: member.fullName,
+      assignedAgentId: member.id,
+      supportStatus: c.supportStatus === "unread" ? ("in_progress" as const) : c.supportStatus,
+    };
+  });
+
+  writePersisted({
+    supportConversations: supportNext,
+    aiConversations: snapshot.aiConversations,
+    supportThreads: snapshot.supportThreads,
+  });
+}
+
+export function unassignSupportConversation(conversationId: string): void {
+  const snapshot = loadInboxSnapshot();
+  const supportNext = snapshot.supportConversations.map((c) => {
+    if (c.id !== conversationId) return c;
+    return {
+      ...c,
+      handlerAgent: undefined,
+      assignedAgentId: undefined,
+    };
+  });
+
+  writePersisted({
+    supportConversations: supportNext,
+    aiConversations: snapshot.aiConversations,
+    supportThreads: snapshot.supportThreads,
+  });
+}

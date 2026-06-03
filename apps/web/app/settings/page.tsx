@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import SettingsIndexRedirect from "@/features/settings/components/SettingsIndexRedirect";
 
 export default function SettingsIndexPage() {
-  redirect("/settings/general");
+  return <SettingsIndexRedirect />;
 }

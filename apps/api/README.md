@@ -1,98 +1,115 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Vitas API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Express backend for the Vitas omnichannel dashboard.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Stack
 
-## Description
+- **Express** — REST API
+- **Supabase** — Auth + PostgreSQL
+- **Redis + BullMQ** — job queues (inbound, outbound, AI)
+- **Socket.IO** — real-time agent events
+- **Meta Graph API** — WhatsApp, Facebook, Instagram
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Project setup
+## Development
 
 ```bash
-$ pnpm install
+# From repo root
+pnpm install
+
+# From apps/api (requires apps/api/.env)
+pnpm dev
 ```
 
-## Compile and run the project
+The server starts on `PORT` (default `3001` locally).
+
+## Production
 
 ```bash
-# development
-$ pnpm run start
-
-# watch mode
-$ pnpm run start:dev
-
-# production mode
-$ pnpm run start:prod
+pnpm start
 ```
 
-## Run tests
+Or via Docker from the repo root:
 
 ```bash
-# unit tests
-$ pnpm run test
-
-# e2e tests
-$ pnpm run test:e2e
-
-# test coverage
-$ pnpm run test:cov
+docker compose up --build api
 ```
 
-## Deployment
+## Environment
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+Copy and fill `apps/api/.env`:
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+| Variable | Required | Description |
+|---|---|---|
+| `JWT_SECRET` | Yes | Secret for signing access tokens |
+| `JWT_ACCESS_EXPIRES_IN` | Optional | Access token lifetime (default `15m`) |
+| `REFRESH_TOKEN_EXPIRES_DAYS` | Optional | Refresh token lifetime in days (default `365`) |
+| `SUPABASE_URL` | Yes | Supabase project URL |
+| `SUPABASE_SERVICE_ROLE` | Yes | Service role key (backend only) |
+| `REDIS_URL` | Yes* | Redis connection URL (*unless `WORKERS_ENABLED=false`) |
+| `META_APP_SECRET` | Yes | Meta webhook HMAC secret |
+| `META_VERIFY_TOKEN` | Yes | Meta webhook verify token |
+| `VITAS_COMPANY_ID` | Yes | Supabase `companies.id` for Vitas (set after `pnpm seed:admin`) |
+| `WHATSAPP_PHONE_NUMBER_ID` | Yes | WhatsApp Cloud API phone number ID |
+| `WHATSAPP_ACCESS_TOKEN` | Yes | WhatsApp access token |
+| `FACEBOOK_PAGE_ID` | Yes | Facebook Page ID (webhook routing) |
+| `FACEBOOK_PAGE_ACCESS_TOKEN` | Yes | Facebook Page access token |
+| `INSTAGRAM_ACCOUNT_ID` | Yes | Instagram business account ID |
+| `INSTAGRAM_ACCESS_TOKEN` | Optional | Instagram token (falls back to Facebook page token) |
+| `GEMINI_API_KEY` | Yes | Google Gemini API key |
+| `GEMINI_MODEL` | Optional | Model id (default `gemini-2.5-flash`) |
+| `GEMINI_TEMPERATURE` | Optional | Reply temperature (default `0.5`) |
+| `GEMINI_MAX_TOKENS` | Optional | Max output tokens (default `1024`) |
+| `AI_ENABLED` | Optional | Enable AI replies (default `true`) |
+| `AI_SUGGEST_ESCALATION` | Optional | Append human handoff when confidence is low |
+| `AI_USE_CUSTOMER_HISTORY` | Optional | Include recent messages in AI context |
+| `ENCRYPTION_KEY` | Optional | 64-char hex key for token encryption |
+| `CORS_ORIGIN` | Optional | Allowed frontend origin(s), comma-separated |
+| `PORT` | Optional | HTTP port (default `3001`) |
+| `WORKERS_ENABLED` | Optional | Set `false` to run API without BullMQ workers |
+
+Apply the database schema via Supabase SQL Editor (in order):
+
+1. [`schema.sql`](./schema.sql)
+2. [`schema-auth.sql`](./schema-auth.sql)
+3. [`schema-multitenant.sql`](./schema-multitenant.sql)
+4. [`schema-profiles-fk-fix.sql`](./schema-profiles-fk-fix.sql) — required so dashboard users can have profiles/companies
+
+Create the first admin user from local env (credentials are **not** stored in SQL files):
 
 ```bash
-$ pnpm install -g @nestjs/mau
-$ mau deploy
+cd apps/api
+cp .env.example .env   # fill SUPABASE_* and ADMIN_EMAIL / ADMIN_PASSWORD
+pnpm seed:admin
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+### Temporary demo data (easy to remove)
 
-## Resources
+```bash
+cd apps/api
+pnpm seed:mock    # inserts conversations, leads, messages, FAQ dataset — tagged vitas-mock-v1
+pnpm purge:mock   # deletes everything with that mock batch tag
+```
 
-Check out a few resources that may come in handy when working with NestJS:
+Mock rows are tagged in `metadata.mockBatch = "vitas-mock-v1"`. Customer refs and reference codes use a `mock-` / `MOCK-` prefix. Set `VITAS_COMPANY_ID` in `.env` so data is attached to the correct company.
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+## Auth
 
-## Support
+- `POST /api/v1/auth/login` — email + password → access + refresh tokens
+- `POST /api/v1/auth/refresh` — rotate refresh token, issue new access token
+- `POST /api/v1/auth/logout` — revoke tokens (Bearer + optional refresh token body)
+- `GET /api/v1/auth/me` — current user from access JWT
+- `POST /api/v1/auth/set-password` — accept workspace invite and set password
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+Sessions stay signed in for up to **365 days** via refresh tokens. Access JWTs expire every **15 minutes** and are renewed automatically by the web app.
 
-## Stay in touch
+Do not commit `apps/api/.env`. Use `.env.example` as a template and run `pnpm seed:admin` to create the admin account.
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+## Routes
 
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+- `GET /health`
+- `/auth` — refresh, me
+- `/conversations` — inbox + replies
+- `/messages` — single message ops + retry
+- `/leads` — loan qualification
+- `/tickets` — support tickets
+- `/webhooks/whatsapp`, `/webhooks/meta` — Meta inbound webhooks
