@@ -7,7 +7,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
+import { Throttle } from '../common/decorators/throttle.decorator';
 import { AuthService } from './auth.service';
 import { ApiAuth } from '../common/decorators/api-auth.decorator';
 import { CurrentProfile } from '../common/decorators/current-profile.decorator';
