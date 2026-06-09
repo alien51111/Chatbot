@@ -13,6 +13,7 @@ import FlowsClientPreview from "@/features/automated-flows/components/FlowsClien
 import FlowTestPanel from "@/features/automated-flows/components/FlowTestPanel";
 import styles from "./AutomatedFlowsPage.module.css";
 import { PencilIcon, PlusIcon, SearchIcon } from "@/components/icons";
+import { InfoHint } from "@/components/InfoHint";
 import type { FlowDocument, GreetingMessage } from "@/features/automated-flows/types/flowTypes";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import {
@@ -605,7 +606,14 @@ export default function AutomatedFlowsPage() {
             >
               <div className={styles.greetingHead}>
                 <h2 id="greeting-heading" className={styles.greetingTitle}>
-                  {t("flows.greetingMessage")}
+                  <span className={styles.greetingTitleRow}>
+                    {t("flows.greetingMessage")}
+                    <InfoHint
+                      hint={t("flows.greetingHint")}
+                      label={t("flows.greetingMessage")}
+                      placement="end"
+                    />
+                  </span>
                 </h2>
                 <label className={styles.switch}>
                   <input
@@ -626,7 +634,6 @@ export default function AutomatedFlowsPage() {
                   <span className={styles.switchSlider} />
                 </label>
               </div>
-              <p className={styles.greetingHint}>{t("flows.greetingHint")}</p>
               {!platformGreeting.enabled ? (
                 <>
                   <p className={styles.greetingMuted}>{t("flows.greetingDisabled")}</p>

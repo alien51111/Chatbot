@@ -27,6 +27,8 @@ import {
   questionFreeTextAnswerKey,
   questionMcAnswerKey,
   questionYesNoAnswerKey,
+  readClosingMessage,
+  choiceHandleId,
   slugifyVariableFromLabel,
   submitToBackend,
   uid,
@@ -220,8 +222,9 @@ export default function FlowTestPanel({
         }
 
         case "endQualified": {
-          const endMsg = String((node.data as { message?: string }).message ?? "").trim();
+          const endMsg = readClosingMessage(node.data as Record<string, unknown>);
           if (endMsg) appendBot(endMsg);
+          else appendSystem("Qualified ✓");
           saveProfileAnswers(flowNorm.nodes, answersRef.current);
           submitToBackend(
             {
@@ -242,8 +245,9 @@ export default function FlowTestPanel({
         }
 
         case "endNotQualified": {
-          const endMsg = String((node.data as { message?: string }).message ?? "").trim();
+          const endMsg = readClosingMessage(node.data as Record<string, unknown>);
           if (endMsg) appendBot(endMsg);
+          else appendSystem("Not qualified");
           saveProfileAnswers(flowNorm.nodes, answersRef.current);
           submitToBackend(
             {
@@ -261,7 +265,7 @@ export default function FlowTestPanel({
         }
 
         case "end": {
-          const endMsg = String((node.data as { message?: string }).message ?? "").trim();
+          const endMsg = readClosingMessage(node.data as Record<string, unknown>);
           if (endMsg) appendBot(endMsg);
           setAwaiting({ kind: "none" });
           setActiveNodeId(null);
@@ -375,9 +379,9 @@ export default function FlowTestPanel({
     }
     appendUser(yes ? "Yes" : "No");
     setAwaiting({ kind: "none" });
-    const cont = nextNode(flowNorm, nodeId, "continue");
     const branch = nextNode(flowNorm, nodeId, yes ? "yes" : "no");
-    enterNode(cont ?? branch);
+    const cont = nextNode(flowNorm, nodeId, "continue");
+    enterNode(branch ?? cont);
   };
 
   const onTextSend = () => {
@@ -411,7 +415,13 @@ export default function FlowTestPanel({
     }
     appendUser(choice);
     setAwaiting({ kind: "none" });
-    const handle = slugifyVariableFromLabel(choice);
+    const choices = d?.choices ?? [];
+    const index = choices.findIndex((c) => {
+      const lab = typeof c === "string" ? c : (c.label ?? c.value ?? "");
+      return lab === choice;
+    });
+    const handle =
+      index >= 0 ? choiceHandleId(index) : slugifyVariableFromLabel(choice);
     enterNode(nextNode(flowNorm, nodeId, handle) ?? nextNode(flowNorm, nodeId, "out"));
   };
 

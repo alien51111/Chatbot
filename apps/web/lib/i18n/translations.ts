@@ -345,6 +345,9 @@ export const en = {
   "flows.deletedUndo": "Undo",
   "flows.deletedCountdown": "Restoring in {seconds}s…",
   "flows.greetingHint": "One greeting for all clients. Active flows appear as menu choices below.",
+  "flows.canvasHint": "Drag between handles to connect · Click a linked port to unlink · Drag an arrow tip to rewire · Delete removes selected line",
+  "flows.canvasHintReadOnly": "View-only mode · Pan and zoom to explore the flow",
+  "flows.canvasHintAria": "Canvas editing help",
   "flows.clientChoices": "Client menu choices",
   "flows.noActiveFlows": "No active flows — turn on a flow to show it to clients.",
 
@@ -948,6 +951,9 @@ export const ar: Record<keyof typeof en, string> = {
   "flows.deletedUndo": "تراجع",
   "flows.deletedCountdown": "الاستعادة خلال {seconds} ث…",
   "flows.greetingHint": "ترحيب واحد لجميع العملاء. التدفقات النشطة تظهر كخيارات في القائمة أدناه.",
+  "flows.canvasHint": "اسحب بين المنافذ للربط · انقر على منفذ مرتبط لفك الربط · اسحب رأس السهم لإعادة التوصيل · Delete يزيل الخط المحدد",
+  "flows.canvasHintReadOnly": "وضع العرض فقط · حرّك وكبّر لاستكشاف التدفق",
+  "flows.canvasHintAria": "مساعدة تحرير اللوحة",
   "flows.clientChoices": "خيارات قائمة العميل",
   "flows.noActiveFlows": "لا توجد تدفقات نشطة — فعّل تدفقاً لعرضه للعملاء.",
 

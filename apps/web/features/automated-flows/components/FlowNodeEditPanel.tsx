@@ -717,17 +717,17 @@ export default function FlowNodeEditPanel({
                     <section className={styles.section}>
                       <label className={styles.field}>
                         <LabelWithHint
-                          hint="Optional message sent to the client when this flow path ends. Leave blank to finish silently."
+                          hint="Message sent to the client when this flow path ends. Leave blank to finish silently."
                           hintLabel="Closing message"
                         >
-                          Closing message (optional)
+                          Closing message
                         </LabelWithHint>
                         <AutoGrowTextarea
                           dir="auto"
                           minRows={3}
                           value={String(d.message ?? "")}
                           onChange={(e) => onPatch({ message: e.target.value })}
-                          placeholder="e.g. Thank you for your time. We will be in touch soon."
+                          placeholder=""
                         />
                       </label>
                     </section>

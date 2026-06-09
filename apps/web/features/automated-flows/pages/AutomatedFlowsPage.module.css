@@ -176,17 +176,16 @@
   color: var(--text-primary);
 }
 
+.greetingTitleRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .greetingMuted {
   margin: 0;
   font-size: var(--font-size-xs);
   color: var(--text-tertiary);
-  line-height: 1.45;
-}
-
-.greetingHint {
-  margin: 0;
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
   line-height: 1.45;
 }
 
