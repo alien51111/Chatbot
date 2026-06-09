@@ -1,9 +1,10 @@
 import { apiFetch, getApiBaseUrl } from "@/services/api/client";
-import type {
-  GeneralSettingsResponse,
-  NotificationPreferencesResponse,
-  UpdateGeneralSettingsPayload,
-  UpdateNotificationPreferencesPayload,
+import {
+  DEFAULT_BUSINESS_HOURS,
+  type GeneralSettingsResponse,
+  type NotificationPreferencesResponse,
+  type UpdateGeneralSettingsPayload,
+  type UpdateNotificationPreferencesPayload,
 } from "../types/settingsTypes";
 
 const SETTINGS_STORAGE_KEY = "vitas-settings-fallback.v1";
@@ -58,7 +59,7 @@ export async function updateGeneralSettings(
         timezone: payload.timezone ?? cached?.settings.timezone ?? "Asia/Baghdad",
         language: payload.language ?? cached?.settings.language ?? "en",
         businessHours:
-          payload.businessHours ?? cached?.settings.businessHours ?? [],
+          payload.businessHours ?? cached?.settings.businessHours ?? DEFAULT_BUSINESS_HOURS,
       },
     };
     writeFallback("general", next);

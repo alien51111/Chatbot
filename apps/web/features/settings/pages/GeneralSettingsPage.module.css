@@ -264,12 +264,18 @@
   padding-top: var(--space-sm);
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-sm);
 }
 
 .saveMessage {
   font-size: var(--font-size-sm);
-  color: var(--text-secondary);
+  color: #146c35;
+}
+
+.saveError {
+  font-size: var(--font-size-sm);
+  color: #c0392b;
 }
 
 .saveBtn:disabled {
@@ -278,13 +284,16 @@
 }
 
 .saveBtn {
-  padding: var(--space-md) var(--space-3xl);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-sm) var(--space-xl);
   background: var(--brand-primary);
   color: var(--sidebar-active-text);
   border: none;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   font-size: var(--font-size-md);
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   transition: background var(--transition-fast);
 }

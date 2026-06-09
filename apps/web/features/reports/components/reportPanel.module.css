@@ -295,14 +295,18 @@
   color: #1a1a1a;
 }
 
-/* Bordered table container with internal scroll so the modal does not grow with row count */
+/* Bordered table container with fixed height and internal scroll */
 .tableInPanel {
+  --table-panel-height: min(400px, 48vh);
+  width: 100%;
+  height: var(--table-panel-height);
+  min-height: var(--table-panel-height);
   background: #fff;
   border: 1px solid #e5e5e0;
   border-radius: 14px;
-  max-height: min(320px, 42vh);
   overflow-y: auto;
   overflow-x: auto;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -310,6 +314,7 @@
   position: sticky;
   top: 0;
   z-index: 2;
+  background: #1f241c;
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08);
 }
 
@@ -348,6 +353,9 @@
   color: #6b7280;
   font-style: italic;
   padding: var(--space-xl) !important;
+  height: calc(var(--table-panel-height) - 3rem);
+  vertical-align: middle;
+  box-sizing: border-box;
 }
 
 .badge {
@@ -483,94 +491,6 @@
   font-size: 1.5rem;
   font-weight: 700;
   color: #1a1a1a;
-}
-
-.funnelWrap {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.funnelWrapCompact {
-  gap: 0.5rem;
-}
-
-.funnelStep {
-  background: #fff;
-  border: 1px solid #e5e5e0;
-  border-radius: 12px;
-  padding: 0.75rem 0.9rem;
-}
-
-.funnelStepMeta {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  margin-bottom: 0.45rem;
-}
-
-.funnelStepIndex {
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: 999px;
-  background: rgba(201, 214, 60, 0.25);
-  color: #3d4f08;
-  font-size: 0.75rem;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.funnelStepText {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-}
-
-.funnelStepLabel {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: #1a1a1a;
-}
-
-.funnelStepSub {
-  font-size: 0.75rem;
-  color: #6b6b66;
-}
-
-.funnelStepTotal {
-  font-size: 1.125rem;
-  font-weight: 700;
-  color: #1a1a1a;
-  flex-shrink: 0;
-}
-
-.funnelTrack {
-  height: 0.45rem;
-  border-radius: 999px;
-  background: #eceee8;
-  overflow: hidden;
-}
-
-.funnelFill {
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #b8c736, #c9d63c);
-  min-width: 0;
-  transition: width 0.25s ease;
-}
-
-.funnelChannels {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
-  margin-top: 0.45rem;
-  font-size: 0.75rem;
-  color: #6b6b66;
 }
 
 .heatmapCard {
@@ -732,6 +652,7 @@
 }
 
 [data-theme="dark"] .tableInPanel thead th {
+  background: #1f241c;
   box-shadow: 0 1px 0 var(--content-border);
 }
 
@@ -757,15 +678,12 @@
   background: rgba(201, 214, 60, 0.2);
 }
 
-[data-theme="dark"] .funnelStep,
 [data-theme="dark"] .heatmapCard,
 [data-theme="dark"] .chartEmpty {
   background: var(--content-bg-card);
   border-color: var(--content-border);
 }
 
-[data-theme="dark"] .funnelStepLabel,
-[data-theme="dark"] .funnelStepTotal,
 [data-theme="dark"] .heatmapCellVal {
   color: var(--text-primary);
 }

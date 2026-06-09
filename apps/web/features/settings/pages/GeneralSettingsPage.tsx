@@ -6,6 +6,7 @@ import styles from "./GeneralSettingsPage.module.css";
 import { ChevronDownIcon, UploadCloudIcon } from "@/components/icons";
 import { firstGraphicLetter, useCompanySettings } from "@/lib/context/CompanySettingsContext";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
+import { useTransientMessage } from "@/lib/hooks/useTransientMessage";
 import { DAY_KEYS, type AppLocale } from "@/lib/i18n/translations";
 import {
   useGeneralSettingsQuery,
@@ -60,7 +61,8 @@ export default function GeneralSettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [hours, setHours] = useState<DayState[]>(() => hoursFromApi(DEFAULT_BUSINESS_HOURS));
   const [timezone, setTimezone] = useState("Asia/Baghdad");
-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const { message: saveMessage, show: showSaveMessage, clear: clearSaveMessage } = useTransientMessage();
   const {
     companyName,
     companyLogo,
@@ -101,7 +103,8 @@ export default function GeneralSettingsPage() {
   };
 
   const onSave = async () => {
-    setSaveMessage(null);
+    clearSaveMessage();
+    setSaveError(null);
     try {
       await updateMutation.mutateAsync({
         companyName,
@@ -110,9 +113,9 @@ export default function GeneralSettingsPage() {
         language: locale,
         businessHours: hoursToApi(hours),
       });
-      setSaveMessage(t("general.saved"));
+      showSaveMessage(t("general.saved"));
     } catch {
-      setSaveMessage(t("general.saveError"));
+      setSaveError(t("general.saveError"));
     }
   };
 
@@ -289,6 +292,7 @@ export default function GeneralSettingsPage() {
 
       <div className={styles.footerActions}>
         {saveMessage ? <p className={styles.saveMessage}>{saveMessage}</p> : null}
+        {saveError ? <p className={styles.saveError}>{saveError}</p> : null}
         <button
           type="button"
           className={styles.saveBtn}

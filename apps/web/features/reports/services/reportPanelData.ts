@@ -310,9 +310,9 @@ export type MonthlyReportSnapshot = {
 };
 
 export function defaultReportFilters(): ReportFilters {
-  const now = new Date();
-  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const year = new Date().getUTCFullYear();
+  const start = new Date(Date.UTC(year, 0, 1));
+  const end = new Date(Date.UTC(year + 1, 0, 1));
   return {
     startISO: start.toISOString().slice(0, 10),
     endISO: end.toISOString().slice(0, 10),
@@ -500,93 +500,6 @@ export function getPdfPeakHoursHeatmap(filters: ReportFilters): { grid: number[]
   }
   const max = Math.max(1, ...grid.flat());
   return { grid, max };
-}
-
-export type PdfFunnelRow = {
-  stage: string;
-  whatsapp: number;
-  facebook: number;
-  instagram: number;
-  total: number;
-  pctDisplay: string;
-};
-
-export function getPdfQualificationFunnel(filters: ReportFilters): PdfFunnelRow[] {
-  const start = parseISODateUTC(filters.startISO);
-  const end = parseISODateUTC(filters.endISO);
-
-  const convsFiltered = ALL_PLATFORM_CONVERSATIONS.filter(
-    (c) => inClosedDateRange(convOccurredAt(c), start, end) && channelMatchesConversation(c, filters.channel)
-  );
-
-  const applicantsFiltered = QUALIFICATION_APPLICANTS.filter(
-    (a) => inClosedDateRange(applicantOccurredAt(a), start, end) && channelMatchesApplicant(a, filters.channel)
-  );
-
-  type Ch = "WhatsApp" | "Facebook" | "Instagram";
-  const entered = (ch: Ch) => convsFiltered.filter((c) => c.channel === ch).length;
-  const completed = (ch: Ch) => applicantsFiltered.filter((a) => a.channel === ch && a.status !== "Pending").length;
-  const qualifiedC = (ch: Ch) => applicantsFiltered.filter((a) => a.channel === ch && a.status === "Qualified").length;
-  const loanAcc = (ch: Ch) =>
-    applicantsFiltered.filter((a) => a.channel === ch && a.status === "Qualified" && a.loanOfferAccepted).length;
-
-  const waE = entered("WhatsApp");
-  const fbE = entered("Facebook");
-  const igE = entered("Instagram");
-  const enteredTotal = waE + fbE + igE;
-
-  const pctOfEntered = (total: number) =>
-    enteredTotal > 0 ? `${((total / enteredTotal) * 100).toFixed(1)}%` : "—";
-
-  const cW = completed("WhatsApp");
-  const cF = completed("Facebook");
-  const cI = completed("Instagram");
-  const cTot = cW + cF + cI;
-
-  const qW = qualifiedC("WhatsApp");
-  const qF = qualifiedC("Facebook");
-  const qI = qualifiedC("Instagram");
-  const qTot = qW + qF + qI;
-
-  const lW = loanAcc("WhatsApp");
-  const lF = loanAcc("Facebook");
-  const lI = loanAcc("Instagram");
-  const lTot = lW + lF + lI;
-
-  return [
-    {
-      stage: "Entered flow",
-      whatsapp: waE,
-      facebook: fbE,
-      instagram: igE,
-      total: enteredTotal,
-      pctDisplay: "100%",
-    },
-    {
-      stage: "Completed qualification",
-      whatsapp: cW,
-      facebook: cF,
-      instagram: cI,
-      total: cTot,
-      pctDisplay: pctOfEntered(cTot),
-    },
-    {
-      stage: "Qualified",
-      whatsapp: qW,
-      facebook: qF,
-      instagram: qI,
-      total: qTot,
-      pctDisplay: pctOfEntered(qTot),
-    },
-    {
-      stage: "Loan accepted",
-      whatsapp: lW,
-      facebook: lF,
-      instagram: lI,
-      total: lTot,
-      pctDisplay: pctOfEntered(lTot),
-    },
-  ];
 }
 
 export function reportTabForCardIndex(index: number): ReportTabId {

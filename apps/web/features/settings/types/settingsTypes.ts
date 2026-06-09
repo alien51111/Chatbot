@@ -44,10 +44,10 @@ export const TIMEZONE_OPTIONS = [
 
 export const DEFAULT_BUSINESS_HOURS: BusinessHourDay[] = [
   { day: 0, on: false, start: "09:00", end: "17:00" },
-  { day: 1, on: true, start: "09:00", end: "17:00" },
-  { day: 2, on: true, start: "09:00", end: "17:00" },
-  { day: 3, on: true, start: "09:00", end: "17:00" },
-  { day: 4, on: true, start: "09:00", end: "17:00" },
+  { day: 1, on: false, start: "09:00", end: "17:00" },
+  { day: 2, on: false, start: "09:00", end: "17:00" },
+  { day: 3, on: false, start: "09:00", end: "17:00" },
+  { day: 4, on: false, start: "09:00", end: "17:00" },
   { day: 5, on: false, start: "09:00", end: "17:00" },
   { day: 6, on: false, start: "09:00", end: "17:00" },
 ];
