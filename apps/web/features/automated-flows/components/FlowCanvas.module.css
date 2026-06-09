@@ -508,18 +508,11 @@
   box-shadow: var(--shadow-md, 0 4px 14px rgba(0, 0, 0, 0.08));
 }
 
-.zoomHintRf {
-  position: absolute;
-  top: var(--space-md, 12px);
-  left: var(--space-md, 12px);
-  z-index: 10;
-  margin: 0;
-  max-width: min(340px, 46vw);
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--text-tertiary);
-  line-height: 1.35;
-  pointer-events: none;
+.zoomHudDivider {
+  width: 1px;
+  align-self: stretch;
+  margin: 4px 2px;
+  background: var(--content-border, #ebebeb);
 }
 
 .flowLegendRf {
@@ -865,10 +858,6 @@
 }
 
 @media (max-width: 640px) {
-  .zoomHintRf {
-    display: none;
-  }
-
   .flowLegendRf {
     display: none;
   }

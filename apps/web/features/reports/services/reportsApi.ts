@@ -82,18 +82,6 @@ export type ReportVolumePoint = {
   conversations: number;
 };
 
-export type ReportFunnelStageKey = "entered" | "completed" | "qualified" | "loanAccepted";
-
-export type ReportPdfFunnelRow = {
-  stageKey: ReportFunnelStageKey;
-  stage: string;
-  whatsapp: number;
-  facebook: number;
-  instagram: number;
-  total: number;
-  pctDisplay: string;
-};
-
 export type ReportsSnapshot = {
   filters: ReportFilters;
   rangeLabel: string;
@@ -119,7 +107,6 @@ export type ReportsSnapshot = {
   agentRows: ReportAgentRow[];
   pdfChannelCards: ReportPdfChannelCard[];
   peakHoursHeatmap: { grid: number[][]; max: number };
-  qualificationFunnel: ReportPdfFunnelRow[];
   generatedAt: string;
 };
 

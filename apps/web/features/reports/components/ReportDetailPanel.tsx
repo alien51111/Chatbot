@@ -8,7 +8,6 @@ import {
 import type { ReportAgentRow, ReportsSnapshot } from "@/features/reports/services/reportsApi";
 import { downloadExcelCompatibleCsv } from "@/features/reports/services/exportTableExcel";
 import { ReportPeakHeatmap } from "@/features/reports/components/ReportPeakHeatmap";
-import { ReportQualificationFunnel } from "@/features/reports/components/ReportQualificationFunnel";
 import { ReportVolumeChart } from "@/features/reports/components/ReportVolumeChart";
 import { DownloadIcon } from "@/components/icons";
 import { InfoHint } from "@/components/InfoHint";
@@ -169,7 +168,6 @@ export function ReportDetailPanel({
   const conversationBars = report?.conversationBars ?? [];
   const conversionLine = report?.conversionLine ?? [];
   const volumeSeries = report?.volumeSeries ?? [];
-  const qualificationFunnel = report?.qualificationFunnel ?? [];
   const peakHoursHeatmap = report?.peakHoursHeatmap ?? { grid: [], max: 1 };
   const funnel = report?.funnel;
   const maxBar =
@@ -539,30 +537,30 @@ export function ReportDetailPanel({
               </div>
 
               {funnel ? (
-                <div className={styles.funnelGrid}>
-                  <article className={styles.funnelCard}>
-                    <span className={styles.funnelLab}>{t("reports.table.assessed")}</span>
-                    <span className={styles.funnelVal}>{formatInt(funnel.assessed)}</span>
-                  </article>
-                  <article className={styles.funnelCard}>
-                    <span className={styles.funnelLab}>{t("reports.kpi.qualifiedLeads")}</span>
-                    <span className={styles.funnelVal}>{formatInt(funnel.qualified)}</span>
-                  </article>
-                  <article className={styles.funnelCard}>
-                    <span className={styles.funnelLab}>{t("reports.chart.notQualified")}</span>
-                    <span className={styles.funnelVal}>{formatInt(funnel.notQualified)}</span>
-                  </article>
-                  <article className={styles.funnelCard}>
-                    <span className={styles.funnelLab}>{t("qual.stat.pending")}</span>
-                    <span className={styles.funnelVal}>{formatInt(funnel.pending)}</span>
-                  </article>
-                </div>
-              ) : null}
-
-              {qualificationFunnel.length > 0 ? (
                 <section className={styles.tableSection}>
-                  <SectionTitleWithHint title={t("reports.funnel.title")} hintKey="reports.hint.overviewFunnel" />
-                  <ReportQualificationFunnel rows={qualificationFunnel} />
+                  <SectionTitleWithHint title={t("reports.outcomes.title")} hintKey="reports.hint.outcomes" />
+                  <div className={styles.funnelGrid}>
+                    <article className={styles.funnelCard}>
+                      <span className={styles.funnelLab}>{t("reports.table.assessed")}</span>
+                      <span className={styles.funnelVal}>{formatInt(funnel.assessed)}</span>
+                    </article>
+                    <article className={styles.funnelCard}>
+                      <span className={styles.funnelLab}>{t("reports.kpi.qualifiedLeads")}</span>
+                      <span className={styles.funnelVal}>{formatInt(funnel.qualified)}</span>
+                    </article>
+                    <article className={styles.funnelCard}>
+                      <span className={styles.funnelLab}>{t("reports.chart.notQualified")}</span>
+                      <span className={styles.funnelVal}>{formatInt(funnel.notQualified)}</span>
+                    </article>
+                    <article className={styles.funnelCard}>
+                      <span className={styles.funnelLab}>{t("qual.stat.pending")}</span>
+                      <span className={styles.funnelVal}>{formatInt(funnel.pending)}</span>
+                    </article>
+                    <article className={styles.funnelCard}>
+                      <span className={styles.funnelLab}>{t("reports.outcomes.loanAccepted")}</span>
+                      <span className={styles.funnelVal}>{formatInt(funnel.offerAccepted)}</span>
+                    </article>
+                  </div>
                 </section>
               ) : null}
 

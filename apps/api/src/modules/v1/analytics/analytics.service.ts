@@ -791,77 +791,6 @@ export class AnalyticsService extends TenantAwareService {
     }
     const peakMax = Math.max(1, ...peakGrid.flat());
 
-    const entered = (ch: 'WhatsApp' | 'Facebook' | 'Instagram') =>
-      convsFiltered.filter((row) => channelLabel(row.channel) === ch).length;
-    const completed = (ch: 'WhatsApp' | 'Facebook' | 'Instagram') =>
-      leadsFiltered.filter(
-        (lead) => channelLabel(lead.channel ?? '') === ch && lead.qualification_status !== 'pending',
-      ).length;
-    const qualifiedC = (ch: 'WhatsApp' | 'Facebook' | 'Instagram') =>
-      leadsFiltered.filter(
-        (lead) => channelLabel(lead.channel ?? '') === ch && lead.qualification_status === 'qualified',
-      ).length;
-    const loanAcc = (ch: 'WhatsApp' | 'Facebook' | 'Instagram') =>
-      leadsFiltered.filter(
-        (lead) =>
-          channelLabel(lead.channel ?? '') === ch &&
-          lead.qualification_status === 'qualified' &&
-          lead.loan_offer_accepted,
-      ).length;
-
-    const waE = entered('WhatsApp');
-    const fbE = entered('Facebook');
-    const igE = entered('Instagram');
-    const enteredTotal = waE + fbE + igE;
-    const pctOfEntered = (total: number) =>
-      enteredTotal > 0 ? `${((total / enteredTotal) * 100).toFixed(1)}%` : '—';
-
-    const completedTotal =
-      completed('WhatsApp') + completed('Facebook') + completed('Instagram');
-    const qualifiedTotal =
-      qualifiedC('WhatsApp') + qualifiedC('Facebook') + qualifiedC('Instagram');
-    const loanTotal =
-      loanAcc('WhatsApp') + loanAcc('Facebook') + loanAcc('Instagram');
-
-    const qualificationFunnel = [
-      {
-        stageKey: 'entered',
-        stage: 'Entered flow',
-        whatsapp: waE,
-        facebook: fbE,
-        instagram: igE,
-        total: enteredTotal,
-        pctDisplay: '100%',
-      },
-      {
-        stageKey: 'completed',
-        stage: 'Completed qualification',
-        whatsapp: completed('WhatsApp'),
-        facebook: completed('Facebook'),
-        instagram: completed('Instagram'),
-        total: completedTotal,
-        pctDisplay: pctOfEntered(completedTotal),
-      },
-      {
-        stageKey: 'qualified',
-        stage: 'Qualified',
-        whatsapp: qualifiedC('WhatsApp'),
-        facebook: qualifiedC('Facebook'),
-        instagram: qualifiedC('Instagram'),
-        total: qualifiedTotal,
-        pctDisplay: pctOfEntered(qualifiedTotal),
-      },
-      {
-        stageKey: 'loanAccepted',
-        stage: 'Loan accepted',
-        whatsapp: loanAcc('WhatsApp'),
-        facebook: loanAcc('Facebook'),
-        instagram: loanAcc('Instagram'),
-        total: loanTotal,
-        pctDisplay: pctOfEntered(loanTotal),
-      },
-    ];
-
     const volumeSeries = buildVolumeSeries(
       conversations,
       start,
@@ -905,7 +834,6 @@ export class AnalyticsService extends TenantAwareService {
         agentRows,
         pdfChannelCards,
         peakHoursHeatmap: { grid: peakGrid, max: peakMax },
-        qualificationFunnel,
         generatedAt: new Date().toISOString(),
       },
     };

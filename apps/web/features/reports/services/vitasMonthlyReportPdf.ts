@@ -32,6 +32,160 @@ const TABLE_BORDER: [number, number, number] = [216, 216, 212];
 const ROW_ALT: [number, number, number] = [249, 249, 247];
 const FOOTER_ROW: [number, number, number] = [237, 240, 232];
 
+/** Fixed table body height — mirrors the report panel scroll area (~400px). */
+const PDF_TABLE_HDR_H = 8.5;
+const PDF_TABLE_ROW_H = 6.8;
+const PDF_TABLE_BODY_H = 55;
+
+type PdfTableAlign = "left" | "center" | "right";
+
+type DrawFixedPdfTableOpts = {
+  doc: jsPDF;
+  left: number;
+  width: number;
+  top: number;
+  headers: string[];
+  colWidths: number[];
+  colAligns: PdfTableAlign[];
+  rows: string[][];
+  emptyMessage?: string;
+  footerRow?: string[];
+  bodyHeight?: number;
+};
+
+function drawFixedPdfTable(opts: DrawFixedPdfTableOpts): number {
+  const {
+    doc,
+    left,
+    width,
+    top,
+    headers,
+    colWidths,
+    colAligns,
+    rows,
+    emptyMessage = "No data for selected filters.",
+    footerRow,
+    bodyHeight = PDF_TABLE_BODY_H,
+  } = opts;
+
+  const colX = columnLefts(left, colWidths);
+  const footerH = footerRow ? PDF_TABLE_ROW_H : 0;
+  const totalH = PDF_TABLE_HDR_H + bodyHeight + footerH;
+
+  doc.setFillColor(...DARK);
+  doc.rect(left, top, width, PDF_TABLE_HDR_H, "F");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7);
+  headers.forEach((h, i) =>
+    pdfCell(doc, h, colX[i]!, colWidths[i]!, top + 5.8, colAligns[i]!, 7, LIME),
+  );
+
+  let y = top + PDF_TABLE_HDR_H;
+  doc.setDrawColor(...TABLE_BORDER);
+  doc.setLineWidth(0.15);
+  doc.line(left, y, left + width, y);
+
+  doc.setFillColor(...WHITE);
+  doc.rect(left, y, width, bodyHeight, "F");
+
+  const maxVisibleRows = Math.max(1, Math.floor(bodyHeight / PDF_TABLE_ROW_H));
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(...CHARCOAL);
+  doc.setLineWidth(0.1);
+
+  if (rows.length === 0) {
+    pdfCell(doc, emptyMessage, left, width, y + bodyHeight / 2 + 1, "center", 8, GRAY);
+  } else {
+    const visible = rows.slice(0, maxVisibleRows);
+    visible.forEach((rowCells, ri) => {
+      const rowY = y + ri * PDF_TABLE_ROW_H;
+      if (ri % 2 === 1) {
+        doc.setFillColor(...ROW_ALT);
+        doc.rect(left, rowY, width, PDF_TABLE_ROW_H, "F");
+      }
+      rowCells.forEach((cell, i) =>
+        pdfCell(doc, cell, colX[i]!, colWidths[i]!, rowY + 4.9, colAligns[i]!, 8),
+      );
+      doc.line(left, rowY + PDF_TABLE_ROW_H, left + width, rowY + PDF_TABLE_ROW_H);
+    });
+
+    if (rows.length > maxVisibleRows) {
+      doc.setFontSize(6.5);
+      doc.setTextColor(...GRAY);
+      doc.text(
+        `Showing ${maxVisibleRows} of ${rows.length} rows`,
+        left + width - 2,
+        y + bodyHeight - 2,
+        { align: "right" as unknown as undefined },
+      );
+    }
+  }
+
+  y += bodyHeight;
+
+  if (footerRow) {
+    doc.setFillColor(...FOOTER_ROW);
+    doc.rect(left, y, width, PDF_TABLE_ROW_H, "F");
+    doc.setLineWidth(0.25);
+    doc.line(left, y, left + width, y);
+    doc.setLineWidth(0.1);
+    doc.setFont("helvetica", "bold");
+    footerRow.forEach((cell, i) =>
+      pdfCell(doc, cell, colX[i]!, colWidths[i]!, y + 4.9, colAligns[i]!, 8),
+    );
+    doc.line(left, y + PDF_TABLE_ROW_H, left + width, y + PDF_TABLE_ROW_H);
+    y += PDF_TABLE_ROW_H;
+  }
+
+  doc.setDrawColor(...TABLE_BORDER);
+  doc.setLineWidth(0.2);
+  doc.rect(left, top, width, totalH, "S");
+
+  return top + totalH;
+}
+
+type KpiCardData = {
+  t: string;
+  v: string;
+  tr: string;
+  ok: boolean;
+};
+
+function drawKpiCard(
+  doc: jsPDF,
+  x: number,
+  cardY: number,
+  w: number,
+  h: number,
+  kpi: KpiCardData,
+): void {
+  const pad = 4;
+  const innerW = Math.max(8, w - pad - 2);
+
+  doc.setDrawColor(226, 226, 222);
+  doc.setFillColor(255, 255, 255);
+  doc.roundedRect(x, cardY, w, h, 2, 2, "FD");
+  doc.setFillColor(...BAR_LIME);
+  doc.rect(x, cardY, 1.4, h, "F");
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(5.8);
+  doc.setTextColor(...GRAY);
+  const labelLines = doc.splitTextToSize(kpi.t, innerW).slice(0, 2);
+  doc.text(labelLines, x + pad, cardY + 6);
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(12.5);
+  doc.setTextColor(...CHARCOAL);
+  doc.text(kpi.v, x + pad, cardY + 16);
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(6.8);
+  doc.setTextColor(kpi.ok ? GREEN[0]! : RED[0]!, kpi.ok ? GREEN[1]! : RED[1]!, kpi.ok ? GREEN[2]! : RED[2]!);
+  const trendLines = doc.splitTextToSize(kpi.tr, innerW).slice(0, 2);
+  doc.text(trendLines, x + pad, cardY + h - 2.5);
+}
+
 /** Left offset of each column (widths must sum to table inner width). */
 function columnLefts(start: number, widths: number[]): number[] {
   const xs: number[] = [];
@@ -76,7 +230,7 @@ export function downloadVitasMonthlySummaryPdf(snapshot: ReportsSnapshot, locale
   const agentRows = report.agentRows;
   const channelCards = report.pdfChannelCards;
   const heatmap = report.peakHoursHeatmap;
-  const funnelRows = report.qualificationFunnel;
+  const funnel = report.funnel;
 
   const start = new Date(`${report.filters.startISO}T00:00:00Z`);
   const end = new Date(`${report.filters.endISO}T00:00:00Z`);
@@ -126,9 +280,11 @@ export function downloadVitasMonthlySummaryPdf(snapshot: ReportsSnapshot, locale
   doc.line(margin, y, pageW - margin, y);
   y += 9;
 
-  const kpiW = (pageW - 2 * margin - 9) / 4;
-  const kpiH = 28;
-  const kpis = [
+  const kpiGap = 3;
+  const kpiCols = 2;
+  const kpiCardW = (pageW - 2 * margin - kpiGap) / kpiCols;
+  const kpiCardH = 30;
+  const kpis: KpiCardData[] = [
     {
       t: "TOTAL CONVERSATIONS",
       v: nf(report.kpi.totalConversations),
@@ -154,28 +310,16 @@ export function downloadVitasMonthlySummaryPdf(snapshot: ReportsSnapshot, locale
       ok: report.kpi.responseTrend.up !== report.kpi.responseTrend.positiveIsGood,
     },
   ];
-  for (let i = 0; i < 4; i++) {
-    const x = margin + i * (kpiW + 3);
-    doc.setDrawColor(226, 226, 222);
-    doc.setFillColor(255, 255, 255);
-    doc.roundedRect(x, y, kpiW, kpiH, 2, 2, "FD");
-    doc.setFillColor(...BAR_LIME);
-    doc.rect(x, y, 1.4, kpiH, "F");
+  for (let i = 0; i < kpis.length; i++) {
+    const col = i % kpiCols;
+    const row = Math.floor(i / kpiCols);
+    const x = margin + col * (kpiCardW + kpiGap);
+    const cardY = y + row * (kpiCardH + kpiGap);
     const k = kpis[i];
     if (!k) continue;
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(6.2);
-    doc.setTextColor(...GRAY);
-    doc.text(k.t, x + 4, y + 7);
-    doc.setFontSize(13);
-    doc.setTextColor(...CHARCOAL);
-    doc.text(k.v, x + 4, y + 16);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(7.5);
-    doc.setTextColor(k.ok ? GREEN[0]! : RED[0]!, k.ok ? GREEN[1]! : RED[1]!, k.ok ? GREEN[2]! : RED[2]!);
-    doc.text(k.tr, x + 4, y + 23);
+    drawKpiCard(doc, x, cardY, kpiCardW, kpiCardH, k);
   }
-  y += kpiH + 11;
+  y += kpiCols * kpiCardH + kpiGap + 11;
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.5);
@@ -261,70 +405,27 @@ export function downloadVitasMonthlySummaryPdf(snapshot: ReportsSnapshot, locale
   const tblL = margin;
   const tblW = pageW - 2 * margin;
   const agentW = [56, 22, 22, 22, 34, 26];
-  const agentX = columnLefts(tblL, agentW);
-  const hdrH = 8.5;
-  const rowH = 6.8;
-  const tblTop = y;
-
-  doc.setFillColor(...DARK);
-  doc.rect(tblL, tblTop, tblW, hdrH, "F");
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(7);
   const agentHdr = ["Agent name", "Conv.", "Res.", "Esc.", "Avg. resp.", "Qual. %"];
-  const agentHdrAlign: Array<"left" | "center" | "right"> = ["left", "right", "right", "right", "center", "right"];
-  agentHdr.forEach((h, i) =>
-    pdfCell(doc, h, agentX[i]!, agentW[i]!, tblTop + 5.8, agentHdrAlign[i]!, 7, LIME)
-  );
-  y = tblTop + hdrH;
-  doc.setDrawColor(...TABLE_BORDER);
-  doc.setLineWidth(0.15);
-  doc.line(tblL, y, tblL + tblW, y);
+  const agentHdrAlign: PdfTableAlign[] = ["left", "right", "right", "right", "center", "right"];
 
-  doc.setDrawColor(...TABLE_BORDER);
-  doc.setLineWidth(0.1);
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(...CHARCOAL);
+  const agentDataRows = agentRows.map((r) => [
+    r.agent,
+    String(r.conversations),
+    String(r.resolved),
+    String(r.escalated),
+    r.avgResponseLabel,
+    `${r.qualificationRatePct}%`,
+  ]);
 
-  if (agentRows.length === 0) {
-    doc.setFillColor(...WHITE);
-    doc.rect(tblL, y, tblW, rowH + 1, "F");
-    doc.line(tblL, y + rowH + 1, tblL + tblW, y + rowH + 1);
-    pdfCell(doc, "No agent assignments in range for selected filters.", tblL, tblW, y + 4.8, "left", 8, GRAY);
-    y += rowH + 1;
-  } else {
-    agentRows.forEach((r, ri) => {
-      if (ri % 2 === 1) {
-        doc.setFillColor(...ROW_ALT);
-        doc.rect(tblL, y, tblW, rowH, "F");
-      }
-      const rowCells = [
-        r.agent,
-        String(r.conversations),
-        String(r.resolved),
-        String(r.escalated),
-        r.avgResponseLabel,
-        `${r.qualificationRatePct}%`,
-      ];
-      const rowAlign: Array<"left" | "center" | "right"> = ["left", "right", "right", "right", "center", "right"];
-      rowCells.forEach((cell, i) => pdfCell(doc, cell, agentX[i]!, agentW[i]!, y + 4.9, rowAlign[i]!, 8));
-      doc.line(tblL, y + rowH, tblL + tblW, y + rowH);
-      y += rowH;
-    });
-
+  let agentFooter: string[] | undefined;
+  if (agentRows.length > 0) {
     const sumC = agentRows.reduce((a, r) => a + r.conversations, 0);
     const sumR = agentRows.reduce((a, r) => a + r.resolved, 0);
     const sumE = agentRows.reduce((a, r) => a + r.escalated, 0);
     const wMin = sumC > 0 ? agentRows.reduce((a, r) => a + r.avgResponseMin * r.conversations, 0) / sumC : 0;
     const wQ =
       sumC > 0 ? Math.round(agentRows.reduce((a, r) => a + r.qualificationRatePct * r.conversations, 0) / sumC) : 0;
-
-    doc.setFillColor(...FOOTER_ROW);
-    doc.rect(tblL, y, tblW, rowH, "F");
-    doc.setLineWidth(0.25);
-    doc.line(tblL, y, tblL + tblW, y);
-    doc.setLineWidth(0.1);
-    doc.setFont("helvetica", "bold");
-    const footCells = [
+    agentFooter = [
       "Total / avg.",
       String(sumC),
       String(sumR),
@@ -332,15 +433,20 @@ export function downloadVitasMonthlySummaryPdf(snapshot: ReportsSnapshot, locale
       formatResponseDuration(wMin),
       `${wQ}%`,
     ];
-    const footAlign: Array<"left" | "center" | "right"> = ["left", "right", "right", "right", "center", "right"];
-    footCells.forEach((cell, i) => pdfCell(doc, cell, agentX[i]!, agentW[i]!, y + 4.9, footAlign[i]!, 8));
-    doc.line(tblL, y + rowH, tblL + tblW, y + rowH);
-    y += rowH;
   }
 
-  doc.setDrawColor(...TABLE_BORDER);
-  doc.setLineWidth(0.2);
-  doc.rect(tblL, tblTop, tblW, y - tblTop, "S");
+  y = drawFixedPdfTable({
+    doc,
+    left: tblL,
+    width: tblW,
+    top: y,
+    headers: agentHdr,
+    colWidths: agentW,
+    colAligns: agentHdrAlign,
+    rows: agentDataRows,
+    emptyMessage: "No agent assignments in range for selected filters.",
+    footerRow: agentFooter,
+  });
 
   y += 8;
 
@@ -455,53 +561,30 @@ export function downloadVitasMonthlySummaryPdf(snapshot: ReportsSnapshot, locale
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
   doc.setTextColor(...CHARCOAL);
-  doc.text("LEAD QUALIFICATION BREAKDOWN", margin, y);
+  doc.text("LEAD OUTCOMES", margin, y);
   y += 7;
 
   const tableLeft = margin;
   const tableInnerW = pageW - 2 * margin;
-  const funW = [54, 26, 26, 26, 28, 22];
-  const funX = columnLefts(tableLeft, funW);
-  const funTblTop = y;
+  const funW = [tableInnerW * 0.68, tableInnerW * 0.32];
+  const outcomeRows = [
+    ["Assessed", nf(funnel.assessed)],
+    ["Qualified", nf(funnel.qualified)],
+    ["Not qualified", nf(funnel.notQualified)],
+    ["Pending", nf(funnel.pending)],
+    ["Loans accepted", nf(funnel.offerAccepted)],
+  ];
 
-  doc.setFillColor(...DARK);
-  doc.rect(tableLeft, funTblTop, tableInnerW, hdrH, "F");
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(6.5);
-  const funHdr = ["Qualification stage", "WhatsApp", "Facebook", "Instagram", "Total", "% of total"];
-  const funHdrAlign: Array<"left" | "center" | "right"> = ["left", "right", "right", "right", "right", "right"];
-  funHdr.forEach((h, i) =>
-    pdfCell(doc, h, funX[i]!, funW[i]!, funTblTop + 5.6, funHdrAlign[i]!, 6.5, LIME)
-  );
-  y = funTblTop + hdrH;
-  doc.setDrawColor(...TABLE_BORDER);
-  doc.setLineWidth(0.15);
-  doc.line(tableLeft, y, tableLeft + tableInnerW, y);
-
-  doc.setDrawColor(...TABLE_BORDER);
-  doc.setLineWidth(0.1);
-  doc.setFont("helvetica", "normal");
-  funnelRows.forEach((row, ri) => {
-    if (ri % 2 === 1) {
-      doc.setFillColor(...ROW_ALT);
-      doc.rect(tableLeft, y, tableInnerW, rowH, "F");
-    }
-    const cells = [
-      row.stage,
-      nf(row.whatsapp),
-      nf(row.facebook),
-      nf(row.instagram),
-      nf(row.total),
-      row.pctDisplay,
-    ];
-    cells.forEach((cell, i) => pdfCell(doc, cell, funX[i]!, funW[i]!, y + 4.9, funHdrAlign[i]!, 8));
-    doc.line(tableLeft, y + rowH, tableLeft + tableInnerW, y + rowH);
-    y += rowH;
+  y = drawFixedPdfTable({
+    doc,
+    left: tableLeft,
+    width: tableInnerW,
+    top: y,
+    headers: ["Outcome", "Count"],
+    colWidths: funW,
+    colAligns: ["left", "right"],
+    rows: outcomeRows,
   });
-
-  doc.setDrawColor(...TABLE_BORDER);
-  doc.setLineWidth(0.2);
-  doc.rect(tableLeft, funTblTop, tableInnerW, y - funTblTop, "S");
 
   y += 6;
 

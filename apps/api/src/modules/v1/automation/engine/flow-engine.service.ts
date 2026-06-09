@@ -406,9 +406,9 @@ export class FlowEngineService {
       case 'questionYesNo': {
         const yes = this.parseYesNo(input);
         nextAnswers[questionYesNoAnswerKey(node.data)] = yes;
-        const continueNode = this.resolveNext(graph, node.id, 'continue');
         const branchNode = this.resolveNext(graph, node.id, yes ? 'yes' : 'no');
-        return { answers: nextAnswers, nextNodeId: continueNode ?? branchNode };
+        const continueNode = this.resolveNext(graph, node.id, 'continue');
+        return { answers: nextAnswers, nextNodeId: branchNode ?? continueNode };
       }
       case 'questionFreeText': {
         const text = (input.text ?? '').trim();

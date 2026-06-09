@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import styles from "./PersonalInformationSettingsPage.module.css";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
+import { useTransientMessage } from "@/lib/hooks/useTransientMessage";
 import {
   useUpdatePasswordMutation,
   useUpdateProfileMutation,
@@ -21,8 +22,8 @@ export default function PersonalInformationSettingsPage() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { message, show: showMessage, clear: clearMessage } = useTransientMessage();
 
   useEffect(() => {
     setFullName(user?.fullName ?? "");
@@ -31,7 +32,7 @@ export default function PersonalInformationSettingsPage() {
 
   const saveProfile = async () => {
     setError(null);
-    setMessage(null);
+    clearMessage();
     if (!fullName.trim()) {
       setError(t("settings.personal.nameRequired"));
       return;
@@ -42,7 +43,7 @@ export default function PersonalInformationSettingsPage() {
         fullName: fullName.trim(),
       });
       updateUser(result.user);
-      setMessage(t("settings.personal.profileSaved"));
+      showMessage(t("settings.personal.profileSaved"));
     } catch (err) {
       setError(getApiErrorMessage(err, t("settings.personal.nameRequired")));
     }
@@ -50,7 +51,7 @@ export default function PersonalInformationSettingsPage() {
 
   const changePassword = async () => {
     setError(null);
-    setMessage(null);
+    clearMessage();
     if (!currentPassword || !newPassword) {
       setError(t("settings.personal.passwordRequired"));
       return;
@@ -72,7 +73,7 @@ export default function PersonalInformationSettingsPage() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setMessage(t("settings.personal.passwordUpdated"));
+      showMessage(t("settings.personal.passwordUpdated"));
     } catch (err) {
       setError(getApiErrorMessage(err, t("settings.personal.passwordRequired")));
     }

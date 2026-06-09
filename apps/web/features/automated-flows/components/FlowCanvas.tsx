@@ -37,6 +37,7 @@ import { useLanguage } from "@/lib/i18n/LanguageContext";
 import styles from "./FlowCanvas.module.css";
 import FlowNodeEditPanel from "./FlowNodeEditPanel";
 import { PlusIcon } from "@/components/icons";
+import { InfoHint } from "@/components/InfoHint";
 import type {
   ConditionNodeData,
   EndQualifiedNodeData,
@@ -518,6 +519,7 @@ type HudProps = {
 
 function FlowOverlays(props: HudProps) {
   const { addMenuOpen, setAddMenuOpen, onFabAddKind, readOnly } = props;
+  const { t } = useLanguage();
 
   const { zoom } = useViewport();
   const { fitView, zoomIn, zoomOut, zoomTo, screenToFlowPosition } = useReactFlow();
@@ -543,13 +545,13 @@ function FlowOverlays(props: HudProps) {
         <button type="button" className={styles.zoomFit} onClick={fitHud} aria-label="Fit entire flow in view">
           Fit
         </button>
+        <span className={styles.zoomHudDivider} aria-hidden />
+        <InfoHint
+          hint={readOnly ? t("flows.canvasHintReadOnly") : t("flows.canvasHint")}
+          label={t("flows.canvasHintAria")}
+          placement="bottom"
+        />
       </div>
-
-      <p className={styles.zoomHintRf}>
-        {readOnly
-          ? "View-only mode · Pan and zoom to explore the flow"
-          : "Drag between handles to connect · Click a linked port to unlink · Drag an arrow tip to rewire · Delete removes selected line"}
-      </p>
 
       {!readOnly ? (
       <div className={styles.fabWrap}>

@@ -6,7 +6,7 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
+import { Throttle } from '../common/decorators/throttle.decorator';
 import { RawBodyRequest } from '../common/types/raw-body.types';
 import { Public } from '../common/decorators/roles.decorator';
 import { IntegrationsService } from '../modules/v1/integrations/integrations.service';

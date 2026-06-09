@@ -666,6 +666,11 @@ export function choiceHandleId(index: number): string {
   return `choice-${index}`;
 }
 
+/** Closing message on end / endQualified / endNotQualified nodes. */
+export function readClosingMessage(data: Record<string, unknown> | undefined): string {
+  return String(data?.message ?? "").trim();
+}
+
 export function getOutputHandlesForNode(node: FlowGraphNode): string[] {
   switch (node.type) {
     case "trigger":
@@ -854,7 +859,7 @@ export function kindEditSubtitle(kind: FlowNodeKind): string {
     case "condition":
       return "Decides if the applicant qualifies based on how many Yes answers they gave.";
     case "end":
-      return "Ends the flow with an optional closing message. No qualification outcome is recorded.";
+      return "Ends the flow with a closing message. No qualification outcome is recorded.";
     case "endQualified":
       return "Marks the applicant as qualified and saves their answers to the Qualifications tab.";
     case "endNotQualified":
