@@ -168,6 +168,116 @@ function monthBuckets(start: Date, end: Date) {
   return out;
 }
 
+type MessageTimingRow = {
+  conversation_id: string;
+  sender_type: string;
+  created_at: string;
+};
+
+function firstResponseMinutesFromMessages(
+  msgs: { sender_type: string; created_at: string }[],
+): number | null {
+  let firstCustomer: number | null = null;
+  for (const m of msgs) {
+    if (m.sender_type === 'customer') {
+      firstCustomer = new Date(m.created_at).getTime();
+      break;
+    }
+  }
+  if (firstCustomer === null) return null;
+  for (const m of msgs) {
+    if (m.sender_type === 'agent' || m.sender_type === 'ai') {
+      const t = new Date(m.created_at).getTime();
+      if (t > firstCustomer) {
+        const mins = (t - firstCustomer) / 60_000;
+        if (mins >= 0 && mins <= 24 * 60) return Math.round(mins * 10) / 10;
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+function averageResponseMinutes(map: Map<string, number>, ids: string[]): number {
+  const values = ids.map((id) => map.get(id)).filter((v): v is number => v !== undefined);
+  if (values.length === 0) return 0;
+  return Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10;
+}
+
+function buildVolumeSeries(
+  conversations: ConversationRow[],
+  start: Date,
+  end: Date,
+  channelFilter: string,
+  conversationAt: (row: ConversationRow) => Date,
+) {
+  const filtered = conversations.filter(
+    (row) =>
+      inClosedDateRange(conversationAt(row), start, end) &&
+      channelMatchesConversation(row.channel, channelFilter),
+  );
+  const rangeDays = Math.max(1, Math.round((utcDayKey(end) - utcDayKey(start)) / MS_PER_DAY) + 1);
+
+  if (rangeDays <= 31) {
+    const buckets: {
+      label: string;
+      labelFull: string;
+      conversations: number;
+      dayKey: number;
+    }[] = [];
+    let cur = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()));
+    const endKey = utcDayKey(end);
+    while (utcDayKey(cur) <= endKey) {
+      buckets.push({
+        label: cur.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        labelFull: cur.toLocaleDateString('en-US', {
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+        }),
+        conversations: 0,
+        dayKey: utcDayKey(cur),
+      });
+      cur = new Date(cur.getTime() + MS_PER_DAY);
+    }
+    for (const row of filtered) {
+      const key = utcDayKey(conversationAt(row));
+      const bucket = buckets.find((b) => b.dayKey === key);
+      if (bucket) bucket.conversations += 1;
+    }
+    return buckets.map(({ label, labelFull, conversations }) => ({
+      label,
+      labelFull,
+      conversations,
+    }));
+  }
+
+  const weekCount = Math.min(12, Math.max(1, Math.ceil(rangeDays / 7)));
+  const buckets = Array.from({ length: weekCount }, (_, i) => {
+    const weekStart = new Date(start.getTime() + i * 7 * MS_PER_DAY);
+    const weekEnd = new Date(
+      Math.min(start.getTime() + (i + 1) * 7 * MS_PER_DAY - 1, end.getTime()),
+    );
+    return {
+      label: `W${i + 1}`,
+      labelFull: `${weekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${weekEnd.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`,
+      conversations: 0,
+      startKey: utcDayKey(weekStart),
+      endKey: utcDayKey(weekEnd),
+    };
+  });
+  for (const row of filtered) {
+    const key = utcDayKey(conversationAt(row));
+    const bucket = buckets.find((b) => key >= b.startKey && key <= b.endKey);
+    if (bucket) bucket.conversations += 1;
+  }
+  return buckets.map(({ label, labelFull, conversations }) => ({
+    label,
+    labelFull,
+    conversations,
+  }));
+}
+
 function classifyAgent(
   pctResolved: number,
   avgResp: number,
@@ -210,19 +320,53 @@ export class AnalyticsService extends TenantAwareService {
     return (data ?? []) as ConversationRow[];
   }
 
-  private async fetchLeads(conversationIds: Set<string>): Promise<LeadRow[]> {
+  private async fetchLeads(): Promise<LeadRow[]> {
     const { data, error } = await this.db
       .from('leads')
-      .select('id, qualification_status, loan_offer_accepted, channel, branch, location, created_at, conversation_id');
+      .select('id, qualification_status, loan_offer_accepted, channel, branch, location, created_at');
 
     if (error) {
       if (isMissingRelationError(error)) return [];
       throw error;
     }
 
-    return ((data ?? []) as (LeadRow & { conversation_id: string | null })[]).filter(
-      (row) => !row.conversation_id || conversationIds.has(row.conversation_id),
-    );
+    return (data ?? []) as LeadRow[];
+  }
+
+  private async fetchFirstResponseMinutes(
+    conversationIds: string[],
+  ): Promise<Map<string, number>> {
+    const result = new Map<string, number>();
+    if (conversationIds.length === 0) return result;
+
+    const chunkSize = 80;
+    for (let i = 0; i < conversationIds.length; i += chunkSize) {
+      const chunk = conversationIds.slice(i, i + chunkSize);
+      const { data, error } = await this.db
+        .from('messages')
+        .select('conversation_id, sender_type, created_at')
+        .in('conversation_id', chunk)
+        .order('created_at', { ascending: true });
+
+      if (error) {
+        if (isMissingRelationError(error)) continue;
+        throw error;
+      }
+
+      const byConv = new Map<string, MessageTimingRow[]>();
+      for (const row of data ?? []) {
+        const id = String(row.conversation_id);
+        if (!byConv.has(id)) byConv.set(id, []);
+        byConv.get(id)!.push(row as MessageTimingRow);
+      }
+
+      for (const [convId, msgs] of byConv) {
+        const minutes = firstResponseMinutesFromMessages(msgs);
+        if (minutes !== null) result.set(convId, minutes);
+      }
+    }
+
+    return result;
   }
 
   private async fetchAgentNames(agentIds: string[]): Promise<Map<string, string>> {
@@ -354,8 +498,7 @@ export class AnalyticsService extends TenantAwareService {
 
     try {
       const conversations = await this.fetchConversations(scopedCompanyId);
-      const conversationIds = new Set(conversations.map((row) => row.id));
-      const leads = await this.fetchLeads(conversationIds);
+      const leads = await this.fetchLeads();
 
       const convsInPeriod = this.filterConversationsByPeriod(conversations, start, end);
       const lastWeekStart = new Date(end.getTime() - 7 * MS_PER_DAY);
@@ -426,7 +569,6 @@ export class AnalyticsService extends TenantAwareService {
     const startISO = query.start ?? '2026-01-03';
     const endISO = query.end ?? new Date().toISOString().slice(0, 10);
     const channel = normalizeReportChannel(query.channel);
-    const role = query.role ?? 'All Roles';
 
     const start = parseIsoDate(startISO);
     const end = parseIsoDate(endISO);
@@ -435,31 +577,43 @@ export class AnalyticsService extends TenantAwareService {
     const prevStart = new Date(prevEnd.getTime() - (rangeDays - 1) * MS_PER_DAY);
 
     const conversations = await this.fetchConversations(scopedCompanyId);
-    const conversationIds = new Set(conversations.map((row) => row.id));
-    const leads = await this.fetchLeads(conversationIds);
+    const leads = await this.fetchLeads();
 
     const convsFiltered = this.filterConversationsByPeriod(conversations, start, end, channel);
     const convsPrev = this.filterConversationsByPeriod(conversations, prevStart, prevEnd, channel);
     const leadsFiltered = this.filterLeadsByPeriod(leads, start, end, channel);
     const leadsPrev = this.filterLeadsByPeriod(leads, prevStart, prevEnd, channel);
 
+    const responseTimes = await this.fetchFirstResponseMinutes(
+      convsFiltered.map((row) => row.id),
+    );
+    const responseTimesPrev = await this.fetchFirstResponseMinutes(
+      convsPrev.map((row) => row.id),
+    );
+
     const qualifiedLeads = leadsFiltered.filter((l) => l.qualification_status === 'qualified').length;
     const qualifiedPrev = leadsPrev.filter((l) => l.qualification_status === 'qualified').length;
     const acceptedLoans = leadsFiltered.filter(
       (l) => l.qualification_status === 'qualified' && l.loan_offer_accepted,
     ).length;
-    const acceptedPrev = leadsPrev.filter(
-      (l) => l.qualification_status === 'qualified' && l.loan_offer_accepted,
-    ).length;
 
-    const avgResponseMin =
-      convsFiltered.length === 0
+    const conversionRatePct =
+      leadsFiltered.length === 0
         ? 0
-        : Math.round(((convsFiltered.length * 4.2) / convsFiltered.length) * 10) / 10;
-    const avgRespPrev =
-      convsPrev.length === 0
+        : Math.round((qualifiedLeads / leadsFiltered.length) * 100);
+    const conversionPrevPct =
+      leadsPrev.length === 0
         ? 0
-        : Math.round(((convsPrev.length * 4.2) / convsPrev.length) * 10) / 10;
+        : Math.round((qualifiedPrev / leadsPrev.length) * 100);
+
+    const avgResponseMin = averageResponseMinutes(
+      responseTimes,
+      convsFiltered.map((row) => row.id),
+    );
+    const avgRespPrev = averageResponseMinutes(
+      responseTimesPrev,
+      convsPrev.map((row) => row.id),
+    );
 
     const funnel = {
       assessed: leadsFiltered.length,
@@ -501,7 +655,7 @@ export class AnalyticsService extends TenantAwareService {
       };
     });
 
-    const channelSet = ['WhatsApp', 'Facebook', 'Instagram', 'Website', 'App'] as const;
+    const channelSet = ['WhatsApp', 'Facebook', 'Instagram'] as const;
     const channelPerformance = channelSet
       .map((ch) => {
         const convs = convsFiltered.filter((row) => channelLabel(row.channel) === ch);
@@ -572,8 +726,10 @@ export class AnalyticsService extends TenantAwareService {
       const agent = agentNames.get(agentId) ?? 'Agent';
       const resolved = convs.filter((row) => row.status === 'resolved' || row.status === 'closed').length;
       const escalated = convs.filter((row) => row.is_escalated || row.status === 'escalated').length;
-      const avgResponse =
-        convs.length === 0 ? 0 : Math.round(((convs.length * 4.2) / convs.length) * 10) / 10;
+      const avgResponse = averageResponseMinutes(
+        responseTimes,
+        convs.map((row) => row.id),
+      );
       const pctResolved = convs.length === 0 ? 0 : Math.round((resolved / convs.length) * 100);
       const { statusLabel, statusTone } = classifyAgent(
         pctResolved,
@@ -595,18 +751,15 @@ export class AnalyticsService extends TenantAwareService {
     });
     agentRows.sort((a, b) => b.conversations - a.conversations);
 
-    const filterChips = [
-      channel === 'All' ? 'All Channels' : channel,
-      role === 'All Roles' ? 'All Roles' : role,
-    ].join(' · ');
+    const filterChips = channel === 'All' ? 'All Channels' : channel;
 
     const pdfChannelCards = (['WhatsApp', 'Facebook', 'Instagram'] as const).map((ch) => {
       const perf = channelPerformance.find((row) => row.channel === ch);
       const convs = convsFiltered.filter((row) => channelLabel(row.channel) === ch);
-      const avgMin =
-        convs.length === 0
-          ? 0
-          : Math.round(((convs.length * 4.2) / convs.length) * 10) / 10;
+      const avgMin = averageResponseMinutes(
+        responseTimes,
+        convs.map((row) => row.id),
+      );
       const rgbMap: Record<string, [number, number, number]> = {
         WhatsApp: [37, 211, 102],
         Facebook: [24, 119, 242],
@@ -663,8 +816,16 @@ export class AnalyticsService extends TenantAwareService {
     const pctOfEntered = (total: number) =>
       enteredTotal > 0 ? `${((total / enteredTotal) * 100).toFixed(1)}%` : '—';
 
+    const completedTotal =
+      completed('WhatsApp') + completed('Facebook') + completed('Instagram');
+    const qualifiedTotal =
+      qualifiedC('WhatsApp') + qualifiedC('Facebook') + qualifiedC('Instagram');
+    const loanTotal =
+      loanAcc('WhatsApp') + loanAcc('Facebook') + loanAcc('Instagram');
+
     const qualificationFunnel = [
       {
+        stageKey: 'entered',
         stage: 'Entered flow',
         whatsapp: waE,
         facebook: fbE,
@@ -673,40 +834,45 @@ export class AnalyticsService extends TenantAwareService {
         pctDisplay: '100%',
       },
       {
+        stageKey: 'completed',
         stage: 'Completed qualification',
         whatsapp: completed('WhatsApp'),
         facebook: completed('Facebook'),
         instagram: completed('Instagram'),
-        total: completed('WhatsApp') + completed('Facebook') + completed('Instagram'),
-        pctDisplay: pctOfEntered(
-          completed('WhatsApp') + completed('Facebook') + completed('Instagram'),
-        ),
+        total: completedTotal,
+        pctDisplay: pctOfEntered(completedTotal),
       },
       {
+        stageKey: 'qualified',
         stage: 'Qualified',
         whatsapp: qualifiedC('WhatsApp'),
         facebook: qualifiedC('Facebook'),
         instagram: qualifiedC('Instagram'),
-        total: qualifiedC('WhatsApp') + qualifiedC('Facebook') + qualifiedC('Instagram'),
-        pctDisplay: pctOfEntered(
-          qualifiedC('WhatsApp') + qualifiedC('Facebook') + qualifiedC('Instagram'),
-        ),
+        total: qualifiedTotal,
+        pctDisplay: pctOfEntered(qualifiedTotal),
       },
       {
+        stageKey: 'loanAccepted',
         stage: 'Loan accepted',
         whatsapp: loanAcc('WhatsApp'),
         facebook: loanAcc('Facebook'),
         instagram: loanAcc('Instagram'),
-        total: loanAcc('WhatsApp') + loanAcc('Facebook') + loanAcc('Instagram'),
-        pctDisplay: pctOfEntered(
-          loanAcc('WhatsApp') + loanAcc('Facebook') + loanAcc('Instagram'),
-        ),
+        total: loanTotal,
+        pctDisplay: pctOfEntered(loanTotal),
       },
     ];
 
+    const volumeSeries = buildVolumeSeries(
+      conversations,
+      start,
+      end,
+      channel,
+      (row) => this.conversationAt(row),
+    );
+
     return {
       report: {
-        filters: { startISO, endISO, channel, role },
+        filters: { startISO, endISO, channel },
         rangeLabel: formatRangeSubtitle(start, end),
         filterChips,
         kpi: {
@@ -714,8 +880,9 @@ export class AnalyticsService extends TenantAwareService {
           totalTrend: trendVsPrevious(convsFiltered.length, convsPrev.length, true),
           qualifiedLeads,
           qualifiedTrend: trendVsPrevious(qualifiedLeads, qualifiedPrev, true),
+          conversionRatePct,
+          conversionTrend: trendVsPrevious(conversionRatePct, conversionPrevPct, true),
           acceptedLoans,
-          acceptedTrend: trendVsPrevious(acceptedLoans, acceptedPrev, true),
           avgResponseMin,
           avgResponseLabel: formatResponseDuration(avgResponseMin),
           responseTrend: trendVsPrevious(avgResponseMin, avgRespPrev, false),
@@ -731,6 +898,7 @@ export class AnalyticsService extends TenantAwareService {
         },
         conversationBars,
         conversionLine,
+        volumeSeries,
         funnel,
         channelPerformance,
         geographic,

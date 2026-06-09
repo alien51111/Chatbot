@@ -891,7 +891,7 @@
   flex: 1;
   overflow: hidden;
   font-family: var(--font-family);
-  background: #ffffff;
+  background: var(--content-bg-card);
 }
 
 .kbEditorHeader {
@@ -901,6 +901,7 @@
   gap: var(--space-md);
   padding: var(--space-lg) var(--space-xl);
   border-bottom: 1px solid var(--content-border);
+  background: var(--content-bg-card);
 }
 
 .editorHeaderAside {
@@ -918,12 +919,6 @@
   border-radius: var(--radius-md);
   border: 1px solid rgba(76, 175, 80, 0.4);
   background: rgba(76, 175, 80, 0.08);
-}
-
-.datasetIdHint {
-  font-size: 11px;
-  color: var(--text-tertiary);
-  font-variant-numeric: tabular-nums;
 }
 
 .editorTitle {
@@ -976,7 +971,7 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  background: #ffffff;
+  background: var(--content-bg-card);
   overflow-y: auto;
 }
 
@@ -1476,4 +1471,51 @@
 .previewSendBtn:hover {
   color: var(--brand-primary);
   background: rgba(194, 205, 35, 0.1);
+}
+
+/* Right-click dataset context menu */
+.kbContextMenu {
+  position: fixed;
+  z-index: calc(var(--z-tooltip) + 2);
+  min-width: 9.5rem;
+  padding: var(--space-xs);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--content-border);
+  background: var(--content-bg-elevated);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kbContextMenuItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  padding: var(--space-sm) var(--space-md);
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.kbContextMenuItem:hover,
+.kbContextMenuItem:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.kbContextMenuItemDanger {
+  color: var(--status-not-qualified, #c53030);
+}
+
+.kbContextMenuItemDanger:hover,
+.kbContextMenuItemDanger:focus-visible {
+  background: rgba(226, 75, 74, 0.1);
 }

@@ -13,6 +13,8 @@ import type {
 import {
   DEFAULT_GREETING_TEXT,
   formatEditedNow,
+  graphEdgesFromSerialized,
+  graphNodesFromSerialized,
   rfNode,
   serializeFlow,
 } from "@/features/automated-flows/types/flowTypes";
@@ -24,6 +26,7 @@ export type ApiFlowRecord = {
   description: string;
   status: string;
   isActive: boolean;
+  priority: number;
   draftGraph: SerializedFlowPayload | null;
   platformGreeting: GreetingMessage;
   publishedVersionId: string | null;
@@ -41,6 +44,7 @@ export type UpdateFlowPayload = {
   name?: string;
   description?: string;
   isActive?: boolean;
+  priority?: number;
 };
 
 function isApiEnabled() {
@@ -62,11 +66,13 @@ function draftToDocument(flow: ApiFlowRecord, greeting: GreetingMessage): FlowDo
     id: flow.id,
     name: graph.flowName || flow.name,
     description: flow.description,
-    active: graph.isActive ?? flow.isActive,
+    /** DB column is the source of truth — draft graph may lag behind the toggle. */
+    active: flow.isActive,
+    priority: flow.priority ?? 0,
     lastEdited: formatEditedNow(),
     greeting: graph.greeting ?? greeting,
-    nodes: graph.nodes as unknown as FlowGraphNode[],
-    edges: graph.edges as unknown as FlowGraphEdge[],
+    nodes: graphNodesFromSerialized(graph.nodes),
+    edges: graphEdgesFromSerialized(graph.edges),
   };
 }
 
@@ -82,6 +88,7 @@ export function mapApiFlowToDocument(flow: ApiFlowRecord, greeting: GreetingMess
     name: flow.name,
     description: flow.description || "Describe what this flow does for your team.",
     active: flow.isActive,
+    priority: flow.priority ?? 0,
     lastEdited: formatEditedNow(),
     greeting: flow.platformGreeting ?? greeting,
     nodes: [trigger],
@@ -118,6 +125,10 @@ export async function updateFlow(flowId: string, payload: UpdateFlowPayload): Pr
     body: JSON.stringify(payload),
   });
   return res.flow;
+}
+
+export async function deleteFlow(flowId: string): Promise<{ deleted: boolean; flowId: string }> {
+  return apiFetch(`/automation/flows/${flowId}`, { method: "DELETE" });
 }
 
 export async function saveFlowDraft(
@@ -177,6 +188,21 @@ export function useUpdateFlowMutation() {
       queryClient.setQueryData<FlowsQueryResult>(queryKeys.flows.list(), (current) => {
         if (!current) return current;
         const flows = current.flows.map((item) => (item.id === flow.id ? flow : item));
+        return buildFlowsQueryResult(flows);
+      });
+    },
+  });
+}
+
+export function useDeleteFlowMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (flowId: string) => deleteFlow(flowId),
+    onSuccess: (_result, flowId) => {
+      queryClient.setQueryData<FlowsQueryResult>(queryKeys.flows.list(), (current) => {
+        if (!current) return current;
+        const flows = current.flows.filter((flow) => flow.id !== flowId);
         return buildFlowsQueryResult(flows);
       });
     },

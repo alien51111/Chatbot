@@ -26,7 +26,7 @@ function qualPeriodMaxDays(qualPeriod: Period): number {
   }
 }
 
-function filterApplicantsForQualPeriod(applicants: Applicant[], qualPeriod: Period) {
+export function filterApplicantsForQualPeriod(applicants: Applicant[], qualPeriod: Period) {
   const max = qualPeriodMaxDays(qualPeriod);
   return applicants.filter((a) => {
     const d = applicantAgeDays(a);
@@ -43,7 +43,7 @@ function bucketApplicantsForPreviousQualPeriod(applicants: Applicant[], qualPeri
   });
 }
 
-function countQualificationStatuses(applicants: Applicant[]) {
+export function countQualificationStatuses(applicants: Applicant[]) {
   let qualified = 0;
   let notQualified = 0;
   let pending = 0;
@@ -53,6 +53,17 @@ function countQualificationStatuses(applicants: Applicant[]) {
     else pending += 1;
   }
   return { qualified, notQualified, pending };
+}
+
+/** Lifetime totals for the statistics cards (not scoped to day/week/month). */
+export function getQualificationAllTimeTotals(applicants: Applicant[]) {
+  const { qualified, notQualified, pending } = countQualificationStatuses(applicants);
+  return {
+    totalAssessed: qualified + notQualified + pending,
+    qualified,
+    notQualified,
+    pending,
+  };
 }
 
 function weekdayShortForBucket(bucket: number): string {

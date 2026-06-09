@@ -17,8 +17,9 @@ export type ReportKpiSnapshot = {
   totalTrend: ReportTrend;
   qualifiedLeads: number;
   qualifiedTrend: ReportTrend;
+  conversionRatePct: number;
+  conversionTrend: ReportTrend;
   acceptedLoans: number;
-  acceptedTrend: ReportTrend;
   avgResponseMin: number;
   avgResponseLabel: string;
   responseTrend: ReportTrend;
@@ -75,7 +76,16 @@ export type ReportPdfChannelCard = {
   avgResponseLabel: string;
 };
 
+export type ReportVolumePoint = {
+  label: string;
+  labelFull: string;
+  conversations: number;
+};
+
+export type ReportFunnelStageKey = "entered" | "completed" | "qualified" | "loanAccepted";
+
 export type ReportPdfFunnelRow = {
+  stageKey: ReportFunnelStageKey;
   stage: string;
   whatsapp: number;
   facebook: number;
@@ -91,6 +101,7 @@ export type ReportsSnapshot = {
   kpi: ReportKpiSnapshot;
   conversationBars: ReportConversationBar[];
   conversionLine: ReportConversionPoint[];
+  volumeSeries: ReportVolumePoint[];
   funnel: {
     assessed: number;
     qualified: number;
@@ -125,7 +136,6 @@ function filtersToQuery(filters: ReportFilters): string {
     start: filters.startISO,
     end: filters.endISO,
     channel: filters.channel,
-    role: filters.role,
   });
   return query.toString();
 }

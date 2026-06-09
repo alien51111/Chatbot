@@ -40,6 +40,142 @@ async function verifyPhoneNumber({ phoneNumberId, accessToken }) {
 }
 
 /**
+ * Send a WhatsApp message with retry on sandbox recipient errors.
+ */
+async function sendWhatsAppMessageBodyWithVariants({ phoneNumberId, accessToken, to, messageBody }) {
+  const sanitized = sanitizePhoneForMeta(to);
+  const variants = phoneVariants(sanitized);
+  let lastError = null;
+
+  for (const recipient of variants) {
+    try {
+      const url = `${META_API_BASE}/${phoneNumberId}/messages`;
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: recipient,
+          ...messageBody,
+        }),
+      });
+      const data = await parseJsonResponse(response);
+      return { messageId: data.messages[0].id };
+    } catch (error) {
+      lastError = error;
+      const message = error instanceof Error ? error.message : String(error);
+      if (!isRecipientNotAllowedError(message)) {
+        throw error;
+      }
+    }
+  }
+
+  throw lastError ?? new Error('Failed to send WhatsApp message');
+}
+
+/**
+ * Send WhatsApp interactive reply buttons (max 3).
+ */
+async function sendWhatsAppInteractiveButtons({
+  phoneNumberId,
+  accessToken,
+  to,
+  body,
+  buttons,
+}) {
+  const actionButtons = (buttons ?? []).slice(0, 3).map((btn) => ({
+    type: 'reply',
+    reply: {
+      id: String(btn.id),
+      title: String(btn.title).slice(0, 20),
+    },
+  }));
+
+  return sendWhatsAppMessageBodyWithVariants({
+    phoneNumberId,
+    accessToken,
+    to,
+    messageBody: {
+      type: 'interactive',
+      interactive: {
+        type: 'button',
+        body: { text: String(body).slice(0, 1024) },
+        action: { buttons: actionButtons },
+      },
+    },
+  });
+}
+
+/**
+ * Send WhatsApp interactive list message.
+ */
+async function sendWhatsAppInteractiveList({
+  phoneNumberId,
+  accessToken,
+  to,
+  body,
+  sections,
+}) {
+  const mappedSections = (sections ?? []).slice(0, 10).map((section, index) => ({
+    title: String(section.title ?? (index === 0 ? 'Options' : `Section ${index + 1}`)).slice(0, 24),
+    rows: (section.rows ?? []).slice(0, 10).map((row) => ({
+      id: String(row.id),
+      title: String(row.title).slice(0, 24),
+    })),
+  }));
+
+  return sendWhatsAppMessageBodyWithVariants({
+    phoneNumberId,
+    accessToken,
+    to,
+    messageBody: {
+      type: 'interactive',
+      interactive: {
+        type: 'list',
+        body: { text: String(body).slice(0, 1024) },
+        action: {
+          button: 'Choose',
+          sections: mappedSections,
+        },
+      },
+    },
+  });
+}
+
+/**
+ * Send Facebook Messenger or Instagram DM with quick-reply buttons.
+ */
+async function sendMessengerQuickReplies({ accessToken, recipientId, text, quickReplies }) {
+  const replies = (quickReplies ?? []).slice(0, 13).map((qr) => ({
+    content_type: 'text',
+    title: String(qr.title).slice(0, 20),
+    payload: String(qr.payload),
+  }));
+
+  const response = await fetch(`${META_API_BASE}/me/messages`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({
+      recipient: { id: recipientId },
+      message: {
+        text: String(text).slice(0, 2000),
+        quick_replies: replies,
+      },
+    }),
+  });
+
+  const data = await parseJsonResponse(response);
+  return { messageId: data.message_id };
+}
+
+/**
  * Send a free-form WhatsApp text message.
  */
 async function sendTextMessage({ phoneNumberId, accessToken, to, text }) {
@@ -189,8 +325,11 @@ module.exports = {
   verifyPhoneNumber,
   sendTextMessage,
   sendTextMessageWithVariants,
+  sendWhatsAppInteractiveButtons,
+  sendWhatsAppInteractiveList,
   sendTemplateMessage,
   sendMessengerTextMessage,
+  sendMessengerQuickReplies,
   getMediaUrl,
   downloadMedia,
 };

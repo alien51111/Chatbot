@@ -243,7 +243,9 @@ export class ConversationsService {
     if (!internalOnly && conversation.source === 'ai') {
       conversationPatch.source = 'support';
       conversationPatch.status = 'in_progress';
+      conversationPatch.activity_status = 'pending';
       conversationPatch.needs_ai_review = false;
+      conversationPatch.is_escalated = false;
     }
 
     await this.supabase.client
@@ -531,6 +533,10 @@ export class ConversationsService {
     return { conversation: formatConversation(data) };
   }
 
+  /**
+   * Direct handoff to Customer Support (e.g. automated flows). Skips the AI tab
+   * escalated queue and lands in Support immediately.
+   */
   async escalateConversation(conversationId: string) {
     const { data, error } = await this.supabase.client
       .from('conversations')
@@ -553,30 +559,29 @@ export class ConversationsService {
   }
 
   /**
-   * Escalate an AI-handled conversation to Customer Support.
-   *
-   * The conversation keeps `source = 'ai'` so it stays visible in the AI tab's
-   * "Escalated" filter while it waits for a human reply. It also becomes visible
-   * in Customer Support immediately (see `listConversations` + `includeEscalated`).
-   * The first human reply flips `source` to `'support'` (see `sendMessage`), which
-   * removes it from the AI tab entirely and keeps it in Customer Support.
-   *
-   * The target agent is the one explicitly chosen, otherwise a randomly picked
-   * active support agent (auto-assignment). When no support agent is available the
-   * conversation is left escalated + unassigned in the support team queue.
+   * Mark a conversation as escalated while keeping `source = 'ai'` so it stays
+   * in the AI tab "Escalated" filter until a human agent replies. Also visible
+   * in Customer Support via `includeEscalated`. Optionally auto-assigns a support
+   * agent when `skipAutoAssign` is not set.
    */
-  async escalateFromAiReview(profile: Profile, conversationId: string, agentId?: string) {
-    await this.access.assertAccess(profile, conversationId);
-
-    const { data: conversation } = await this.supabase.client
+  async escalateToAwaitingSupport(
+    conversationId: string,
+    options?: { skipAutoAssign?: boolean },
+  ) {
+    const { data: existing, error: loadError } = await this.supabase.client
       .from('conversations')
-      .select('id, company_id')
+      .select('id, company_id, channel, customer_name')
       .eq('id', conversationId)
       .single();
+
+    if (loadError || !existing) {
+      throw loadError ?? new NotFoundException('Conversation not found');
+    }
 
     const { data, error } = await this.supabase.client
       .from('conversations')
       .update({
+        source: 'ai',
         is_escalated: true,
         status: 'escalated',
         activity_status: 'escalated',
@@ -589,6 +594,47 @@ export class ConversationsService {
     if (error || !data) {
       throw error ?? new NotFoundException('Conversation not found');
     }
+
+    if (!options?.skipAutoAssign) {
+      const companyId = (existing.company_id as string | null) ?? null;
+      const targetAgentId = await this.pickRandomSupportAgent(companyId);
+      if (targetAgentId) {
+        const assigned = await this.systemAssignSupportAgent(
+          conversationId,
+          targetAgentId,
+          existing,
+          'escalated',
+        );
+        if (assigned) {
+          return { conversation: formatConversation(assigned) };
+        }
+      }
+    }
+
+    return { conversation: formatConversation(data) };
+  }
+
+  /**
+   * Escalate an AI-handled conversation to Customer Support from the AI review UI.
+   *
+   * The conversation keeps `source = 'ai'` so it stays visible in the AI tab's
+   * "Escalated" filter while it waits for a human reply. It also becomes visible
+   * in Customer Support immediately (see `listConversations` + `includeEscalated`).
+   * The first human reply flips `source` to `'support'` (see `sendMessage`), which
+   * removes it from the AI tab entirely and keeps it in Customer Support.
+   */
+  async escalateFromAiReview(profile: Profile, conversationId: string, agentId?: string) {
+    await this.access.assertAccess(profile, conversationId);
+
+    const { data: conversation } = await this.supabase.client
+      .from('conversations')
+      .select('id, company_id')
+      .eq('id', conversationId)
+      .single();
+
+    const result = await this.escalateToAwaitingSupport(conversationId, {
+      skipAutoAssign: true,
+    });
 
     const companyId = (conversation?.company_id as string | null) ?? null;
     const targetAgentId = agentId ?? (await this.pickRandomSupportAgent(companyId));
@@ -603,7 +649,94 @@ export class ConversationsService {
       }
     }
 
-    return { conversation: formatConversation(data) };
+    return result;
+  }
+
+  private async systemAssignSupportAgent(
+    conversationId: string,
+    agentId: string,
+    conversation: { company_id?: string | null; channel?: string; customer_name?: string | null },
+    statusOverride = 'escalated',
+  ): Promise<Record<string, unknown> | null> {
+    const assignableRoles = new Set<string>([ROLES.SUPPORT_AGENT, 'support', 'agent']);
+
+    const { data: agent, error: agentError } = await this.supabase.client
+      .from('profiles')
+      .select('id, email, full_name, role')
+      .eq('id', agentId)
+      .eq('is_active', true)
+      .single();
+
+    if (agentError || !agent || !assignableRoles.has(agent.role)) {
+      return null;
+    }
+
+    if (conversation.company_id) {
+      const { data: membership } = await this.supabase.client
+        .from('company_members')
+        .select('id')
+        .eq('company_id', conversation.company_id)
+        .eq('profile_id', agentId)
+        .eq('is_active', true)
+        .maybeSingle();
+
+      if (!membership) return null;
+    }
+
+    await this.supabase.client
+      .from('assignments')
+      .update({ is_active: false, unassigned_at: new Date().toISOString() })
+      .eq('conversation_id', conversationId)
+      .eq('is_active', true);
+
+    const { error: assignError } = await this.supabase.client.from('assignments').insert({
+      conversation_id: conversationId,
+      agent_id: agentId,
+      assignment_type: 'auto',
+      is_active: true,
+    });
+
+    if (assignError) return null;
+
+    const { data, error } = await this.supabase.client
+      .from('conversations')
+      .update({
+        assigned_agent_id: agentId,
+        status: statusOverride,
+      })
+      .eq('id', conversationId)
+      .select(CONVERSATION_SELECT)
+      .single();
+
+    if (error || !data) return null;
+
+    await this.socketEvents.joinAgentToConversation(agentId, conversationId);
+    this.socketEvents.emitToConversation(conversationId, 'conversation:assigned', {
+      conversationId,
+      agent: {
+        id: agent.id,
+        email: agent.email,
+        fullName: agent.full_name,
+        role: agent.role,
+      },
+    });
+
+    const companyId = (conversation.company_id as string | null) ?? null;
+    if (companyId) {
+      await this.notifications.notifyAssignee(
+        companyId,
+        agentId,
+        NOTIFICATION_TYPES.CONVERSATION_ESCALATED,
+        {
+          id: conversationId,
+          channel: String(conversation.channel ?? ''),
+          customerName: conversation.customer_name ?? null,
+          companyId,
+        },
+      );
+    }
+
+    return data;
   }
 
   /** Picks a random active support agent in the company for auto-assignment. */

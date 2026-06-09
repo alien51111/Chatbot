@@ -1,10 +1,11 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
 import type { FlowAnswerRecord } from "@/lib/flowAnswersStore";
 import type { QualificationPayload } from "@/features/automated-flows/types/flowTypes";
+import type { Applicant, Channel, Status } from "./qualificationApplicants";
 
 function isApiEnabled() {
   return isTenantApiReady();
@@ -25,7 +26,6 @@ export async function submitQualification(payload: QualificationPayload): Promis
       answers: payload.answers,
       profileFields: payload.qualified ? payload.profileFields : undefined,
       branchChosen: payload.qualified ? payload.branchChosen : undefined,
-      transferredToSupport: !payload.qualified ? payload.transferredToSupport : undefined,
     }),
   });
 }
@@ -129,6 +129,71 @@ export function useLeadFlowAnswersQuery(leadId: string | null | undefined) {
     queryKey: queryKeys.qualifications.flowAnswers(leadId ?? ""),
     queryFn: () => fetchLeadFlowAnswers(leadId!),
     enabled: isApiEnabled() && Boolean(leadId),
+  });
+}
+
+export function statusToApi(status: Status): string {
+  if (status === "Qualified") return "qualified";
+  if (status === "Not Qualified") return "not_qualified";
+  return "pending";
+}
+
+export function channelToApi(channel: Channel): string {
+  return channel.toLowerCase();
+}
+
+export function patchToApplicantPartial(payload: UpdateLeadPayload): Partial<Applicant> {
+  const out: Partial<Applicant> = {};
+  if (payload.fullName !== undefined) out.name = payload.fullName;
+  if (payload.phone !== undefined) out.phone = payload.phone ?? "—";
+  if (payload.branch !== undefined) out.branch = payload.branch;
+  if (payload.referenceCode !== undefined) out.conversationRef = payload.referenceCode;
+  if (payload.internalNote !== undefined) out.internalNote = payload.internalNote;
+  if (payload.qualificationStatus !== undefined) {
+    if (payload.qualificationStatus === "qualified") out.status = "Qualified";
+    else if (payload.qualificationStatus === "not_qualified") out.status = "Not Qualified";
+    else out.status = "Pending";
+  }
+  if (payload.channel !== undefined) {
+    const c = payload.channel.toLowerCase();
+    if (c === "whatsapp") out.channel = "WhatsApp";
+    else if (c === "facebook") out.channel = "Facebook";
+    else if (c === "instagram") out.channel = "Instagram";
+    else if (c === "website") out.channel = "Website";
+    else out.channel = "App";
+  }
+  return out;
+}
+
+export type UpdateLeadPayload = {
+  fullName?: string;
+  phone?: string | null;
+  branch?: string;
+  channel?: string;
+  qualificationStatus?: string;
+  referenceCode?: string;
+  internalNote?: string;
+};
+
+export async function updateLead(leadId: string, payload: UpdateLeadPayload): Promise<{ lead: ApiLead }> {
+  if (!isApiEnabled()) {
+    throw new Error("API is not configured");
+  }
+  return apiFetch(`/leads/${leadId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function useUpdateLeadMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ leadId, payload }: { leadId: string; payload: UpdateLeadPayload }) =>
+      updateLead(leadId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.qualifications.all });
+    },
   });
 }
 

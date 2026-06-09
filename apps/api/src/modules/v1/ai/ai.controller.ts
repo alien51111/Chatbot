@@ -71,6 +71,17 @@ export class AiController {
     return this.aiService.deleteKnowledgeDataset(profile, datasetId, companyId);
   }
 
+  @Post('knowledge/datasets/:id/duplicate')
+  @Permissions(PERMISSIONS.AI_WRITE)
+  @ApiOperation({ summary: 'Duplicate an AI knowledge dataset' })
+  duplicateKnowledgeDataset(
+    @CurrentProfile() profile: Profile,
+    @Param('id') datasetId: string,
+    @CurrentCompany() companyId?: string,
+  ) {
+    return this.aiService.duplicateKnowledgeDataset(profile, datasetId, companyId);
+  }
+
   @Post('knowledge/preview')
   @Permissions(PERMISSIONS.AI_READ)
   @ApiOperation({ summary: 'Preview an AI reply using the same engine as live channel responses' })

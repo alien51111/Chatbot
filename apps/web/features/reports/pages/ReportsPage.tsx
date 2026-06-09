@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import styles from "./ReportsPage.module.css";
 import { DownloadIcon } from "@/components/icons";
 import {
@@ -10,6 +10,7 @@ import {
   type ReportFilters,
   type ReportTabId,
 } from "@/features/reports/services/reportPanelData";
+import type { ReportsSnapshot } from "@/features/reports/services/reportsApi";
 import { downloadVitasMonthlySummaryPdf } from "@/features/reports/services/vitasMonthlyReportPdf";
 import { useReportsSnapshotQuery } from "@/features/reports/services/reportsApi";
 import { ReportDetailPanel } from "@/features/reports/components/ReportDetailPanel";
@@ -20,7 +21,34 @@ import { REPORT_CARD_KEYS } from "@/lib/i18n/translations";
 
 const REPORT_ICONS = ["📊", "📡", "👤", "📈", "🗺️"];
 
-const CHANNEL_OPTIONS: ReportChannelFilter[] = ["All", "WhatsApp", "Facebook", "Instagram", "Website", "App"];
+const CHANNEL_OPTIONS: ReportChannelFilter[] = ["All", "WhatsApp", "Facebook", "Instagram"];
+
+function normalizeSparkline(values: number[], slots = 6): number[] {
+  const src = values.length >= slots ? values.slice(-slots) : values;
+  if (src.length === 0) return Array.from({ length: slots }, () => 8);
+  const max = Math.max(...src, 1);
+  const heights = src.map((v) => Math.max(8, Math.round((v / max) * 90)));
+  while (heights.length < slots) heights.unshift(8);
+  return heights;
+}
+
+function sparklineForCard(index: number, report?: ReportsSnapshot | null): number[] {
+  if (!report) return [30, 45, 60, 40, 55, 70];
+  switch (index) {
+    case 0:
+      return normalizeSparkline(report.conversationBars.map((b) => b.qualified + b.notQualified));
+    case 1:
+      return normalizeSparkline(report.channelPerformance.map((c) => c.conversations));
+    case 2:
+      return normalizeSparkline(report.agentRows.map((a) => a.conversations));
+    case 3:
+      return normalizeSparkline(report.volumeSeries.map((p) => p.conversations));
+    case 4:
+      return normalizeSparkline(report.geographic.byBranch.map((b) => b.qualified));
+    default:
+      return [30, 45, 60, 40, 55, 70];
+  }
+}
 
 export default function ReportsPage() {
   const { t, formatNumber, locale } = useLanguage();
@@ -29,6 +57,7 @@ export default function ReportsPage() {
   const [panelTab, setPanelTab] = useState<ReportTabId>("overview");
 
   const reportsQuery = useReportsSnapshotQuery(filters);
+  const { refetch, isFetching, dataUpdatedAt } = reportsQuery;
   const pageQuery = usePageQuery(reportsQuery, {
     isEmpty: () => false,
     errorFallback: t("queryBoundary.errorDefault"),
@@ -37,7 +66,7 @@ export default function ReportsPage() {
   const livePreview = reportSnapshot?.kpi ?? {
     totalConversations: 0,
     qualifiedLeads: 0,
-    acceptedLoans: 0,
+    conversionRatePct: 0,
   };
 
   useEffect(() => {
@@ -58,6 +87,18 @@ export default function ReportsPage() {
     if (!reportSnapshot) return;
     downloadVitasMonthlySummaryPdf(reportSnapshot, locale);
   }, [reportSnapshot, locale]);
+
+  const updatedLabel = useMemo(() => {
+    const iso = reportSnapshot?.generatedAt;
+    const stamp = dataUpdatedAt ? new Date(dataUpdatedAt) : iso ? new Date(iso) : null;
+    if (!stamp) return "—";
+    return stamp.toLocaleString(locale === "ar" ? "ar-IQ" : "en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }, [reportSnapshot?.generatedAt, dataUpdatedAt, locale]);
 
   const channelLabel = (ch: ReportChannelFilter) => {
     if (ch === "All") return t("reports.allChannels");
@@ -116,23 +157,16 @@ export default function ReportsPage() {
             ))}
           </select>
         </div>
-        <div className={styles.controlGroup}>
-          <label className={styles.controlLabel} htmlFor="reports-role">
-            {t("reports.role")}
-          </label>
-          <select
-            id="reports-role"
-            className={styles.selectInput}
-            value={filters.role}
-            onChange={(e) => setFilters((f) => ({ ...f, role: e.target.value }))}
-          >
-            <option value="All Roles">{t("reports.allRoles")}</option>
-            <option value="Admin">{t("reports.role.admin")}</option>
-            <option value="Loan Officer">{t("reports.role.loanOfficer")}</option>
-            <option value="Customer Support">{t("reports.role.customerSupport")}</option>
-          </select>
-        </div>
         <div className={styles.exportBtns}>
+          <span className={styles.updatedStamp}>{t("reports.lastUpdated", { time: updatedLabel })}</span>
+          <button
+            type="button"
+            className={styles.refreshBtn}
+            onClick={() => void refetch()}
+            disabled={isFetching}
+          >
+            {isFetching ? t("reports.refreshing") : t("reports.refresh")}
+          </button>
           <button type="button" className={styles.exportBtn} id="export-pdf" onClick={handleExportPdf}>
             <DownloadIcon size={16} /> {t("reports.exportPdf")}
           </button>
@@ -150,11 +184,13 @@ export default function ReportsPage() {
         {t("reports.liveStrip")}{" "}
         <strong>{t("reports.conversations", { count: formatNumber(livePreview.totalConversations) })}</strong>,{" "}
         <strong>{t("reports.qualified", { count: formatNumber(livePreview.qualifiedLeads) })}</strong>,{" "}
-        <strong>{t("reports.acceptedLoans", { count: formatNumber(livePreview.acceptedLoans) })}</strong>
+        <strong>{t("reports.conversionRate", { pct: formatNumber(livePreview.conversionRatePct) })}</strong>
       </p>
 
       <section className={styles.reportsGrid} id="reports-grid">
-        {REPORT_CARD_KEYS.map((report, i) => (
+        {REPORT_CARD_KEYS.map((report, i) => {
+          const sparkline = sparklineForCard(i, reportSnapshot);
+          return (
           <div key={report.title} className={styles.reportCard}>
             <div className={styles.reportIcon}>{REPORT_ICONS[i]}</div>
             <div className={styles.reportInfo}>
@@ -163,19 +199,17 @@ export default function ReportsPage() {
             </div>
             <div className={styles.reportPlaceholder}>
               <div className={styles.placeholderChart}>
-                <div className={styles.miniBar} style={{ height: "60%" }} />
-                <div className={styles.miniBar} style={{ height: "80%" }} />
-                <div className={styles.miniBar} style={{ height: "45%" }} />
-                <div className={styles.miniBar} style={{ height: "90%" }} />
-                <div className={styles.miniBar} style={{ height: "70%" }} />
-                <div className={styles.miniBar} style={{ height: "55%" }} />
+                {sparkline.map((height, barIndex) => (
+                  <div key={barIndex} className={styles.miniBar} style={{ height: `${height}%` }} />
+                ))}
               </div>
             </div>
             <button type="button" className={styles.viewReportBtn} onClick={() => openReport(i)}>
               {t("reports.viewFull")}
             </button>
           </div>
-        ))}
+        );
+        })}
       </section>
       </QueryBoundary>
 
@@ -188,6 +222,8 @@ export default function ReportsPage() {
         report={reportSnapshot}
         isReportLoading={reportsQuery.isLoading}
         isReportError={reportsQuery.isError}
+        onRefresh={() => void refetch()}
+        isRefreshing={isFetching}
       />
     </div>
   );

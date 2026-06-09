@@ -7,6 +7,7 @@ const VISIBILITY: Record<FlowNodeType, NodeVisibility> = {
   questionFreeText: 'render',
   questionMultipleChoice: 'render',
   condition: 'silent',
+  end: 'terminal',
   endQualified: 'terminal',
   endNotQualified: 'terminal',
 };
@@ -41,6 +42,7 @@ export function getOutputHandles(type: FlowNodeType, data: Record<string, unknow
       const choices = Array.isArray(data.choices) ? data.choices : [{ label: '' }];
       return Array.from({ length: Math.max(1, choices.length) }, (_, i) => `choice-${i}`);
     }
+    case 'end':
     case 'endQualified':
     case 'endNotQualified':
       return [];

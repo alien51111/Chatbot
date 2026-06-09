@@ -5,6 +5,7 @@ export type FlowNodeType =
   | 'questionFreeText'
   | 'questionMultipleChoice'
   | 'condition'
+  | 'end'
   | 'endQualified'
   | 'endNotQualified';
 
@@ -127,10 +128,10 @@ export type ProfileFieldAnswer = {
 
 export type QualificationSubmitPayload = {
   companyId: string;
-  conversationId: string;
+  conversationId?: string | null;
   flowId: string;
-  flowSessionId: string;
-  flowVersionId: string;
+  flowSessionId?: string | null;
+  flowVersionId?: string | null;
   channel: string;
   qualified: boolean;
   fullName?: string | null;
@@ -140,6 +141,8 @@ export type QualificationSubmitPayload = {
   branchChosen?: string | null;
   transferredToSupport?: boolean;
   endMessage?: string | null;
+  /** Flow builder test runs — no real conversation/session/version. */
+  simulation?: boolean;
 };
 
 export type InboundFlowInput = {

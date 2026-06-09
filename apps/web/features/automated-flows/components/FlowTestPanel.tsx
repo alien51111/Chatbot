@@ -20,7 +20,9 @@ import type {
 import {
   DEFAULT_GREETING_TEXT,
   deriveQualificationProfileFields,
+  freeTextValidationMessage,
   getTriggerClientMessage,
+  isValidFreeTextAnswer,
   normalizeFlowNode,
   questionFreeTextAnswerKey,
   questionMcAnswerKey,
@@ -211,51 +213,15 @@ export default function FlowTestPanel({
           const d = node.data as ConditionNodeData;
           const threshold = Math.max(1, Math.floor(Number(d.qualifyThreshold ?? 1)));
           const yesCount = Object.values(answersRef.current).filter((v) => v === true).length;
-          let advancedPass = true;
-          if (Array.isArray(d.rules) && d.rules.length > 0) {
-            const results = d.rules.map((rule) => {
-              const val = answersRef.current[rule.variable];
-              switch (rule.operator) {
-                case "answered_yes":
-                  return val === true;
-                case "answered_no":
-                  return val === false;
-                case "equals":
-                  return String(val ?? "") === rule.value;
-                case "not_equals":
-                  return String(val ?? "") !== rule.value;
-                case "greater_than":
-                  return Number(val) > Number(rule.value);
-                case "less_than":
-                  return Number(val) < Number(rule.value);
-                default:
-                  return true;
-              }
-            });
-            advancedPass =
-              d.logicOperator === "OR" ? results.some(Boolean) : results.every(Boolean);
-          }
-          const qualified = yesCount >= threshold && advancedPass;
+          const qualified = yesCount >= threshold;
           const handle = qualified ? "yes" : "no";
           enterNode(nextNode(flowNorm, node.id, handle));
           break;
         }
 
         case "endQualified": {
-          const eq = node.data as { branchOptions?: { branchName?: string; whatsappNumber?: string }[] };
-          const branches = eq.branchOptions ?? [];
-          if (branches.length > 0) {
-            const lines = branches
-              .filter((b) => b.branchName?.trim() || b.whatsappNumber?.trim())
-              .map((b) => {
-                const name = b.branchName?.trim() || "Branch";
-                const phone = b.whatsappNumber?.trim();
-                return phone ? `${name}: ${phone}` : name;
-              });
-            if (lines.length > 0) {
-              appendBot(`Thank you! Please contact your nearest branch:\n${lines.join("\n")}`);
-            }
-          }
+          const endMsg = String((node.data as { message?: string }).message ?? "").trim();
+          if (endMsg) appendBot(endMsg);
           saveProfileAnswers(flowNorm.nodes, answersRef.current);
           submitToBackend(
             {
@@ -286,12 +252,17 @@ export default function FlowTestPanel({
               timestamp: new Date().toISOString(),
               qualified: false,
               answers: answersRef.current as Record<string, string | boolean>,
-              transferredToSupport: Boolean(
-                (node.data as { transferToSupport?: boolean }).transferToSupport,
-              ),
             },
             flowNorm.nodes,
           );
+          setAwaiting({ kind: "none" });
+          setActiveNodeId(null);
+          break;
+        }
+
+        case "end": {
+          const endMsg = String((node.data as { message?: string }).message ?? "").trim();
+          if (endMsg) appendBot(endMsg);
           setAwaiting({ kind: "none" });
           setActiveNodeId(null);
           break;
@@ -417,6 +388,11 @@ export default function FlowTestPanel({
     const node = flowNorm.nodes.find((n) => n.id === nodeId);
     const d = node?.data as QuestionFreeTextNodeData | undefined;
     if (d) {
+      const validationType = d.validationType ?? "none";
+      if (!isValidFreeTextAnswer(text, validationType)) {
+        appendBot(freeTextValidationMessage(validationType));
+        return;
+      }
       answersRef.current[questionFreeTextAnswerKey(d)] = text;
     }
     appendUser(text);

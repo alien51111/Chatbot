@@ -56,8 +56,38 @@
 
 .exportBtns {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-sm);
   margin-left: auto;
+}
+
+.updatedStamp {
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.refreshBtn {
+  padding: var(--space-sm) var(--space-md);
+  background: var(--content-bg);
+  color: var(--text-primary);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.refreshBtn:hover:not(:disabled) {
+  border-color: var(--brand-primary);
+  color: var(--text-primary);
+}
+
+.refreshBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .exportBtn {

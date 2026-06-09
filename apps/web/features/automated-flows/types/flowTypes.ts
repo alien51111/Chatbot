@@ -28,6 +28,7 @@ export type FlowNodeKind =
   | "questionFreeText"
   | "questionMultipleChoice"
   | "condition"
+  | "end"
   | "endQualified"
   | "endNotQualified";
 
@@ -71,7 +72,17 @@ export type TriggerNodeData = {
   clientMessage: string;
   triggerType: "keyword" | "channel_open";
   keywords: string[];
+  /** When set, channel_open only runs on these channels. Empty = all channels. */
+  channels?: FlowTriggerChannel[];
 };
+
+export const FLOW_TRIGGER_CHANNELS = [
+  { id: "whatsapp", label: "WhatsApp" },
+  { id: "facebook", label: "Facebook" },
+  { id: "instagram", label: "Instagram" },
+] as const;
+
+export type FlowTriggerChannel = (typeof FLOW_TRIGGER_CHANNELS)[number]["id"];
 
 /** True when text looks like an internal variable slug (not client-facing copy). */
 export function looksLikeSlugifiedMessage(s: string): boolean {
@@ -137,42 +148,28 @@ export type QuestionMultipleChoiceNodeData = {
   choices: McChoice[];
 };
 
-export type ConditionRuleOperator =
-  | "equals"
-  | "not_equals"
-  | "greater_than"
-  | "less_than"
-  | "answered_yes"
-  | "answered_no";
-
-export type ConditionRule = {
-  variable: string;
-  operator: ConditionRuleOperator;
-  value: string;
-};
-
 export type ConditionNodeData = {
   label: string;
-  rules: ConditionRule[];
-  logicOperator: "AND" | "OR";
   qualifyThreshold: number | null;
 };
 
-export type BranchOption = {
-  branchName: string;
-  whatsappNumber: string;
+export type EndNodeData = {
+  label: string;
+  /** Optional closing message sent to the client when the flow ends. */
+  message: string;
 };
 
 export type EndQualifiedNodeData = {
   label: string;
   saveTo: "qualifications";
-  branchOptions: BranchOption[];
+  /** Optional closing message sent to the client when the flow ends. */
+  message: string;
 };
 
 export type EndNotQualifiedNodeData = {
   label: string;
+  /** Optional closing message sent to the client when the flow ends. */
   message: string;
-  transferToSupport: boolean;
 };
 
 export type FlowAnyNodeData =
@@ -182,6 +179,7 @@ export type FlowAnyNodeData =
   | QuestionFreeTextNodeData
   | QuestionMultipleChoiceNodeData
   | ConditionNodeData
+  | EndNodeData
   | EndQualifiedNodeData
   | EndNotQualifiedNodeData;
 
@@ -193,6 +191,8 @@ export interface FlowDocument {
   name: string;
   description: string;
   active: boolean;
+  /** Higher priority wins when multiple active flows match the same trigger. */
+  priority: number;
   lastEdited: string;
   greeting: GreetingMessage;
   nodes: FlowGraphNode[];
@@ -206,6 +206,7 @@ export type SerializedNodeType =
   | "questionFreeText"
   | "questionMultipleChoice"
   | "condition"
+  | "end"
   | "endQualified"
   | "endNotQualified";
 
@@ -256,6 +257,29 @@ export type SerializedEdge = {
   targetHandle: string | null;
 };
 
+/** Reverse of serializeFlow() — merges root label back into node.data for React Flow. */
+export function graphNodesFromSerialized(nodes: SerializedNode[]): FlowGraphNode[] {
+  return nodes.map((sn) => ({
+    id: sn.id,
+    type: sn.type as FlowNodeKind,
+    position: { ...sn.position },
+    data: {
+      ...(sn.data as Record<string, unknown>),
+      label: String(sn.label ?? (sn.data as { label?: string }).label ?? ""),
+    } as FlowAnyNodeData,
+  }));
+}
+
+export function graphEdgesFromSerialized(edges: SerializedEdge[]): FlowGraphEdge[] {
+  return edges.map((e) => ({
+    id: e.id,
+    source: e.source,
+    target: e.target,
+    sourceHandle: e.sourceHandle ?? undefined,
+    targetHandle: e.targetHandle ?? undefined,
+  }));
+}
+
 export type QualifiedQualificationPayload = {
   applicantId: string;
   flowId: string;
@@ -275,7 +299,6 @@ export type NotQualifiedQualificationPayload = {
   timestamp: string;
   qualified: false;
   answers: Record<string, string | boolean>;
-  transferredToSupport: boolean;
 };
 
 export type QualificationPayload = QualifiedQualificationPayload | NotQualifiedQualificationPayload;
@@ -297,16 +320,75 @@ export function truncateWhatsAppTitle(title: string): string {
   return title.trim().slice(0, WA_TITLE_MAX);
 }
 
+function resolveQuestionAnswerKey(
+  d: { questionText?: string; variableName?: string },
+  fallback: string,
+): string {
+  const explicit = String(d.variableName ?? "").trim();
+  if (explicit) return slugifyVariableFromLabel(explicit);
+  return slugifyVariableFromLabel(d.questionText ?? fallback);
+}
+
 export function questionYesNoAnswerKey(d: QuestionYesNoNodeData): string {
-  return slugifyVariableFromLabel(d.questionText ?? "yes_no");
+  return resolveQuestionAnswerKey(d, "yes_no");
 }
 
 export function questionFreeTextAnswerKey(d: QuestionFreeTextNodeData): string {
-  return slugifyVariableFromLabel(d.questionText ?? "free_text");
+  return resolveQuestionAnswerKey(d, "free_text");
 }
 
 export function questionMcAnswerKey(d: QuestionMultipleChoiceNodeData): string {
-  return slugifyVariableFromLabel(d.questionText ?? "choice");
+  return resolveQuestionAnswerKey(d, "choice");
+}
+
+export type FreeTextValidationType = "none" | "number" | "date" | "phone";
+
+export function isValidFreeTextAnswer(
+  text: string,
+  validationType: FreeTextValidationType | undefined,
+): boolean {
+  const value = text.trim();
+  const type = validationType ?? "none";
+  if (type === "none") return true;
+  if (!value) return false;
+
+  switch (type) {
+    case "number":
+      return /^-?\d+(?:[.,]\d+)?$/.test(value.replace(/,/g, ""));
+    case "date":
+      if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        const d = new Date(`${value}T00:00:00`);
+        return !Number.isNaN(d.getTime());
+      }
+      {
+        const dmy = value.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+        if (!dmy) return false;
+        const day = Number(dmy[1]);
+        const month = Number(dmy[2]);
+        const year = Number(dmy[3]);
+        const d = new Date(year, month - 1, day);
+        return d.getFullYear() === year && d.getMonth() === month - 1 && d.getDate() === day;
+      }
+    case "phone": {
+      const digits = value.replace(/\D/g, "");
+      return digits.length >= 7 && digits.length <= 15;
+    }
+    default:
+      return true;
+  }
+}
+
+export function freeTextValidationMessage(validationType: FreeTextValidationType): string {
+  switch (validationType) {
+    case "number":
+      return "Please enter a valid number.";
+    case "date":
+      return "Please enter a valid date (e.g. YYYY-MM-DD or DD/MM/YYYY).";
+    case "phone":
+      return "Please enter a valid phone number.";
+    default:
+      return "Please check your answer and try again.";
+  }
 }
 
 export function deriveQualificationProfileFields(
@@ -345,6 +427,7 @@ function buildSerializedPlatformPayload(n: FlowGraphNode): SerializedPlatformPay
   switch (n.type) {
     case "trigger":
     case "condition":
+    case "end":
     case "endQualified":
     case "endNotQualified":
       return { ...nil };
@@ -528,7 +611,9 @@ export function validateFlowGraph(
 ): string | null {
   const triggers = nodes.filter((n) => n.type === "trigger");
   if (triggers.length !== 1) return "A flow must have exactly one Trigger node.";
-  const ends = nodes.filter((n) => n.type === "endQualified" || n.type === "endNotQualified");
+  const ends = nodes.filter(
+    (n) => n.type === "end" || n.type === "endQualified" || n.type === "endNotQualified",
+  );
   if (ends.length === 0) return "A flow must have at least one End node.";
 
   const triggerId = triggers[0]!.id;
@@ -596,12 +681,21 @@ export function getOutputHandlesForNode(node: FlowGraphNode): string[] {
       const n = Math.max(1, data.choices?.length ?? 1);
       return Array.from({ length: n }, (_, i) => choiceHandleId(i));
     }
+    case "end":
     case "endQualified":
     case "endNotQualified":
       return [];
     default:
       return ["out"];
   }
+}
+
+export function isEndNodeKind(kind: FlowNodeKind): boolean {
+  return kind === "end" || kind === "endQualified" || kind === "endNotQualified";
+}
+
+export function isQualificationEndKind(kind: FlowNodeKind): boolean {
+  return kind === "endQualified" || kind === "endNotQualified";
 }
 
 export function hasInputHandle(kind: FlowNodeKind): boolean {
@@ -611,6 +705,30 @@ export function hasInputHandle(kind: FlowNodeKind): boolean {
 export function normFlowEdgeHandle(handle: string | null | undefined): string {
   const h = String(handle ?? "").trim();
   return h || "out";
+}
+
+/** True when at least one edge is attached to the given port. */
+export function hasEdgeAtHandle(
+  edges: FlowGraphEdge[],
+  params: { nodeId: string; handleType: "source" | "target"; handleId: string },
+): boolean {
+  return removeEdgesAtHandle(edges, params).length < edges.length;
+}
+
+/** Remove edges attached to a specific node port (source or target handle). */
+export function removeEdgesAtHandle(
+  edges: FlowGraphEdge[],
+  params: { nodeId: string; handleType: "source" | "target"; handleId: string },
+): FlowGraphEdge[] {
+  const { nodeId, handleType, handleId } = params;
+  if (handleType === "source") {
+    const want = normFlowEdgeHandle(handleId);
+    return edges.filter(
+      (e) => !(e.source === nodeId && normFlowEdgeHandle(e.sourceHandle) === want),
+    );
+  }
+  // Each node has one input port — remove all incoming links.
+  return edges.filter((e) => e.target !== nodeId);
 }
 
 /** Drop edges replaced by a new link (same target, or same source + handle). */
@@ -712,6 +830,8 @@ export function kindLabel(kind: FlowNodeKind): string {
       return "Question (Multiple Choice)";
     case "condition":
       return "Condition";
+    case "end":
+      return "End";
     case "endQualified":
       return "End (Qualified)";
     case "endNotQualified":
@@ -733,10 +853,12 @@ export function kindEditSubtitle(kind: FlowNodeKind): string {
       return "Shows numbered choices; one output path per choice.";
     case "condition":
       return "Decides if the applicant qualifies based on how many Yes answers they gave.";
+    case "end":
+      return "Ends the flow with an optional closing message. No qualification outcome is recorded.";
     case "endQualified":
-      return "Saves the applicant's answers to the Qualifications tab and shows them branch contact info.";
+      return "Marks the applicant as qualified and saves their answers to the Qualifications tab.";
     case "endNotQualified":
-      return "Ends with optional support hand-off.";
+      return "Marks the applicant as not qualified.";
   }
 }
 
@@ -803,11 +925,17 @@ export function normalizeFlowNode(node: FlowGraphNode): FlowGraphNode {
     }
     case "trigger": {
       const d = node.data as TriggerNodeData;
+      const raw = String(d.clientMessage ?? "");
+      const trimmed = raw.trim();
       return {
         ...node,
         data: {
           ...d,
-          clientMessage: normalizeTriggerClientMessage(d.clientMessage),
+          channels: Array.isArray(d.channels) ? d.channels : [],
+          clientMessage:
+            trimmed && looksLikeSlugifiedMessage(trimmed)
+              ? humanizeSlugifiedMessage(trimmed)
+              : raw,
         },
       };
     }
@@ -824,6 +952,7 @@ export function defaultNodeData(kind: FlowNodeKind): FlowAnyNodeData {
         clientMessage: "",
         triggerType: "channel_open",
         keywords: [],
+        channels: [],
       };
     case "sendMessage":
       return { label: "Send WhatsApp message", message: "", messageType: "text" };
@@ -856,21 +985,23 @@ export function defaultNodeData(kind: FlowNodeKind): FlowAnyNodeData {
     case "condition":
       return {
         label: "Check conditions",
-        rules: [],
-        logicOperator: "AND",
         qualifyThreshold: 1,
+      };
+    case "end":
+      return {
+        label: "End",
+        message: "",
       };
     case "endQualified":
       return {
         label: "Qualified",
         saveTo: "qualifications",
-        branchOptions: [{ branchName: "Main Branch", whatsappNumber: "+964" }],
+        message: "",
       };
     case "endNotQualified":
       return {
         label: "Not qualified",
         message: "",
-        transferToSupport: false,
       };
   }
 }
@@ -884,41 +1015,6 @@ export function rfNode(kind: FlowNodeKind, position: Partial<{ x: number; y: num
   };
 }
 
-/** Walk backwards from conditionNodeId collecting variable names produced by upstream Question nodes. */
-export function collectUpstreamVariableNames(params: {
-  conditionNodeId: string;
-  nodes: FlowGraphNode[];
-  edges: FlowGraphEdge[];
-}): string[] {
-  const { conditionNodeId, nodes, edges } = params;
-  const byId = new Map(nodes.map((n) => [n.id, n] as const));
-  const incomers = new Map<string, string[]>();
-  for (const e of edges) {
-    const arr = incomers.get(e.target) ?? [];
-    arr.push(e.source);
-    incomers.set(e.target, arr);
-  }
-  const vars = new Set<string>();
-  const seen = new Set<string>();
-  const stack = [...(incomers.get(conditionNodeId) ?? [])];
-  while (stack.length) {
-    const id = stack.pop()!;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const n = byId.get(id);
-    if (!n) continue;
-    if (n.type === "questionYesNo") {
-      vars.add(questionYesNoAnswerKey(n.data as QuestionYesNoNodeData));
-    } else if (n.type === "questionFreeText") {
-      vars.add(questionFreeTextAnswerKey(n.data as QuestionFreeTextNodeData));
-    } else if (n.type === "questionMultipleChoice") {
-      vars.add(questionMcAnswerKey(n.data as QuestionMultipleChoiceNodeData));
-    }
-    for (const p of incomers.get(id) ?? []) stack.push(p);
-  }
-  return [...vars].sort();
-}
-
 export function migrateLegacyFlowDocument(raw: unknown): FlowDocument | null {
   if (!raw || typeof raw !== "object") return null;
   const o = raw as Record<string, unknown>;
@@ -926,6 +1022,7 @@ export function migrateLegacyFlowDocument(raw: unknown): FlowDocument | null {
   const name = typeof o.name === "string" ? o.name : "Untitled flow";
   const description = typeof o.description === "string" ? o.description : "";
   const active = Boolean(o.active);
+  const priority = Number.isFinite(Number(o.priority)) ? Number(o.priority) : 0;
   const lastEdited = typeof o.lastEdited === "string" ? o.lastEdited : formatEditedNow();
   const greeting: GreetingMessage =
     o.greeting && typeof o.greeting === "object"
@@ -959,6 +1056,7 @@ export function migrateLegacyFlowDocument(raw: unknown): FlowDocument | null {
         name,
         description,
         active,
+        priority,
         lastEdited,
         greeting,
         nodes: legacyNodes.map((x) => normalizeFlowNode(x as FlowGraphNode)),
@@ -996,6 +1094,7 @@ export function migrateLegacyFlowDocument(raw: unknown): FlowDocument | null {
             clientMessage: (ln.title || ln.description || "").trim(),
             triggerType: "keyword" as const,
             keywords: [] as string[],
+            channels: [] as FlowTriggerChannel[],
           },
         };
       case "action":
@@ -1059,8 +1158,6 @@ export function migrateLegacyFlowDocument(raw: unknown): FlowDocument | null {
           type: "condition" as const,
           data: {
             label: ln.title || "Condition",
-            rules: [] as ConditionRule[],
-            logicOperator: "AND" as const,
             qualifyThreshold: 1,
           },
         };
@@ -1071,7 +1168,15 @@ export function migrateLegacyFlowDocument(raw: unknown): FlowDocument | null {
           data: {
             label: ln.title || "Transferred to Support",
             message: ln.description || "Transferred to customer support.",
-            transferToSupport: true,
+          },
+        };
+      case "end":
+        return {
+          ...common,
+          type: "end" as const,
+          data: {
+            label: ln.title || "End",
+            message: ln.description || "",
           },
         };
       case "endQualified":
@@ -1081,7 +1186,7 @@ export function migrateLegacyFlowDocument(raw: unknown): FlowDocument | null {
           data: {
             label: ln.title || "Qualified",
             saveTo: "qualifications",
-            branchOptions: [{ branchName: "Loan desk", whatsappNumber: "+964" }],
+            message: ln.description || "",
           },
         };
       case "endNotQualified":
@@ -1091,7 +1196,6 @@ export function migrateLegacyFlowDocument(raw: unknown): FlowDocument | null {
           data: {
             label: ln.title || "Not qualified",
             message: ln.description || "",
-            transferToSupport: false,
           },
         };
       default:
@@ -1130,6 +1234,7 @@ export function migrateLegacyFlowDocument(raw: unknown): FlowDocument | null {
     name,
     description,
     active,
+    priority,
     lastEdited,
     greeting,
     nodes: migratedNodes,

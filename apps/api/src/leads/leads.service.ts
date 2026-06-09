@@ -10,6 +10,7 @@ import { isMissingRelationError } from '../common/helpers/supabase-errors';
 import { Profile } from '../common/types/profile.types';
 
 const QUALIFICATION_STATUSES = new Set(['qualified', 'not_qualified', 'pending']);
+const CHANNEL_TYPES = new Set(['whatsapp', 'facebook', 'instagram', 'website', 'app']);
 
 function parsePagination(query: Record<string, string>) {
   const limit = Math.min(Math.max(Number(query.limit ?? 50), 1), 100);
@@ -195,6 +196,29 @@ export class LeadsService {
       if (body[field] !== undefined) {
         patch[columnMap[field] ?? field] = body[field];
       }
+    }
+
+    if (body.referenceCode !== undefined) {
+      const code = String(body.referenceCode).trim();
+      if (!code) {
+        throw new ForbiddenException('Ticket ID is required');
+      }
+      patch.reference_code = code;
+    }
+
+    if (body.channel !== undefined) {
+      const channel = String(body.channel).trim().toLowerCase();
+      if (!CHANNEL_TYPES.has(channel)) {
+        throw new ForbiddenException('Invalid channel');
+      }
+      patch.channel = channel;
+    }
+
+    if (body.internalNote !== undefined) {
+      patch.metadata = {
+        ...(existing.lead.metadata ?? {}),
+        internalNote: String(body.internalNote),
+      };
     }
 
     const { data, error } = await this.supabase.client

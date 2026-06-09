@@ -384,11 +384,18 @@
   gap: var(--space-lg);
 }
 
-.altLead {
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+}
+
+.sectionTitle {
   margin: 0;
-  font-size: 0.9rem;
-  line-height: 1.5;
-  color: #555;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #1a1a1a;
 }
 
 .geoSummary {
@@ -478,6 +485,215 @@
   color: #1a1a1a;
 }
 
+.funnelWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.funnelWrapCompact {
+  gap: 0.5rem;
+}
+
+.funnelStep {
+  background: #fff;
+  border: 1px solid #e5e5e0;
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+}
+
+.funnelStepMeta {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 0.45rem;
+}
+
+.funnelStepIndex {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: rgba(201, 214, 60, 0.25);
+  color: #3d4f08;
+  font-size: 0.75rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.funnelStepText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.funnelStepLabel {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #1a1a1a;
+}
+
+.funnelStepSub {
+  font-size: 0.75rem;
+  color: #6b6b66;
+}
+
+.funnelStepTotal {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: #1a1a1a;
+  flex-shrink: 0;
+}
+
+.funnelTrack {
+  height: 0.45rem;
+  border-radius: 999px;
+  background: #eceee8;
+  overflow: hidden;
+}
+
+.funnelFill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b8c736, #c9d63c);
+  min-width: 0;
+  transition: width 0.25s ease;
+}
+
+.funnelChannels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.45rem;
+  font-size: 0.75rem;
+  color: #6b6b66;
+}
+
+.heatmapCard {
+  background: #fff;
+  border: 1px solid #e5e5e0;
+  border-radius: 14px;
+  padding: var(--space-lg);
+}
+
+.heatmapGrid {
+  display: grid;
+  grid-template-columns: 5.5rem repeat(7, minmax(0, 1fr));
+  gap: 0.35rem;
+  align-items: stretch;
+}
+
+.heatmapCorner {
+  min-height: 1.5rem;
+}
+
+.heatmapDayHead,
+.heatmapBandHead {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: #6b6b66;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  display: flex;
+  align-items: center;
+}
+
+.heatmapDayHead {
+  justify-content: center;
+}
+
+.heatmapBandHead {
+  padding-inline-end: 0.35rem;
+}
+
+.heatmapCell {
+  min-height: 2.25rem;
+  border-radius: 8px;
+  border: 1px solid #e5e5e0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  cursor: default;
+}
+
+.heatmapCell:hover {
+  transform: scale(1.03);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.heatmapCellVal {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #2d3310;
+}
+
+.heatmapTip {
+  margin: 0.75rem 0 0;
+  font-size: 0.8125rem;
+  color: #444;
+}
+
+.heatmapTipMuted {
+  margin: 0.75rem 0 0;
+  font-size: 0.8125rem;
+  color: #888;
+}
+
+.chartEmpty {
+  margin: 0;
+  padding: 2rem 1rem;
+  text-align: center;
+  font-size: 0.875rem;
+  color: #6b6b66;
+  background: #fff;
+  border: 1px dashed #e0e0dc;
+  border-radius: 14px;
+}
+
+.panelMetaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.25rem;
+}
+
+.panelUpdated {
+  font-size: 0.8125rem;
+  color: #6b6b66;
+}
+
+.panelRefreshBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #2d3310;
+  background: rgba(201, 214, 60, 0.18);
+  border: 1px solid rgba(201, 214, 60, 0.45);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.panelRefreshBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.twoColSection {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--space-lg);
+}
+
 [data-theme="dark"] .shell {
   background: var(--content-bg);
 }
@@ -523,8 +739,8 @@
   background: rgba(255, 255, 255, 0.04);
 }
 
-[data-theme="dark"] .altLead {
-  color: var(--text-secondary);
+[data-theme="dark"] .sectionTitle {
+  color: var(--text-primary);
 }
 
 [data-theme="dark"] .geoSummary {
@@ -539,4 +755,28 @@
 
 [data-theme="dark"] .tableExportBtn:hover {
   background: rgba(201, 214, 60, 0.2);
+}
+
+[data-theme="dark"] .funnelStep,
+[data-theme="dark"] .heatmapCard,
+[data-theme="dark"] .chartEmpty {
+  background: var(--content-bg-card);
+  border-color: var(--content-border);
+}
+
+[data-theme="dark"] .funnelStepLabel,
+[data-theme="dark"] .funnelStepTotal,
+[data-theme="dark"] .heatmapCellVal {
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] .panelUpdated,
+[data-theme="dark"] .heatmapTipMuted {
+  color: var(--text-tertiary);
+}
+
+[data-theme="dark"] .panelRefreshBtn {
+  color: var(--brand-primary);
+  background: rgba(201, 214, 60, 0.1);
+  border-color: rgba(201, 214, 60, 0.3);
 }

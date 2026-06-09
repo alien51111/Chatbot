@@ -30,6 +30,7 @@ import {
 import {
   mapApiFlowToDocument,
   useCreateFlowMutation,
+  useDeleteFlowMutation,
   useFlowsQuery,
   usePublishFlowMutation,
   useSaveFlowDraftMutation,
@@ -48,6 +49,7 @@ function blankFlow(name = "Untitled flow"): FlowDocument {
     name,
     description: "Describe what this flow does for your team.",
     active: false,
+    priority: 0,
     lastEdited: formatEditedNow(),
     greeting: { enabled: false, text: DEFAULT_GREETING_TEXT },
     nodes: [t],
@@ -78,6 +80,7 @@ function hydrateDoc(rawDoc: FlowDocument): FlowDocument {
   const base = migrated ?? rawDoc;
   return {
     ...base,
+    priority: Number.isFinite(Number(base.priority)) ? Number(base.priority) : 0,
     greeting: base.greeting ?? { enabled: false, text: DEFAULT_GREETING_TEXT },
     nodes: base.nodes.map((n) => normalizeFlowNode(n)),
   };
@@ -95,6 +98,7 @@ export default function AutomatedFlowsPage() {
   });
   const createFlowMutation = useCreateFlowMutation();
   const updateFlowMutation = useUpdateFlowMutation();
+  const deleteFlowMutation = useDeleteFlowMutation();
   const saveFlowDraftMutation = useSaveFlowDraftMutation();
   const publishFlowMutation = usePublishFlowMutation();
 
@@ -115,11 +119,15 @@ export default function AutomatedFlowsPage() {
   const [greetingDraft, setGreetingDraft] = useState(DEFAULT_GREETING_TEXT);
   const [contextMenu, setContextMenu] = useState<FlowContextMenuState | null>(null);
   const [pendingDelete, setPendingDelete] = useState<PendingFlowDelete | null>(null);
+  const [activatingFlowId, setActivatingFlowId] = useState<string | null>(null);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
   const selectedIdRef = useRef<string | null>(null);
   const platformGreetingRef = useRef(platformGreeting);
   const createRequestedRef = useRef(false);
   const hydratedFromQueryRef = useRef(false);
+  /** Flow IDs removed locally — kept out of server sync until delete is committed or undone. */
+  const pendingDeleteIdsRef = useRef<Set<string>>(new Set());
+  const pendingDeleteRef = useRef<PendingFlowDelete | null>(null);
 
   platformGreetingRef.current = platformGreeting;
   selectedIdRef.current = selectedId;
@@ -148,6 +156,7 @@ export default function AutomatedFlowsPage() {
         });
 
       for (const doc of hydrated) {
+        if (pendingDeleteIdsRef.current.has(doc.id)) continue;
         if (!merged.some((local) => local.id === doc.id)) {
           merged.push(doc);
         }
@@ -224,8 +233,34 @@ export default function AutomatedFlowsPage() {
   }, [contextMenu]);
 
   useEffect(() => {
+    pendingDeleteRef.current = pendingDelete;
+  }, [pendingDelete]);
+
+  const commitFlowDelete = useCallback(
+    (flowId: string) => {
+      if (!apiEnabled) {
+        pendingDeleteIdsRef.current.delete(flowId);
+        return;
+      }
+
+      void deleteFlowMutation
+        .mutateAsync(flowId)
+        .then(() => {
+          pendingDeleteIdsRef.current.delete(flowId);
+        })
+        .catch((error) => {
+          pendingDeleteIdsRef.current.delete(flowId);
+          setConnectMsg(getApiErrorMessage(error, t("flows.error.deleteFailed")));
+          void flowsQuery.refetch();
+        });
+    },
+    [apiEnabled, deleteFlowMutation, flowsQuery, t],
+  );
+
+  useEffect(() => {
     if (!pendingDelete) return;
     if (pendingDelete.secondsLeft <= 0) {
+      commitFlowDelete(pendingDelete.flow.id);
       setPendingDelete(null);
       return;
     }
@@ -233,7 +268,7 @@ export default function AutomatedFlowsPage() {
       setPendingDelete((prev) => (prev ? { ...prev, secondsLeft: prev.secondsLeft - 1 } : null));
     }, 1000);
     return () => window.clearTimeout(timer);
-  }, [pendingDelete]);
+  }, [pendingDelete, commitFlowDelete]);
 
   const selected = useMemo(() => flows.find((f) => f.id === selectedId) ?? null, [flows, selectedId]);
   const deferredSelectedId = useDeferredValue(selectedId);
@@ -394,10 +429,17 @@ export default function AutomatedFlowsPage() {
     setListEditingId(null);
     setHeaderEditing(false);
     setTestPanelOpen(false);
-    setPendingDelete(null);
+
+    const priorPending = pendingDeleteRef.current;
+    if (priorPending) {
+      commitFlowDelete(priorPending.flow.id);
+      setPendingDelete(null);
+    }
 
     const insertIndex = flows.findIndex((f) => f.id === contextMenuFlow.id);
     if (insertIndex < 0) return;
+
+    pendingDeleteIdsRef.current.add(contextMenuFlow.id);
 
     const next = flows.filter((f) => f.id !== contextMenuFlow.id);
     replaceFlows(next);
@@ -416,6 +458,7 @@ export default function AutomatedFlowsPage() {
 
   const undoFlowDelete = () => {
     if (!pendingDelete) return;
+    pendingDeleteIdsRef.current.delete(pendingDelete.flow.id);
     setFlows((prev) => {
       if (prev.some((f) => f.id === pendingDelete.flow.id)) {
         return prev;
@@ -429,14 +472,63 @@ export default function AutomatedFlowsPage() {
     setPendingDelete(null);
   };
 
-  const toggleFlowActive = (flowId: string, active: boolean) => {
-    patchFlow(flowId, (f) => ({ ...f, active }));
-    if (apiEnabled) {
-      void updateFlowMutation.mutateAsync({ flowId, payload: { isActive: active } }).catch((error) => {
-        setConnectMsg(getApiErrorMessage(error, t("flows.error.saveFailed")));
-      });
-    }
-  };
+  const toggleFlowActive = useCallback(
+    async (flowId: string, active: boolean) => {
+      if (activatingFlowId) return;
+      const flow = flows.find((f) => f.id === flowId);
+      if (!flow) return;
+
+      patchFlow(flowId, (f) => ({ ...f, active }));
+
+      if (!apiEnabled) return;
+
+      setActivatingFlowId(flowId);
+      try {
+        if (active) {
+          const validation = validateFlowGraph(flow.nodes, flow.edges);
+          if (validation) {
+            patchFlow(flowId, (f) => ({ ...f, active: false }));
+            setConnectMsg(validation);
+            return;
+          }
+
+          const serialized = serializeFlow(
+            flow.id,
+            flow.name,
+            true,
+            platformGreeting,
+            flow.nodes,
+            flow.edges,
+          );
+          await saveFlowDraftMutation.mutateAsync({ flowId, payload: serialized });
+          await publishFlowMutation.mutateAsync(flowId);
+        } else {
+          await updateFlowMutation.mutateAsync({ flowId, payload: { isActive: false } });
+        }
+      } catch (error) {
+        patchFlow(flowId, (f) => ({ ...f, active: !active }));
+        setConnectMsg(
+          getApiErrorMessage(
+            error,
+            active ? t("flows.error.activateFailed") : t("flows.error.saveFailed"),
+          ),
+        );
+      } finally {
+        setActivatingFlowId(null);
+      }
+    },
+    [
+      activatingFlowId,
+      apiEnabled,
+      flows,
+      patchFlow,
+      platformGreeting,
+      publishFlowMutation,
+      saveFlowDraftMutation,
+      t,
+      updateFlowMutation,
+    ],
+  );
 
   const saveFlow = async () => {
     if (!selectedId || !selected) return;
@@ -458,6 +550,10 @@ export default function AutomatedFlowsPage() {
     if (apiEnabled) {
       try {
         await saveFlowDraftMutation.mutateAsync({ flowId: selectedId, payload: serialized });
+        await updateFlowMutation.mutateAsync({
+          flowId: selectedId,
+          payload: { priority: selected.priority },
+        });
         if (selected.active) {
           await publishFlowMutation.mutateAsync(selectedId);
         }
@@ -675,7 +771,8 @@ export default function AutomatedFlowsPage() {
                           <input
                             type="checkbox"
                             checked={f.active}
-                            onChange={(e) => toggleFlowActive(f.id, e.target.checked)}
+                            disabled={activatingFlowId === f.id}
+                            onChange={(e) => void toggleFlowActive(f.id, e.target.checked)}
                           />
                           <span className={styles.switchSlider} />
                         </label>
@@ -743,6 +840,23 @@ export default function AutomatedFlowsPage() {
                         ) : null}
                       </div>
                       <p className={styles.builderFlowDesc}>{selected.description}</p>
+                      {canEdit ? (
+                        <label className={styles.priorityField}>
+                          <span className={styles.priorityLabel}>{t("flows.priority")}</span>
+                          <input
+                            type="number"
+                            min={0}
+                            step={1}
+                            className={styles.priorityInput}
+                            value={selected.priority}
+                            onChange={(e) => {
+                              const next = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                              patchFlow(selected.id, (f) => ({ ...f, priority: next }));
+                            }}
+                            aria-label={t("flows.priorityAria")}
+                          />
+                        </label>
+                      ) : null}
                     </div>
                   )}
                 </div>

@@ -4,22 +4,26 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import styles from "./QualificationsPage.module.css";
 import { DownloadIcon, FilterIcon, SearchIcon } from "@/components/icons";
 import {
+  type Applicant,
   type Status,
   type Channel,
   type Period,
-  type CriterionRow,
 } from "@/features/qualifications/services/qualificationApplicants";
 import {
   useLeadsQuery,
   useLeadFlowAnswersQuery,
+  useUpdateLeadMutation,
   mapFlowAnswerRows,
+  patchToApplicantPartial,
+  type UpdateLeadPayload,
 } from "@/features/qualifications/services/qualificationsApi";
 import { mapLeadToApplicant } from "@/features/qualifications/services/mapLeadToApplicant";
+import ApplicantDetailPanel from "@/features/qualifications/components/ApplicantDetailPanel";
 import {
   getQualificationVolumeSeries,
   getQualificationLeadsByChannel,
-  getQualificationPreviousVolume,
-  qualTrendLabel,
+  getQualificationAllTimeTotals,
+  filterApplicantsForQualPeriod,
 } from "@/features/qualifications/services/qualificationMetrics";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import { QUAL_PERIOD_KEYS } from "@/lib/i18n/translations";
@@ -36,7 +40,7 @@ const CHANNEL_BAR = {
 } as const;
 
 const STATUS_OPTIONS: Array<Status | "All"> = ["All", "Qualified", "Not Qualified", "Pending"];
-const CHANNEL_OPTIONS: Array<Channel | "All"> = ["All", "WhatsApp", "Facebook", "Instagram", "Website", "App"];
+const CHANNEL_OPTIONS: Array<Channel | "All"> = ["All", "WhatsApp", "Facebook", "Instagram"];
 
 const QUAL_PERIOD_ORDER: Period[] = ["day", "week", "month"];
 
@@ -111,35 +115,6 @@ function ringSegmentPath(
   ].join(" ");
 }
 
-function channelShort(ch: Channel) {
-  if (ch === "WhatsApp") return "WA";
-  if (ch === "Facebook") return "FB";
-  if (ch === "Instagram") return "IG";
-  if (ch === "Website") return "Web";
-  return "App";
-}
-
-function convBadgeStyle(channel: Channel): React.CSSProperties {
-  switch (channel) {
-    case "WhatsApp":
-      return { background: "var(--channel-whatsapp-bg)", color: "#146c35" };
-    case "Facebook":
-      return { background: "var(--channel-facebook-bg)", color: "#0d4cbd" };
-    case "Instagram":
-      return { background: "var(--channel-instagram-bg)", color: "#b4234a" };
-    case "Website":
-      return { background: "var(--channel-website-bg)", color: "#4d5410" };
-    default:
-      return { background: "rgba(136,136,136,0.15)", color: "#444" };
-  }
-}
-
-function scorePercent(rows: CriterionRow[]) {
-  const passed = rows.filter((r) => r.pass).length;
-  const n = rows.length || 1;
-  return { passed, total: n, pct: Math.round((passed / n) * 100) };
-}
-
 export default function QualificationsPage() {
   const { t } = useLanguage();
   const leadsQuery = useLeadsQuery({ limit: 100 });
@@ -148,26 +123,35 @@ export default function QualificationsPage() {
     errorFallback: t("qual.error.loadLeadsFailed"),
   });
 
-  const applicants = useMemo(
-    () => leadsQuery.data?.leads.map((lead, index) => mapLeadToApplicant(lead, index)) ?? [],
-    [leadsQuery.data?.leads],
-  );
+  const updateLeadMutation = useUpdateLeadMutation();
+  const [applicantDrafts, setApplicantDrafts] = useState<Record<string, Partial<Applicant>>>({});
 
-  const [activeTime, setActiveTime] = useState<Period>("week");
+  const applicants = useMemo(() => {
+    const rows = leadsQuery.data?.leads.map((lead, index) => mapLeadToApplicant(lead, index)) ?? [];
+    return rows.map((row) => ({ ...row, ...applicantDrafts[row.leadId] }));
+  }, [leadsQuery.data?.leads, applicantDrafts]);
+
+  const [activeTime, setActiveTime] = useState<Period>("month");
   const [periodFilterOpen, setPeriodFilterOpen] = useState(false);
   const periodFilterRef = useRef<HTMLDivElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<Status | "All">("All");
   const [channelFilter, setChannelFilter] = useState<Channel | "All">("All");
   const [selectedApplicantId, setSelectedApplicantId] = useState<number | null>(null);
-  const [internalNote, setInternalNote] = useState("");
-  const [copiedField, setCopiedField] = useState<"phone" | "email" | null>(null);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const [donutHover, setDonutHover] = useState<number | null>(null);
   const [applicantFiltersOpen, setApplicantFiltersOpen] = useState(false);
   const applicantFilterRef = useRef<HTMLDivElement>(null);
 
-  const leadsByChannel = useMemo(() => getQualificationLeadsByChannel(applicants), [applicants]);
+  const periodApplicants = useMemo(
+    () => filterApplicantsForQualPeriod(applicants, activeTime),
+    [applicants, activeTime],
+  );
+
+  const leadsByChannel = useMemo(
+    () => getQualificationLeadsByChannel(periodApplicants),
+    [periodApplicants],
+  );
 
   const activeData = useMemo(
     () => getQualificationVolumeSeries(applicants, activeTime),
@@ -200,7 +184,9 @@ export default function QualificationsPage() {
     return () => document.removeEventListener("mousedown", onApplicantFilterDocClick);
   }, [applicantFiltersOpen, onApplicantFilterDocClick]);
 
-  const latestTotals = useMemo(() => {
+  const allTimeTotals = useMemo(() => getQualificationAllTimeTotals(applicants), [applicants]);
+
+  const periodTotals = useMemo(() => {
     const qualified = activeData.qualified.reduce((a, b) => a + b, 0);
     const notQualified = activeData.notQualified.reduce((a, b) => a + b, 0);
     const pending = activeData.pending.reduce((a, b) => a + b, 0);
@@ -212,46 +198,35 @@ export default function QualificationsPage() {
     };
   }, [activeData]);
 
-  const statTiles = useMemo(() => {
-    const prev = getQualificationPreviousVolume(applicants, activeTime);
-    const tA = qualTrendLabel(
-      latestTotals.totalAssessed,
-      prev.q + prev.nq + prev.p
-    );
-    const tQ = qualTrendLabel(latestTotals.qualified, prev.q);
-    const tN = qualTrendLabel(latestTotals.notQualified, prev.nq);
-    const tP = qualTrendLabel(latestTotals.pending, prev.p);
-    return [
+  const statTiles = useMemo(
+    () => [
       {
         label: t("qual.stat.totalAssessed"),
-        value: latestTotals.totalAssessed,
-        delta: tA.delta,
-        trend: tA.trend,
+        value: allTimeTotals.totalAssessed,
+        delta: t("qual.stat.allTime"),
         tone: "dark" as const,
       },
       {
         label: t("qual.stat.qualified"),
-        value: latestTotals.qualified,
-        delta: tQ.delta,
-        trend: tQ.trend,
+        value: allTimeTotals.qualified,
+        delta: t("qual.stat.allTime"),
         tone: "accent" as const,
       },
       {
         label: t("qual.stat.notQualified"),
-        value: latestTotals.notQualified,
-        delta: tN.delta,
-        trend: tN.trend,
+        value: allTimeTotals.notQualified,
+        delta: t("qual.stat.allTime"),
         tone: "neutral" as const,
       },
       {
         label: t("qual.stat.pending"),
-        value: latestTotals.pending,
-        delta: tP.delta,
-        trend: tP.trend,
+        value: allTimeTotals.pending,
+        delta: t("qual.stat.allTime"),
         tone: "neutralLight" as const,
       },
-    ];
-  }, [latestTotals, activeTime, applicants, t]);
+    ],
+    [allTimeTotals, t],
+  );
 
   const chartWidth = 560;
   const chartHeight = 260;
@@ -289,12 +264,12 @@ export default function QualificationsPage() {
   const yTicks = [0, 1, 2, 3, 4].map((n) => Math.round((maxY / 4) * n));
 
   const donutData = [
-    { label: t("qual.stat.qualified"), value: latestTotals.qualified, color: BRAND_GREEN },
-    { label: t("qual.stat.notQualified"), value: latestTotals.notQualified, color: NOT_QUALIFIED_RED },
-    { label: t("qual.stat.pending"), value: latestTotals.pending, color: PENDING_GRAY },
+    { label: t("qual.stat.qualified"), value: periodTotals.qualified, color: BRAND_GREEN },
+    { label: t("qual.stat.notQualified"), value: periodTotals.notQualified, color: NOT_QUALIFIED_RED },
+    { label: t("qual.stat.pending"), value: periodTotals.pending, color: PENDING_GRAY },
   ];
   const donutTotal = donutData.reduce((sum, segment) => sum + segment.value, 0);
-  const qualifiedPct = donutTotal ? Math.round((latestTotals.qualified / donutTotal) * 100) : 0;
+  const qualifiedPct = donutTotal ? Math.round((periodTotals.qualified / donutTotal) * 100) : 0;
   const donutCenter = 110;
   const donutInnerRadius = 48;
   const donutOuterRadius = 78;
@@ -360,100 +335,37 @@ export default function QualificationsPage() {
   };
 
   const selectedApplicant = applicants.find((applicant) => applicant.id === selectedApplicantId) ?? null;
-  const selectedScore = selectedApplicant ? scorePercent(selectedApplicant.criteriaRows) : null;
   const flowAnswersQuery = useLeadFlowAnswersQuery(selectedApplicant?.leadId);
   const flowAnswers = useMemo(
     () => mapFlowAnswerRows(flowAnswersQuery.data?.answers ?? []),
     [flowAnswersQuery.data?.answers],
   );
 
-  const handleCopy = async (value: string, field: "phone" | "email") => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedField(field);
-      window.setTimeout(() => setCopiedField(null), 1200);
-    } catch {
-      setCopiedField(null);
-    }
-  };
-
   const openApplicantDetails = (applicantId: number) => {
     setSelectedApplicantId(applicantId);
-    setCopiedField(null);
-    setInternalNote("");
   };
 
   const closePanel = () => {
     setSelectedApplicantId(null);
-    setCopiedField(null);
-    setInternalNote("");
   };
 
-  /** Donut arc for score in profile (stroke-based). */
-  const scoreCirc = selectedScore
-    ? (() => {
-        const r = 52;
-        const c = 2 * Math.PI * r;
-        const dash = (selectedScore.pct / 100) * c;
-        return { r, c, dash };
-      })()
-    : null;
+  const handleApplicantPatch = useCallback(
+    (payload: UpdateLeadPayload) => {
+      if (!selectedApplicant) return;
+      const leadId = selectedApplicant.leadId;
+      setApplicantDrafts((prev) => ({
+        ...prev,
+        [leadId]: { ...prev[leadId], ...patchToApplicantPartial(payload) },
+      }));
+      updateLeadMutation.mutate({ leadId, payload });
+    },
+    [selectedApplicant, updateLeadMutation],
+  );
 
   return (
     <div className={styles.page}>
       <header className={styles.pageHeader}>
         <h1 className={styles.pageTitle}>{t("qual.title")}</h1>
-        <div className={styles.headerActions}>
-          <div className={styles.filterWrap} ref={periodFilterRef}>
-            <button
-              type="button"
-              className={styles.filterBtn}
-              aria-expanded={periodFilterOpen}
-              aria-haspopup="listbox"
-              id="qualifications-time-filter"
-              onClick={() => setPeriodFilterOpen((v) => !v)}
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden
-              >
-                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-              </svg>
-              {periodPhrase}
-              <FilterChevron open={periodFilterOpen} />
-            </button>
-            {periodFilterOpen ? (
-              <div className={styles.filterMenu} role="listbox" aria-labelledby="qualifications-time-filter">
-                {QUAL_PERIOD_ORDER.map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    role="option"
-                    aria-selected={activeTime === key}
-                    className={`${styles.filterOption} ${activeTime === key ? styles.filterOptionActive : ""}`}
-                    onClick={() => {
-                      setActiveTime(key);
-                      setPeriodFilterOpen(false);
-                    }}
-                  >
-                    {t(QUAL_PERIOD_KEYS[key])}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-          <button type="button" className={styles.headerExport} onClick={exportCsv}>
-            <DownloadIcon size={16} color="#1a1a1a" />
-            {t("qual.export")}
-          </button>
-        </div>
       </header>
 
       <QueryBoundary
@@ -483,7 +395,7 @@ export default function QualificationsPage() {
                 <p className={styles.statsValue}>{tile.value}</p>
                 <p className={styles.statsLabel}>{tile.label}</p>
                 <span
-                  className={`${styles.deltaBadge} ${tile.trend === "up" ? styles.deltaUp : styles.deltaDown} ${
+                  className={`${styles.deltaBadge} ${styles.deltaAllTime} ${
                     tile.tone === "dark" ? styles.deltaOnDark : tile.tone === "accent" ? styles.deltaOnAccent : ""
                   }`}
                 >
@@ -492,6 +404,54 @@ export default function QualificationsPage() {
               </article>
             ))}
           </section>
+
+          <div className={styles.periodFilterBar}>
+            <div className={styles.filterWrap} ref={periodFilterRef}>
+              <button
+                type="button"
+                className={styles.filterBtn}
+                aria-expanded={periodFilterOpen}
+                aria-haspopup="listbox"
+                id="qualifications-time-filter"
+                onClick={() => setPeriodFilterOpen((v) => !v)}
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden
+                >
+                  <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                </svg>
+                {periodPhrase}
+                <FilterChevron open={periodFilterOpen} />
+              </button>
+              {periodFilterOpen ? (
+                <div className={styles.filterMenu} role="listbox" aria-labelledby="qualifications-time-filter">
+                  {QUAL_PERIOD_ORDER.map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      role="option"
+                      aria-selected={activeTime === key}
+                      className={`${styles.filterOption} ${activeTime === key ? styles.filterOptionActive : ""}`}
+                      onClick={() => {
+                        setActiveTime(key);
+                        setPeriodFilterOpen(false);
+                      }}
+                    >
+                      {t(QUAL_PERIOD_KEYS[key])}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </div>
 
           <article className={styles.areaCard}>
             <header className={styles.cardHeader}>
@@ -827,175 +787,15 @@ export default function QualificationsPage() {
       </section>
       </QueryBoundary>
 
-      {selectedApplicant && selectedScore && scoreCirc && (
-        <div className={styles.panelLayer} role="presentation">
-          <button type="button" className={styles.panelBackdrop} onClick={closePanel} aria-label="Close panel" />
-          <aside className={styles.detailPanel} aria-label="Applicant details">
-            <header className={styles.panelTop}>
-              <div className={styles.panelIdentity}>
-                <div className={styles.panelAvatar}>{getInitials(selectedApplicant.name)}</div>
-                <div>
-                  <h2 className={styles.panelName}>{selectedApplicant.name}</h2>
-                  <button
-                    type="button"
-                    className={styles.panelPhone}
-                    onClick={() => handleCopy(selectedApplicant.phone, "phone")}
-                  >
-                    {selectedApplicant.phone}
-                    {copiedField === "phone" ? <span className={styles.copiedHint}>Copied</span> : null}
-                  </button>
-                </div>
-              </div>
-              <div className={styles.panelTopActions}>
-                <span className={styles.convBadge} style={convBadgeStyle(selectedApplicant.channel)}>
-                  {channelShort(selectedApplicant.channel)} {selectedApplicant.conversationRef}
-                </span>
-                <button type="button" className={styles.panelClose} onClick={closePanel} aria-label="Close">
-                  ✕
-                </button>
-              </div>
-            </header>
-
-            <section className={styles.panelSection}>
-              <h3 className={styles.panelSectionTitle}>Criteria assessment</h3>
-              <p className={styles.panelSectionHint}>Rules applied by the Vitas qualification flow</p>
-              <ul className={styles.criteriaList}>
-                {selectedApplicant.criteriaRows.map((row) => (
-                  <li key={row.rule} className={styles.criteriaRow}>
-                    <span className={styles.criteriaCheck} data-pass={row.pass}>
-                      {row.pass ? "✓" : "✕"}
-                    </span>
-                    <div className={styles.criteriaRule}>{row.rule}</div>
-                    <div className={`${styles.criteriaValue} ${row.pass ? styles.valuePass : styles.valueFail}`}>{row.value}</div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-
-            <section className={styles.panelSection}>
-              <div className={styles.scoreRow}>
-                <div>
-                  <h3 className={styles.panelSectionTitle}>Overall score</h3>
-                  <p className={styles.scoreSub}>
-                    {selectedScore.passed} of {selectedScore.total} criteria passed
-                  </p>
-                </div>
-                <div className={styles.scoreRingWrap}>
-                  <svg viewBox="0 0 120 120" className={styles.scoreRingSvg}>
-                    <circle cx="60" cy="60" r={scoreCirc.r} fill="none" stroke="#eceee8" strokeWidth="10" />
-                    <circle
-                      cx="60"
-                      cy="60"
-                      r={scoreCirc.r}
-                      fill="none"
-                      stroke={BRAND_GREEN}
-                      strokeWidth="10"
-                      strokeLinecap="round"
-                      strokeDasharray={`${scoreCirc.dash} ${scoreCirc.c}`}
-                      transform="rotate(-90 60 60)"
-                    />
-                  </svg>
-                  <div className={styles.scoreRingLabel}>
-                    <strong>{selectedScore.pct}%</strong>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <section className={styles.panelSection}>
-              <h3 className={styles.panelSectionTitle}>Loan details</h3>
-              <dl className={styles.loanDl}>
-                <div>
-                  <dt>Loan type</dt>
-                  <dd>{selectedApplicant.loanType}</dd>
-                </div>
-                <div>
-                  <dt>Amount requested</dt>
-                  <dd>{selectedApplicant.amountIQD}</dd>
-                </div>
-                <div>
-                  <dt>Preferred branch</dt>
-                  <dd>{selectedApplicant.branch}</dd>
-                </div>
-              </dl>
-            </section>
-
-            <section className={styles.flowAnswersSection}>
-              <h3 className={styles.panelSectionTitle}>Answers from Automated Flows</h3>
-              {flowAnswers.length === 0 ? (
-                <p className={styles.flowAnswersEmpty}>
-                  No automated flow answers collected yet for this applicant.
-                </p>
-              ) : (
-                <table className={styles.flowAnswersTable}>
-                  <thead>
-                    <tr>
-                      <th>Question</th>
-                      <th>Answer</th>
-                      <th>Flow</th>
-                      <th>Date</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {flowAnswers.map((record, i) => (
-                      <tr key={i}>
-                        <td>{record.questionText}</td>
-                        <td>
-                          {typeof record.answer === "boolean" ? (
-                            <span
-                              className={
-                                record.answer ? styles.flowAnswerYes : styles.flowAnswerNo
-                              }
-                            >
-                              {record.answer ? "Yes" : "No"}
-                            </span>
-                          ) : (
-                            String(record.answer ?? "—")
-                          )}
-                        </td>
-                        <td>{record.flowName}</td>
-                        <td>{new Date(record.answeredAt).toLocaleDateString()}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </section>
-
-            <div className={styles.panelActions}>
-              <button type="button" className={styles.btnApprove}>
-                ✓ Approve
-              </button>
-              <button type="button" className={styles.btnSecondary}>
-                Send to officer →
-              </button>
-              <button type="button" className={styles.btnReject}>
-                ✕ Reject
-              </button>
-            </div>
-
-            <label className={styles.noteLabel}>
-              <span>Add internal note</span>
-              <textarea
-                className={styles.noteInput}
-                rows={3}
-                placeholder="Visible to your team only..."
-                value={internalNote}
-                onChange={(e) => setInternalNote(e.target.value)}
-              />
-            </label>
-
-            <button
-              type="button"
-              className={styles.panelEmailBtn}
-              onClick={() => handleCopy(selectedApplicant.email, "email")}
-            >
-              Copy applicant email
-              {copiedField === "email" ? <span className={styles.copiedHint}>Copied</span> : null}
-            </button>
-          </aside>
-        </div>
-      )}
+      {selectedApplicant ? (
+        <ApplicantDetailPanel
+          applicant={selectedApplicant}
+          flowAnswers={flowAnswers}
+          flowAnswersLoading={flowAnswersQuery.isLoading}
+          onClose={closePanel}
+          onPatch={handleApplicantPatch}
+        />
+      ) : null}
     </div>
   );
 }

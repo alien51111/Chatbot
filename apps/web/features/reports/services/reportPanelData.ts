@@ -9,15 +9,14 @@ import { QUALIFICATION_APPLICANTS, parseTimeAgoToDaysApprox, type Applicant, typ
 /** Same anchor as dashboard charts — keeps SSR/client aligned. */
 export const REPORT_DATA_ANCHOR = new Date("2026-05-13T12:00:00Z");
 
-export type ReportChannelFilter = "All" | PlatformChannel | "Website" | "App";
+export type ReportChannelFilter = "All" | PlatformChannel;
 
-export type ReportTabId = "overview" | "channel" | "geographic" | "agent";
+export type ReportTabId = "overview" | "volume" | "channel" | "geographic" | "agent";
 
 export type ReportFilters = {
   startISO: string;
   endISO: string;
   channel: ReportChannelFilter;
-  role: string;
 };
 
 const MS_PER_DAY = 86400000;
@@ -49,7 +48,6 @@ function applicantOccurredAt(a: Applicant): Date {
 
 function channelMatchesConversation(c: PlatformConversation, filter: ReportChannelFilter): boolean {
   if (filter === "All") return true;
-  if (filter === "Website" || filter === "App") return false;
   return c.channel === filter;
 }
 
@@ -287,8 +285,9 @@ export type MonthlyReportSnapshot = {
     totalTrend: Trend;
     qualifiedLeads: number;
     qualifiedTrend: Trend;
+    conversionRatePct: number;
+    conversionTrend: Trend;
     acceptedLoans: number;
-    acceptedTrend: Trend;
     avgResponseMin: number;
     avgResponseLabel: string;
     responseTrend: Trend;
@@ -311,11 +310,13 @@ export type MonthlyReportSnapshot = {
 };
 
 export function defaultReportFilters(): ReportFilters {
+  const now = new Date();
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   return {
-    startISO: "2026-01-03",
-    endISO: "2026-05-15",
+    startISO: start.toISOString().slice(0, 10),
+    endISO: end.toISOString().slice(0, 10),
     channel: "All",
-    role: "All Roles",
   };
 }
 
@@ -345,7 +346,15 @@ export function getMonthlyReportSnapshot(filters: ReportFilters): MonthlyReportS
   const qualifiedPrev = applicantsPrev.filter((a) => a.status === "Qualified").length;
 
   const acceptedLoans = applicantsFiltered.filter((a) => a.status === "Qualified" && a.loanOfferAccepted).length;
-  const acceptedPrev = applicantsPrev.filter((a) => a.status === "Qualified" && a.loanOfferAccepted).length;
+
+  const conversionRatePct =
+    applicantsFiltered.length === 0
+      ? 0
+      : Math.round((qualifiedLeads / applicantsFiltered.length) * 100);
+  const conversionPrevPct =
+    applicantsPrev.length === 0
+      ? 0
+      : Math.round((qualifiedPrev / applicantsPrev.length) * 100);
 
   const avgResponseMin =
     convsFiltered.length === 0
@@ -383,7 +392,7 @@ export function getMonthlyReportSnapshot(filters: ReportFilters): MonthlyReportS
     return { label: b.label, labelFull, pct, assessed, qualified };
   });
 
-  const channelSet: Channel[] = ["WhatsApp", "Facebook", "Instagram", "Website", "App"];
+  const channelSet: Channel[] = ["WhatsApp", "Facebook", "Instagram"];
   const channelPerformance = channelSet.map((channel) => {
     const convs = ALL_PLATFORM_CONVERSATIONS.filter(
       (c) =>
@@ -397,10 +406,7 @@ export function getMonthlyReportSnapshot(filters: ReportFilters): MonthlyReportS
     return { channel, conversations: convs.length, qualified, qualRatePct };
   }).filter((row) => row.conversations > 0 || row.qualified > 0);
 
-  const filterChips = [
-    filters.channel === "All" ? "All Channels" : filters.channel,
-    filters.role === "All Roles" ? "All Roles" : filters.role,
-  ].join(" · ");
+  const filterChips = filters.channel === "All" ? "All Channels" : filters.channel;
 
   return {
     rangeLabel: formatRangeSubtitle(start, end),
@@ -414,8 +420,9 @@ export function getMonthlyReportSnapshot(filters: ReportFilters): MonthlyReportS
       totalTrend: trendVsPrevious(convsFiltered.length, convsPrev.length, true),
       qualifiedLeads,
       qualifiedTrend: trendVsPrevious(qualifiedLeads, qualifiedPrev, true),
+      conversionRatePct,
+      conversionTrend: trendVsPrevious(conversionRatePct, conversionPrevPct, true),
       acceptedLoans,
-      acceptedTrend: trendVsPrevious(acceptedLoans, acceptedPrev, true),
       avgResponseMin,
       avgResponseLabel: formatResponseDuration(avgResponseMin),
       responseTrend: trendVsPrevious(avgResponseMin, avgRespPrev, false),
@@ -588,6 +595,8 @@ export function reportTabForCardIndex(index: number): ReportTabId {
       return "channel";
     case 2:
       return "agent";
+    case 3:
+      return "volume";
     case 4:
       return "geographic";
     default:

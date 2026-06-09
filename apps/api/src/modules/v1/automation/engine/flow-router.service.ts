@@ -1,6 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { SupabaseService } from '../../../../config/supabase.service';
 import { SerializedFlowGraph } from '../domain/flow.types';
+import {
+  compareFlowPriority,
+  triggerMatchesChannel,
+} from '../domain/trigger-match';
 import { FlowGraphBuilder } from '../builder/flow-graph.builder';
 import { FlowEngineService } from './flow-engine.service';
 import { FlowOutboundService } from './flow-outbound.service';
@@ -53,7 +57,11 @@ export class FlowRouterService {
       });
     }
 
-    const flowMatch = await this.findMatchingFlow(companyId, params.messageBody);
+    const flowMatch = await this.findMatchingFlow(
+      companyId,
+      params.messageBody,
+      String(conversation.channel ?? ''),
+    );
     if (!flowMatch) {
       return { handled: false };
     }
@@ -145,7 +153,11 @@ export class FlowRouterService {
     };
   }
 
-  private async findMatchingFlow(companyId: string, messageBody: string) {
+  private async findMatchingFlow(
+    companyId: string,
+    messageBody: string,
+    conversationChannel: string,
+  ) {
     const normalized = messageBody.trim().toLowerCase();
     if (!normalized) return null;
 
@@ -154,12 +166,17 @@ export class FlowRouterService {
       .select('*')
       .eq('company_id', companyId)
       .eq('is_active', true)
-      .not('published_version_id', 'is', null);
+      .not('published_version_id', 'is', null)
+      .order('priority', { ascending: false })
+      .order('created_at', { ascending: false });
 
     if (error) {
       this.logger.warn({ err: error.message }, 'Failed to query active flows');
       return null;
     }
+
+    const matches: Array<{ flow: Record<string, unknown>; version: Record<string, unknown> }> =
+      [];
 
     for (const flow of flows ?? []) {
       if (!flow.published_version_id) continue;
@@ -177,6 +194,8 @@ export class FlowRouterService {
       if (!trigger) continue;
 
       const data = trigger.data ?? {};
+      if (!triggerMatchesChannel(data.channels, conversationChannel)) continue;
+
       const clientMessage = String(data.clientMessage ?? '').trim().toLowerCase();
       const keywords = Array.isArray(data.keywords)
         ? data.keywords.map((k) => String(k).trim().toLowerCase()).filter(Boolean)
@@ -188,11 +207,14 @@ export class FlowRouterService {
         keywords.some((k) => normalized.includes(k));
 
       if (triggerType === 'channel_open' || keywordMatch) {
-        return { flow, version };
+        matches.push({ flow, version });
       }
     }
 
-    return null;
+    if (matches.length === 0) return null;
+
+    matches.sort((a, b) => compareFlowPriority(a.flow, b.flow));
+    return matches[0] ?? null;
   }
 
   private async loadExecutionGraph(versionId: string) {

@@ -21,6 +21,14 @@ function mapChannel(channel: string): string {
   return channel.toLowerCase();
 }
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function asUuid(value: string | null | undefined): string | null {
+  if (!value || !UUID_RE.test(value)) return null;
+  return value;
+}
+
 function extractName(
   profileFields: QualificationSubmitPayload['profileFields'],
   fallback?: string | null,
@@ -63,16 +71,16 @@ export class QualificationWriterService {
     const phone = extractPhone(profileFields, payload.phone);
 
     const qualificationStatus = payload.qualified ? 'qualified' : 'not_qualified';
+    const conversationId = asUuid(payload.conversationId);
+    const flowSessionId = asUuid(payload.flowSessionId);
 
-    const { data: existing } = await this.db
-      .from('leads')
-      .select('id')
-      .eq('conversation_id', payload.conversationId)
-      .maybeSingle();
+    const existingQuery = conversationId
+      ? await this.db.from('leads').select('id').eq('conversation_id', conversationId).maybeSingle()
+      : { data: null };
 
     const leadPatch = {
       company_id: payload.companyId,
-      conversation_id: payload.conversationId,
+      conversation_id: conversationId,
       full_name: fullName,
       phone,
       channel: mapChannel(payload.channel),
@@ -83,17 +91,20 @@ export class QualificationWriterService {
         flowId: payload.flowId,
         flowSessionId: payload.flowSessionId,
         transferredToSupport: payload.transferredToSupport ?? false,
+        simulation: payload.simulation ?? false,
       },
-      flow_id: payload.flowId,
-      flow_session_id: payload.flowSessionId,
+      flow_id: asUuid(payload.flowId) ?? payload.flowId,
+      flow_session_id: flowSessionId,
       metadata: {
         profileFields,
         endMessage: payload.endMessage,
+        simulation: payload.simulation ?? false,
       },
       qualified_at: new Date().toISOString(),
     };
 
     let leadId: string;
+    const existing = existingQuery.data;
 
     if (existing?.id) {
       const { data, error } = await this.db
@@ -105,18 +116,20 @@ export class QualificationWriterService {
       if (error || !data) throw error ?? new Error('Failed to update lead');
       leadId = String(data.id);
 
-      await this.notifications.notifyLoanOfficersForLead(payload.companyId, {
-        type:
-          qualificationStatus === 'qualified'
-            ? NOTIFICATION_TYPES.LEAD_QUALIFIED
-            : NOTIFICATION_TYPES.LEAD_NOT_QUALIFIED,
-        fullName,
-        leadId,
-        conversationId: payload.conversationId,
-        channel: mapChannel(payload.channel),
-        region: (data.region as string | null) ?? null,
-        qualificationStatus,
-      });
+      if (conversationId) {
+        await this.notifications.notifyLoanOfficersForLead(payload.companyId, {
+          type:
+            qualificationStatus === 'qualified'
+              ? NOTIFICATION_TYPES.LEAD_QUALIFIED
+              : NOTIFICATION_TYPES.LEAD_NOT_QUALIFIED,
+          fullName,
+          leadId,
+          conversationId,
+          channel: mapChannel(payload.channel),
+          region: (data.region as string | null) ?? null,
+          qualificationStatus,
+        });
+      }
     } else {
       const { data, error } = await this.db
         .from('leads')
@@ -129,15 +142,17 @@ export class QualificationWriterService {
       if (error || !data) throw error ?? new Error('Failed to create lead');
       leadId = String(data.id);
 
-      await this.notifications.notifyLoanOfficersForLead(payload.companyId, {
-        type: NOTIFICATION_TYPES.LEAD_NEW,
-        fullName,
-        leadId,
-        conversationId: payload.conversationId,
-        channel: mapChannel(payload.channel),
-        region: (data.region as string | null) ?? null,
-        qualificationStatus,
-      });
+      if (conversationId) {
+        await this.notifications.notifyLoanOfficersForLead(payload.companyId, {
+          type: NOTIFICATION_TYPES.LEAD_NEW,
+          fullName,
+          leadId,
+          conversationId,
+          channel: mapChannel(payload.channel),
+          region: (data.region as string | null) ?? null,
+          qualificationStatus,
+        });
+      }
     }
 
     return { leadId, qualificationStatus };
@@ -145,10 +160,10 @@ export class QualificationWriterService {
 
   async submitManual(params: {
     companyId: string;
-    conversationId: string;
+    conversationId?: string | null;
     flowId: string;
-    flowSessionId: string;
-    flowVersionId: string;
+    flowSessionId?: string | null;
+    flowVersionId?: string | null;
     channel: string;
     qualified: boolean;
     answers: Record<string, unknown>;
@@ -156,6 +171,7 @@ export class QualificationWriterService {
     profileFields?: QualificationSubmitPayload['profileFields'];
     branchChosen?: string | null;
     transferredToSupport?: boolean;
+    simulation?: boolean;
   }) {
     const uiNodes = Object.values(params.graph.nodes).map((n) => ({
       type: n.type,
@@ -168,15 +184,16 @@ export class QualificationWriterService {
     const result = await this.submit(
       {
         companyId: params.companyId,
-        conversationId: params.conversationId,
+        conversationId: params.conversationId ?? null,
         flowId: params.flowId,
-        flowSessionId: params.flowSessionId,
-        flowVersionId: params.flowVersionId,
+        flowSessionId: params.flowSessionId ?? null,
+        flowVersionId: params.flowVersionId ?? null,
         channel: params.channel,
         qualified: params.qualified,
         profileFields,
         branchChosen: params.branchChosen,
         transferredToSupport: params.transferredToSupport,
+        simulation: params.simulation,
       },
       params.graph.nodes,
     );
@@ -185,7 +202,7 @@ export class QualificationWriterService {
       leadId: result.leadId,
       companyId: params.companyId,
       flowId: params.flowId,
-      flowVersionId: params.flowVersionId,
+      flowVersionId: params.flowVersionId ?? null,
       nodes: uiNodes,
       answers: params.answers,
     });
@@ -254,10 +271,16 @@ export class QualificationWriterService {
     leadId: string;
     companyId: string;
     flowId: string;
-    flowVersionId: string;
+    flowVersionId: string | null;
     nodes: { type: string; data: Record<string, unknown> }[];
     answers: Record<string, unknown>;
   }) {
+    const flowVersionId = asUuid(params.flowVersionId);
+    if (!flowVersionId) return;
+
+    const flowId = asUuid(params.flowId);
+    if (!flowId) return;
+
     const rows: Record<string, unknown>[] = [];
 
     for (const node of params.nodes) {
@@ -275,8 +298,8 @@ export class QualificationWriterService {
       rows.push({
         lead_id: params.leadId,
         company_id: params.companyId,
-        flow_id: params.flowId,
-        flow_version_id: params.flowVersionId,
+        flow_id: flowId,
+        flow_version_id: flowVersionId,
         question_key: key,
         question_text: String(node.data.questionText ?? ''),
         answer_value: answer,

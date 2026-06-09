@@ -5,6 +5,10 @@ import {
   questionYesNoAnswerKey,
 } from '../domain/answer-keys';
 import {
+  freeTextValidationMessage,
+  isValidFreeTextAnswer,
+} from '../domain/free-text-validation';
+import {
   ClientMessage,
   ExecutionGraph,
   ExecutionNode,
@@ -96,6 +100,12 @@ export class FlowEngineService {
       return { sessionId: session.id, completed: true, messages };
     }
 
+    const rejection = this.rejectInvalidFreeText(node, params.input, session.channel);
+    if (rejection) {
+      messages.push(...rejection);
+      return { sessionId: session.id, completed: false, messages };
+    }
+
     const { answers, nextNodeId } = this.captureAnswer(
       graph,
       node,
@@ -134,6 +144,19 @@ export class FlowEngineService {
     if (params.input && params.session.awaiting_input) {
       const node = params.graph.nodes[params.session.current_node_id];
       if (node) {
+        const rejection = this.rejectInvalidFreeText(
+          node,
+          params.input,
+          params.session.channel,
+        );
+        if (rejection) {
+          return {
+            sessionId: params.session.id,
+            completed: false,
+            messages: rejection,
+          };
+        }
+
         const { answers, nextNodeId } = this.captureAnswer(
           params.graph,
           node,
@@ -257,7 +280,7 @@ export class FlowEngineService {
         }
 
         case 'endQualified':
-          messages.push(...this.buildEndQualifiedMessages(node));
+          messages.push(...this.buildEndMessages(node));
           if (ctx.persist !== false) {
             ctx.session.status = 'completed';
             ctx.session.awaiting_input = false;
@@ -268,15 +291,21 @@ export class FlowEngineService {
           break;
 
         case 'endNotQualified':
-          messages.push(...this.buildEndNotQualifiedMessages(node));
+          messages.push(...this.buildEndMessages(node));
           if (ctx.persist !== false) {
-            if (Boolean(node.data.transferToSupport)) {
-              ctx.session.status = 'handed_off';
-              void this.conversations
-                .escalateConversation(String(ctx.session.conversation_id))
-                .catch(() => undefined);
-            }
+            ctx.session.status = 'completed';
+            ctx.session.awaiting_input = false;
             void this.persistQualification(ctx, false, node);
+          }
+          completed = true;
+          nodeId = null;
+          break;
+
+        case 'end':
+          messages.push(...this.buildEndMessages(node));
+          if (ctx.persist !== false) {
+            ctx.session.status = 'completed';
+            ctx.session.awaiting_input = false;
           }
           completed = true;
           nodeId = null;
@@ -295,25 +324,7 @@ export class FlowEngineService {
     return { messages, completed };
   }
 
-  private buildEndQualifiedMessages(node: ExecutionNode): ClientMessage[] {
-    const branchOptions =
-      (node.data.branchOptions as { branchName?: string; whatsappNumber?: string }[]) ?? [];
-    const branchMessage = this.presenter.buildBranchContactMessage(branchOptions);
-    if (!branchMessage) return [];
-
-    return [
-      {
-        body: branchMessage,
-        platformPayload: {
-          whatsapp: { type: 'text', body: branchMessage },
-          messenger: { type: 'text', text: branchMessage },
-          instagram: { type: 'text', text: branchMessage },
-        },
-      },
-    ];
-  }
-
-  private buildEndNotQualifiedMessages(node: ExecutionNode): ClientMessage[] {
+  private buildEndMessages(node: ExecutionNode): ClientMessage[] {
     const endMessage = String(node.data.message ?? '').trim();
     if (!endMessage) return [];
 
@@ -334,9 +345,6 @@ export class FlowEngineService {
     qualified: boolean,
     node: ExecutionNode,
   ): void {
-    const branchOptions =
-      (node.data.branchOptions as { branchName?: string; whatsappNumber?: string }[]) ?? [];
-
     void this.qualifications
       .submitFromGraph({
         companyId: ctx.session.company_id,
@@ -348,13 +356,42 @@ export class FlowEngineService {
         qualified,
         answers: ctx.session.answers,
         graph: ctx.graph,
-        branchChosen: qualified ? branchOptions[0]?.branchName ?? null : null,
-        transferredToSupport: qualified ? false : Boolean(node.data.transferToSupport),
-        endMessage: qualified ? null : String(node.data.message ?? '').trim() || null,
+        branchChosen: null,
+        transferredToSupport: false,
+        endMessage: String(node.data.message ?? '').trim() || null,
         fullName: String(ctx.conversation.customer_name ?? ''),
         phone: String(ctx.conversation.customer_ref ?? ''),
       })
       .catch(() => undefined);
+  }
+
+  private rejectInvalidFreeText(
+    node: ExecutionNode,
+    input: InboundFlowInput,
+    channel: string,
+  ): ClientMessage[] | null {
+    if (node.type !== 'questionFreeText') return null;
+
+    const text = (input.text ?? '').trim();
+    const validationType = String(node.data.validationType ?? 'none');
+    if (isValidFreeTextAnswer(text, validationType)) return null;
+
+    return [
+      this.buildTextMessage(freeTextValidationMessage(validationType), channel),
+      this.renderNode(node, channel),
+    ];
+  }
+
+  private buildTextMessage(body: string, channel: string): ClientMessage {
+    const trimmed = body.trim();
+    return {
+      body: trimmed,
+      platformPayload: {
+        whatsapp: { type: 'text', body: trimmed },
+        messenger: { type: 'text', text: trimmed },
+        instagram: { type: 'text', text: trimmed },
+      },
+    };
   }
 
   private captureAnswer(

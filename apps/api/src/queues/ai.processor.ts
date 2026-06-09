@@ -83,7 +83,9 @@ export class AiProcessor extends WorkerHost {
 
     const { data: conversation, error: convError } = await this.supabase.client
       .from('conversations')
-      .select('id, channel, company_id, customer_ref, customer_name, assigned_agent_id')
+      .select(
+        'id, channel, company_id, customer_ref, customer_name, assigned_agent_id, source, is_escalated, status',
+      )
       .eq('id', conversationId)
       .single();
 
@@ -111,6 +113,20 @@ export class AiProcessor extends WorkerHost {
     }
 
     const customerMessage = message.body ?? '';
+    const conversationStatus = String(conversation.status ?? 'open');
+
+    if (conversation.is_escalated) {
+      return { skipped: true, reason: 'awaiting_support' };
+    }
+
+    const supportOwnsThread =
+      conversation.source === 'support' &&
+      conversationStatus !== 'resolved' &&
+      conversationStatus !== 'closed';
+
+    if (supportOwnsThread) {
+      return { skipped: true, reason: 'support_owned' };
+    }
 
     if (containsKeyword(customerMessage, ESCALATION_KEYWORDS)) {
       if (workspace && !workspace.isOpen) {
@@ -137,16 +153,25 @@ export class AiProcessor extends WorkerHost {
         };
       }
 
-      await this.conversations.escalateConversation(conversationId);
+      const escalation = await this.conversations.escalateToAwaitingSupport(conversationId);
+      const escalatedConversation = {
+        ...conversation,
+        assigned_agent_id: escalation.conversation.assignedAgentId ?? conversation.assigned_agent_id,
+        is_escalated: true,
+        source: 'ai',
+      };
+
       const handoffMessage = await this.persistAndDeliverAiReply({
-        conversation,
+        conversation: escalatedConversation,
         body: HANDOFF_MESSAGE,
         sourceMessageId: messageId,
         needsAiReview: false,
         escalated: true,
       });
 
-      await this.notifyAssignee(conversation, NOTIFICATION_TYPES.CONVERSATION_ESCALATED);
+      if (!escalation.conversation.assignedAgentId) {
+        await this.notifyAssignee(escalatedConversation, NOTIFICATION_TYPES.CONVERSATION_ESCALATED);
+      }
 
       return { conversationId, escalated: true, aiMessageId: handoffMessage?.id };
     }
@@ -296,14 +321,32 @@ export class AiProcessor extends WorkerHost {
       return null;
     }
 
+    const conversationPatch: Record<string, unknown> = {
+      last_message_at: row.created_at,
+      last_message_snippet: text.slice(0, 120),
+      unread_count: 0,
+      source: 'ai',
+    };
+
+    if (params.escalated) {
+      conversationPatch.is_escalated = true;
+      conversationPatch.status = 'escalated';
+      conversationPatch.activity_status = 'escalated';
+      conversationPatch.needs_ai_review = false;
+    } else {
+      conversationPatch.is_escalated = false;
+      conversationPatch.needs_ai_review = params.needsAiReview ?? false;
+      conversationPatch.status = 'open';
+      conversationPatch.activity_status = 'pending';
+
+      if (params.conversation.source === 'support') {
+        conversationPatch.assigned_agent_id = null;
+      }
+    }
+
     await this.supabase.client
       .from('conversations')
-      .update({
-        last_message_at: row.created_at,
-        last_message_snippet: text.slice(0, 120),
-        unread_count: 0,
-        source: 'ai',
-      })
+      .update(conversationPatch)
       .eq('id', conversationId);
 
     const credentials = await this.resolveChannelCredentials(companyId, channel);

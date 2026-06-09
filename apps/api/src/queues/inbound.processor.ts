@@ -9,6 +9,7 @@ import { NOTIFICATION_TYPES } from '../common/constants/notification-types';
 import { QUEUE_NAMES, ROLES } from '../common/constants/roles';
 import { SocketEventsService } from '../socket/socket-events.service';
 import { FlowRouterService } from '../modules/v1/automation/engine/flow-router.service';
+import { extractInboundFlowInput } from '../common/helpers/extract-inbound-flow-input';
 import { loadWorkspaceContext } from '../common/helpers/workspace-context';
 import {
   ConversationNotificationContext,
@@ -152,9 +153,16 @@ export class InboundProcessor extends WorkerHost {
     let flowHandled = false;
     if (messageRow.sender_type === 'customer') {
       try {
+        const flowInput = extractInboundFlowInput({
+          body: messageRow.body,
+          metadata: messageRow.metadata as Record<string, unknown> | null,
+          channel: conversation.channel as string,
+        });
         const flowResult = await this.flowRouter.handleInbound({
           conversation,
-          messageBody: messageRow.body ?? '',
+          messageBody: flowInput.text,
+          buttonId: flowInput.buttonId,
+          choiceId: flowInput.choiceId,
         });
         flowHandled = flowResult.handled;
       } catch (flowError) {

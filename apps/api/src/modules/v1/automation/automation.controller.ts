@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AutomationService } from './automation.service';
 import { ApiAuth } from '../../../common/decorators/api-auth.decorator';
@@ -60,6 +60,17 @@ export class AutomationController {
     @CurrentCompany() companyId?: string,
   ) {
     return this.automationService.update(profile, id, dto, companyId);
+  }
+
+  @Delete('flows/:id')
+  @Permissions(PERMISSIONS.AUTOMATION_WRITE)
+  @ApiOperation({ summary: 'Delete an automation workflow' })
+  remove(
+    @CurrentProfile() profile: Profile,
+    @Param('id') id: string,
+    @CurrentCompany() companyId?: string,
+  ) {
+    return this.automationService.remove(profile, id, companyId);
   }
 
   @Patch('flows/:id/draft')

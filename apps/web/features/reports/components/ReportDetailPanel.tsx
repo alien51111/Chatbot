@@ -5,11 +5,15 @@ import {
   type ReportFilters,
   type ReportTabId,
 } from "@/features/reports/services/reportPanelData";
-import type { ReportsSnapshot } from "@/features/reports/services/reportsApi";
+import type { ReportAgentRow, ReportsSnapshot } from "@/features/reports/services/reportsApi";
 import { downloadExcelCompatibleCsv } from "@/features/reports/services/exportTableExcel";
+import { ReportPeakHeatmap } from "@/features/reports/components/ReportPeakHeatmap";
+import { ReportQualificationFunnel } from "@/features/reports/components/ReportQualificationFunnel";
+import { ReportVolumeChart } from "@/features/reports/components/ReportVolumeChart";
 import { DownloadIcon } from "@/components/icons";
+import { InfoHint } from "@/components/InfoHint";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
-import { REPORT_TAB_KEYS } from "@/lib/i18n/translations";
+import { REPORT_TAB_KEYS, type TranslationKey } from "@/lib/i18n/translations";
 import { QueryBoundary } from "@/features/layout";
 import styles from "./reportPanel.module.css";
 
@@ -89,9 +93,41 @@ type Props = {
   report?: ReportsSnapshot | null;
   isReportLoading?: boolean;
   isReportError?: boolean;
+  onRefresh?: () => void;
+  isRefreshing?: boolean;
 };
 
-const TAB_IDS: ReportTabId[] = ["overview", "channel", "geographic", "agent"];
+const TAB_IDS: ReportTabId[] = ["overview", "volume", "channel", "geographic", "agent"];
+
+function agentStatusLabel(row: ReportAgentRow, t: (key: TranslationKey) => string) {
+  const map = {
+    top: "reports.agentStatus.top",
+    ok: "reports.agentStatus.ok",
+    warn: "reports.agentStatus.warn",
+    bad: "reports.agentStatus.bad",
+  } as const;
+  return t(map[row.statusTone]);
+}
+
+function formatGeneratedAt(iso: string | undefined, locale: string) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString(locale === "ar" ? "ar-IQ" : "en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function SectionTitleWithHint({ title, hintKey }: { title: string; hintKey: TranslationKey }) {
+  const { t } = useLanguage();
+  return (
+    <div className={styles.sectionHeader}>
+      <h3 className={styles.sectionTitle}>{title}</h3>
+      <InfoHint hint={t(hintKey)} label={title} placement="bottom" />
+    </div>
+  );
+}
 
 export function ReportDetailPanel({
   open,
@@ -102,8 +138,10 @@ export function ReportDetailPanel({
   report,
   isReportLoading = false,
   isReportError = false,
+  onRefresh,
+  isRefreshing = false,
 }: Props) {
-  const { t, formatNumber } = useLanguage();
+  const { t, formatNumber, locale } = useLanguage();
   const formatInt = formatNumber;
   const agentRows = report?.agentRows ?? [];
   const geographic = report?.geographic ?? {
@@ -130,6 +168,10 @@ export function ReportDetailPanel({
   const barChartH = barVb.h;
   const conversationBars = report?.conversationBars ?? [];
   const conversionLine = report?.conversionLine ?? [];
+  const volumeSeries = report?.volumeSeries ?? [];
+  const qualificationFunnel = report?.qualificationFunnel ?? [];
+  const peakHoursHeatmap = report?.peakHoursHeatmap ?? { grid: [], max: 1 };
+  const funnel = report?.funnel;
   const maxBar =
     conversationBars.reduce((m, b) => Math.max(m, b.qualified + b.notQualified), 0) || 1;
   const nBar = Math.max(1, conversationBars.length);
@@ -247,6 +289,21 @@ export function ReportDetailPanel({
               </span>
               <span className={styles.heroFilters}>{report.filterChips}</span>
             </p>
+            <div className={styles.panelMetaRow}>
+              <span className={styles.panelUpdated}>
+                {t("reports.lastUpdated", { time: formatGeneratedAt(report.generatedAt, locale) })}
+              </span>
+              {onRefresh ? (
+                <button
+                  type="button"
+                  className={styles.panelRefreshBtn}
+                  onClick={onRefresh}
+                  disabled={isRefreshing}
+                >
+                  {isRefreshing ? t("reports.refreshing") : t("reports.refresh")}
+                </button>
+              ) : null}
+            </div>
           </div>
         </header>
 
@@ -299,16 +356,16 @@ export function ReportDetailPanel({
                   </p>
                 </div>
                 <div className={styles.kpiCard}>
-                  <p className={styles.kpiLab}>{t("reports.kpi.acceptedLoans")}</p>
-                  <p className={styles.kpiVal}>{formatInt(report.kpi.acceptedLoans)}</p>
+                  <p className={styles.kpiLab}>{t("reports.kpi.conversionRate")}</p>
+                  <p className={styles.kpiVal}>{formatInt(report.kpi.conversionRatePct)}%</p>
                   <p
                     className={`${styles.kpiTrend} ${
-                      report.kpi.acceptedTrend.up === report.kpi.acceptedTrend.positiveIsGood
+                      report.kpi.conversionTrend.up === report.kpi.conversionTrend.positiveIsGood
                         ? styles.kpiGood
                         : styles.kpiBad
                     }`}
                   >
-                    {report.kpi.acceptedTrend.label}
+                    {report.kpi.conversionTrend.label}
                   </p>
                 </div>
                 <div className={styles.kpiCard}>
@@ -481,26 +538,54 @@ export function ReportDetailPanel({
                 </div>
               </div>
 
+              {funnel ? (
+                <div className={styles.funnelGrid}>
+                  <article className={styles.funnelCard}>
+                    <span className={styles.funnelLab}>{t("reports.table.assessed")}</span>
+                    <span className={styles.funnelVal}>{formatInt(funnel.assessed)}</span>
+                  </article>
+                  <article className={styles.funnelCard}>
+                    <span className={styles.funnelLab}>{t("reports.kpi.qualifiedLeads")}</span>
+                    <span className={styles.funnelVal}>{formatInt(funnel.qualified)}</span>
+                  </article>
+                  <article className={styles.funnelCard}>
+                    <span className={styles.funnelLab}>{t("reports.chart.notQualified")}</span>
+                    <span className={styles.funnelVal}>{formatInt(funnel.notQualified)}</span>
+                  </article>
+                  <article className={styles.funnelCard}>
+                    <span className={styles.funnelLab}>{t("qual.stat.pending")}</span>
+                    <span className={styles.funnelVal}>{formatInt(funnel.pending)}</span>
+                  </article>
+                </div>
+              ) : null}
+
+              {qualificationFunnel.length > 0 ? (
+                <section className={styles.tableSection}>
+                  <SectionTitleWithHint title={t("reports.funnel.title")} hintKey="reports.hint.overviewFunnel" />
+                  <ReportQualificationFunnel rows={qualificationFunnel} />
+                </section>
+              ) : null}
+
               <section className={styles.tableSection}>
-                <h3 className={styles.tableTitle}>Top agents this period</h3>
+                <h3 className={styles.tableTitle}>{t("reports.topAgents")}</h3>
                 <div className={styles.tableInPanel}>
                   <table className={styles.table}>
                     <thead>
                       <tr>
-                        <th>Agent</th>
-                        <th>Conversations</th>
-                        <th>Resolved</th>
-                        <th>Escalated</th>
-                        <th>Avg. response</th>
-                        <th>Resolution rate</th>
-                        <th>Status</th>
+                        <th>{t("reports.table.agent")}</th>
+                        <th>{t("reports.table.conversations")}</th>
+                        <th>{t("reports.table.resolved")}</th>
+                        <th>{t("reports.table.escalated")}</th>
+                        <th>{t("reports.table.avgResponse")}</th>
+                        <th>{t("reports.table.resolutionRate")}</th>
+                        <th>{t("reports.table.status")}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {agentRows.length === 0 ? (
                         <tr>
                           <td colSpan={7} className={styles.tableEmpty}>
-                            No support-queue assignments in this range for the selected filters.
+                            {t("reports.empty.agents")}
                           </td>
                         </tr>
                       ) : (
@@ -513,7 +598,9 @@ export function ReportDetailPanel({
                             <td>{r.avgResponseLabel}</td>
                             <td>{r.qualificationRatePct}%</td>
                             <td>
-                              <span className={`${styles.badge} ${styles[`badge_${r.statusTone}`]}`}>{r.statusLabel}</span>
+                              <span className={`${styles.badge} ${styles[`badge_${r.statusTone}`]}`}>
+                                {agentStatusLabel(r, t)}
+                              </span>
                             </td>
                           </tr>
                         ))
@@ -525,11 +612,24 @@ export function ReportDetailPanel({
             </>
           )}
 
+          {activeTab === "volume" && (
+            <div className={styles.altPane}>
+              <SectionTitleWithHint title={t(REPORT_TAB_KEYS.volume)} hintKey="reports.hint.volume" />
+              <div className={styles.chartCard}>
+                <h3 className={styles.chartTitle}>{t("reports.volume.title")}</h3>
+                <p className={styles.chartCaption}>{t("reports.volume.subtitle")}</p>
+                <ReportVolumeChart series={volumeSeries} />
+              </div>
+              <section className={styles.tableSection}>
+                <h3 className={styles.tableTitle}>{t("reports.heatmap.title")}</h3>
+                <ReportPeakHeatmap grid={peakHoursHeatmap.grid} max={peakHoursHeatmap.max} />
+              </section>
+            </div>
+          )}
+
           {activeTab === "channel" && (
             <div className={styles.altPane}>
-              <p className={styles.altLead}>
-                Channel rows combine inbox conversation volume with qualification outcomes on that channel.
-              </p>
+              <SectionTitleWithHint title={t(REPORT_TAB_KEYS.channel)} hintKey="reports.hint.channel" />
               <div className={styles.tableToolbar}>
                 <button
                   type="button"
@@ -547,17 +647,17 @@ export function ReportDetailPanel({
                     )
                   }
                 >
-                  <DownloadIcon size={14} /> Export Excel
+                  <DownloadIcon size={14} /> {t("reports.exportExcel")}
                 </button>
               </div>
               <div className={styles.tableInPanel}>
                 <table className={styles.table}>
                   <thead>
                     <tr>
-                      <th>Channel</th>
-                      <th>Conversations</th>
-                      <th>Qualified leads</th>
-                      <th>Qual. rate</th>
+                      <th>{t("reports.table.channel")}</th>
+                      <th>{t("reports.table.conversations")}</th>
+                      <th>{t("reports.table.qualLeads")}</th>
+                      <th>{t("reports.table.qualRateShort")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -577,24 +677,21 @@ export function ReportDetailPanel({
 
           {activeTab === "geographic" && (
             <div className={styles.altPane}>
-              <p className={styles.altLead}>
-                Qualified applicants in the selected date range and channel filter, grouped by Vitas branch and by region
-                (city). Totals match the Qualifications workspace.
-              </p>
+              <SectionTitleWithHint title={t(REPORT_TAB_KEYS.geographic)} hintKey="reports.hint.geographic" />
               <div className={styles.geoSummary}>
                 <span className={styles.geoSummaryStat}>
-                  <strong>{formatInt(geographic.totalQualified)}</strong> qualified
+                  {t("reports.geo.qualified", { count: formatInt(geographic.totalQualified) })}
                 </span>
                 <span className={styles.geoSummarySep} aria-hidden>
                   ·
                 </span>
                 <span className={styles.geoSummaryStat}>
-                  <strong>{formatInt(geographic.totalAssessed)}</strong> assessed overall
+                  {t("reports.geo.assessed", { count: formatInt(geographic.totalAssessed) })}
                 </span>
               </div>
 
               <div className={styles.geoBlock}>
-                <h3 className={styles.subSectionTitle}>By branch</h3>
+                <h3 className={styles.subSectionTitle}>{t("reports.geo.byBranch")}</h3>
                 <div className={styles.tableToolbar}>
                   <button
                     type="button"
@@ -613,25 +710,25 @@ export function ReportDetailPanel({
                       )
                     }
                   >
-                    <DownloadIcon size={14} /> Export Excel
+                    <DownloadIcon size={14} /> {t("reports.exportExcel")}
                   </button>
                 </div>
                 <div className={styles.tableInPanel}>
                   <table className={styles.table}>
                     <thead>
                       <tr>
-                        <th>Branch</th>
-                        <th>Assessed</th>
-                        <th>Qualified</th>
-                        <th>Qual. rate</th>
-                        <th>Share of qualified</th>
+                        <th>{t("reports.table.branch")}</th>
+                        <th>{t("reports.table.assessed")}</th>
+                        <th>{t("reports.table.qualLeads")}</th>
+                        <th>{t("reports.table.qualRateShort")}</th>
+                        <th>{t("reports.table.shareQualified")}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {geographic.byBranch.length === 0 ? (
                         <tr>
                           <td colSpan={5} className={styles.tableEmpty}>
-                            No qualification records in this range.
+                            {t("reports.empty.geo")}
                           </td>
                         </tr>
                       ) : (
@@ -657,7 +754,7 @@ export function ReportDetailPanel({
               </div>
 
               <div className={styles.geoBlock}>
-                <h3 className={styles.subSectionTitle}>By region (city)</h3>
+                <h3 className={styles.subSectionTitle}>{t("reports.geo.byRegion")}</h3>
                 <div className={styles.tableToolbar}>
                   <button
                     type="button"
@@ -676,25 +773,25 @@ export function ReportDetailPanel({
                       )
                     }
                   >
-                    <DownloadIcon size={14} /> Export Excel
+                    <DownloadIcon size={14} /> {t("reports.exportExcel")}
                   </button>
                 </div>
                 <div className={styles.tableInPanel}>
                   <table className={styles.table}>
                     <thead>
                       <tr>
-                        <th>Region</th>
-                        <th>Assessed</th>
-                        <th>Qualified</th>
-                        <th>Qual. rate</th>
-                        <th>Share of qualified</th>
+                        <th>{t("reports.table.region")}</th>
+                        <th>{t("reports.table.assessed")}</th>
+                        <th>{t("reports.table.qualLeads")}</th>
+                        <th>{t("reports.table.qualRateShort")}</th>
+                        <th>{t("reports.table.shareQualified")}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {geographic.byRegion.length === 0 ? (
                         <tr>
                           <td colSpan={5} className={styles.tableEmpty}>
-                            No qualification records in this range.
+                            {t("reports.empty.geo")}
                           </td>
                         </tr>
                       ) : (
@@ -723,10 +820,7 @@ export function ReportDetailPanel({
 
           {activeTab === "agent" && (
             <div className={styles.altPane}>
-              <p className={styles.altLead}>
-                Agent metrics are derived from the customer-support queue: assigned handler, resolution state, and measured
-                first-response times per thread. Scroll the table when the team grows.
-              </p>
+              <SectionTitleWithHint title={t(REPORT_TAB_KEYS.agent)} hintKey="reports.hint.agent" />
               <div className={styles.tableToolbar}>
                 <button
                   type="button"
@@ -747,27 +841,27 @@ export function ReportDetailPanel({
                     )
                   }
                 >
-                  <DownloadIcon size={14} /> Export Excel
+                  <DownloadIcon size={14} /> {t("reports.exportExcel")}
                 </button>
               </div>
               <div className={styles.tableInPanel}>
                 <table className={styles.table}>
                   <thead>
                     <tr>
-                      <th>Agent</th>
-                      <th>Conversations</th>
-                      <th>Resolved</th>
-                      <th>Escalated</th>
-                      <th>Avg. response</th>
-                      <th>Resolution rate</th>
-                      <th>Status</th>
+                      <th>{t("reports.table.agent")}</th>
+                      <th>{t("reports.table.conversations")}</th>
+                      <th>{t("reports.table.resolved")}</th>
+                      <th>{t("reports.table.escalated")}</th>
+                      <th>{t("reports.table.avgResponse")}</th>
+                      <th>{t("reports.table.resolutionRate")}</th>
+                      <th>{t("reports.table.status")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {agentRows.length === 0 ? (
                       <tr>
                         <td colSpan={7} className={styles.tableEmpty}>
-                          No support-queue assignments in this range for the selected filters.
+                          {t("reports.empty.agents")}
                         </td>
                       </tr>
                     ) : (
@@ -780,7 +874,9 @@ export function ReportDetailPanel({
                           <td>{r.avgResponseLabel}</td>
                           <td>{r.qualificationRatePct}%</td>
                           <td>
-                            <span className={`${styles.badge} ${styles[`badge_${r.statusTone}`]}`}>{r.statusLabel}</span>
+                            <span className={`${styles.badge} ${styles[`badge_${r.statusTone}`]}`}>
+                              {agentStatusLabel(r, t)}
+                            </span>
                           </td>
                         </tr>
                       ))

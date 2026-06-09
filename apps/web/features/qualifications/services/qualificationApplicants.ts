@@ -23,6 +23,7 @@ export type Applicant = {
   status: Status;
   timeAgo: string;
   conversationRef: string;
+  internalNote: string;
   loanType: string;
   amountIQD: string;
   /** Loan offer accepted in Vitas workflow (qualified leads only). */
@@ -45,8 +46,8 @@ export function criteriaRowsFrom(base: Applicant["criteria"]): CriterionRow[] {
   ];
 }
 
-type ApplicantInput = Omit<Applicant, "criteriaRows" | "leadId" | "createdAt"> &
-  Partial<Pick<Applicant, "leadId" | "createdAt">>;
+type ApplicantInput = Omit<Applicant, "criteriaRows" | "leadId" | "createdAt" | "internalNote"> &
+  Partial<Pick<Applicant, "leadId" | "createdAt" | "internalNote">>;
 
 export function makeApplicant(partial: ApplicantInput): Applicant {
   const leadId = partial.leadId ?? `mock-lead-${partial.id}`;
@@ -56,6 +57,7 @@ export function makeApplicant(partial: ApplicantInput): Applicant {
     ...rest,
     leadId,
     createdAt,
+    internalNote: partial.internalNote ?? "",
     criteria,
     criteriaRows: criteriaRowsFrom(criteria),
   };

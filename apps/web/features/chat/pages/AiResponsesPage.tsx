@@ -56,6 +56,8 @@ import {
   useKnowledgeDatasetsQuery,
   useCreateKnowledgeDatasetMutation,
   useUpdateKnowledgeDatasetMutation,
+  useDeleteKnowledgeDatasetMutation,
+  useDuplicateKnowledgeDatasetMutation,
   previewKnowledgeReply,
   type UpdateKnowledgeDatasetPayload,
 } from "@/features/chat/services/knowledgeBaseApi";
@@ -90,6 +92,12 @@ const DATA_FORMAT_OPTIONS: KnowledgeDataFormat[] = ["JSON", "Plain Text", "Struc
 const UPLOAD_ACCEPT = ".json,.txt,.csv,text/plain,text/csv,application/json,.text";
 
 type PreviewBubble = { id: string; role: "user" | "assistant"; text: string };
+
+type DatasetContextMenuState = {
+  datasetId: string;
+  x: number;
+  y: number;
+};
 
 function AnchoredDropdownMenuPortal({
   open,
@@ -240,6 +248,10 @@ export default function AIResponsesPage() {
   const threadSearchInputRef = useRef<HTMLInputElement | null>(null);
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const [emptyTrashModalOpen, setEmptyTrashModalOpen] = useState(false);
+  const [datasetContextMenu, setDatasetContextMenu] = useState<DatasetContextMenuState | null>(null);
+  const [deleteDatasetModalOpen, setDeleteDatasetModalOpen] = useState(false);
+  const [pendingDeleteDatasetId, setPendingDeleteDatasetId] = useState<string | null>(null);
+  const datasetContextMenuRef = useRef<HTMLDivElement | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
   const [replyEnabled, setReplyEnabled] = useState(false);
 
@@ -254,6 +266,8 @@ export default function AIResponsesPage() {
   const knowledgeQuery = useKnowledgeDatasetsQuery();
   const createDatasetMutation = useCreateKnowledgeDatasetMutation();
   const updateDatasetMutation = useUpdateKnowledgeDatasetMutation();
+  const deleteDatasetMutation = useDeleteKnowledgeDatasetMutation();
+  const duplicateDatasetMutation = useDuplicateKnowledgeDatasetMutation();
   const assignMutation = useAssignConversationMutation();
   const unassignMutation = useUnassignConversationMutation();
   const archiveConversationMutation = useArchiveConversationMutation();
@@ -399,6 +413,25 @@ export default function AIResponsesPage() {
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [isContentTypeOpen, isDataFormatOpen, escalateMenuOpen]);
+
+  useEffect(() => {
+    if (!datasetContextMenu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDatasetContextMenu(null);
+    };
+    const onPointer = (e: Event) => {
+      if (datasetContextMenuRef.current?.contains(e.target as Node)) return;
+      setDatasetContextMenu(null);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onPointer);
+    window.addEventListener("scroll", onPointer, true);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onPointer);
+      window.removeEventListener("scroll", onPointer, true);
+    };
+  }, [datasetContextMenu]);
 
   const fc = useMemo(() => {
     const base = getAiInboxFilterCounts(inboxAiConversations);
@@ -571,6 +604,67 @@ export default function AIResponsesPage() {
     setIsPreviewOpen(false);
     if (isMobile) setMobilePanel("chat");
   };
+
+  const openDatasetContextMenu = (e: React.MouseEvent, datasetId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDatasetContextMenu({ datasetId, x: e.clientX, y: e.clientY });
+  };
+
+  const contextMenuDataset = useMemo(() => {
+    if (!datasetContextMenu) return undefined;
+    return datasets.find((d) => d.id === datasetContextMenu.datasetId);
+  }, [datasetContextMenu, datasets]);
+
+  const pendingDeleteDataset = useMemo(() => {
+    if (!pendingDeleteDatasetId) return undefined;
+    return datasets.find((d) => d.id === pendingDeleteDatasetId);
+  }, [pendingDeleteDatasetId, datasets]);
+
+  const handleDuplicateDataset = () => {
+    if (!contextMenuDataset) return;
+    const datasetId = contextMenuDataset.id;
+    setDatasetContextMenu(null);
+    void duplicateDatasetMutation
+      .mutateAsync(datasetId)
+      .then((res) => {
+        setSelectedKbId(res.dataset.id);
+        setIsPreviewOpen(false);
+        if (isMobile) setMobilePanel("chat");
+      })
+      .catch((error: unknown) => {
+        setPageError(getApiErrorMessage(error, t("ai.error.duplicateDatasetFailed")));
+      });
+  };
+
+  const requestDeleteDataset = () => {
+    if (!contextMenuDataset) return;
+    setPendingDeleteDatasetId(contextMenuDataset.id);
+    setDatasetContextMenu(null);
+    setDeleteDatasetModalOpen(true);
+  };
+
+  const confirmDeleteDataset = useCallback(async () => {
+    if (!pendingDeleteDatasetId) return;
+    const deletedId = pendingDeleteDatasetId;
+    try {
+      await deleteDatasetMutation.mutateAsync(deletedId);
+      setDatasetDrafts((prev) => {
+        const next = { ...prev };
+        delete next[deletedId];
+        return next;
+      });
+      if (selectedKbId === deletedId) {
+        const remaining = datasets.filter((d) => d.id !== deletedId);
+        setSelectedKbId(remaining[0]?.id ?? null);
+        setIsPreviewOpen(false);
+      }
+      setDeleteDatasetModalOpen(false);
+      setPendingDeleteDatasetId(null);
+    } catch (error) {
+      setPageError(getApiErrorMessage(error, t("ai.error.deleteDatasetFailed")));
+    }
+  }, [pendingDeleteDatasetId, deleteDatasetMutation, selectedKbId, datasets, t]);
 
   const sendPreview = () => {
     const question = previewDraft.trim();
@@ -980,6 +1074,7 @@ export default function AIResponsesPage() {
                     className={`${styles.kbTableRow} ${item.id === selectedKbId ? styles.kbTableRowActive : ""}`}
                     key={item.id}
                     onClick={() => selectDatasetRow(item.id)}
+                    onContextMenu={(e) => openDatasetContextMenu(e, item.id)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
@@ -1321,12 +1416,11 @@ export default function AIResponsesPage() {
               Saved datasets are synced to your workspace and used by the AI on WhatsApp, Facebook, and Instagram.
             </p>
           </div>
-          <div className={styles.editorHeaderAside}>
-            {saveFlash ? <span className={styles.saveFlashBadge}>Saved</span> : null}
-            <span className={styles.datasetIdHint} title={selectedKb.id}>
-              ID · {selectedKb.id.slice(0, 8)}…
-            </span>
-          </div>
+          {saveFlash ? (
+            <div className={styles.editorHeaderAside}>
+              <span className={styles.saveFlashBadge}>Saved</span>
+            </div>
+          ) : null}
         </div>
         <div className={styles.kbEditorSplit}>
           <div className={styles.kbTerminal}>
@@ -1659,6 +1753,76 @@ export default function AIResponsesPage() {
         mobilePanel={mobilePanel}
         onMobilePanelChange={setMobilePanel}
       />
+      {datasetContextMenu && contextMenuDataset ? (
+        <div
+          ref={datasetContextMenuRef}
+          className={styles.kbContextMenu}
+          style={{ left: datasetContextMenu.x, top: datasetContextMenu.y }}
+          role="menu"
+          aria-label={t("ai.contextMenuAria")}
+        >
+          <button
+            type="button"
+            className={styles.kbContextMenuItem}
+            role="menuitem"
+            disabled={duplicateDatasetMutation.isPending}
+            onClick={handleDuplicateDataset}
+          >
+            {t("ai.contextDuplicate")}
+          </button>
+          <button
+            type="button"
+            className={`${styles.kbContextMenuItem} ${styles.kbContextMenuItemDanger}`}
+            role="menuitem"
+            onClick={requestDeleteDataset}
+          >
+            {t("ai.contextDelete")}
+          </button>
+        </div>
+      ) : null}
+      {deleteDatasetModalOpen && pendingDeleteDataset ? (
+        <div
+          className={styles.confirmBackdrop}
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setDeleteDatasetModalOpen(false);
+              setPendingDeleteDatasetId(null);
+            }
+          }}
+        >
+          <div className={styles.confirmModal} role="dialog" aria-modal="true" aria-labelledby="delete-dataset-title">
+            <h2 className={styles.confirmModalTitle} id="delete-dataset-title">
+              {t("ai.deleteDatasetConfirmTitle")}
+            </h2>
+            <p className={styles.confirmModalHint}>
+              {t("ai.deleteDatasetConfirmBody")}
+              <br />
+              <strong>{pendingDeleteDataset.name}</strong>
+            </p>
+            <div className={styles.confirmModalActions}>
+              <button
+                type="button"
+                className={styles.confirmBtnSecondary}
+                onClick={() => {
+                  setDeleteDatasetModalOpen(false);
+                  setPendingDeleteDatasetId(null);
+                }}
+              >
+                {t("flows.cancel")}
+              </button>
+              <button
+                type="button"
+                className={styles.confirmBtnDanger}
+                disabled={deleteDatasetMutation.isPending}
+                onClick={() => void confirmDeleteDataset()}
+              >
+                {deleteDatasetMutation.isPending ? t("support.emptyTrashPending") : t("ai.contextDelete")}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       {emptyTrashModalOpen ? (
         <div
           className={styles.confirmBackdrop}

@@ -606,6 +606,28 @@
   max-width: 640px;
 }
 
+.priorityField {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.priorityLabel {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+.priorityInput {
+  width: 72px;
+  padding: 4px 8px;
+  border: 1px solid var(--flows-divider, #ebebeb);
+  border-radius: 8px;
+  font-size: var(--font-size-sm);
+  background: var(--flows-column-bg, #fff);
+  color: var(--text-primary);
+}
+
 .statusPillOn,
 .statusPillOff {
   font-size: 10px;

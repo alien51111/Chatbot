@@ -94,6 +94,16 @@ export async function deleteKnowledgeDataset(datasetId: string): Promise<void> {
   });
 }
 
+export async function duplicateKnowledgeDataset(datasetId: string): Promise<KnowledgeDatasetResponse> {
+  if (!isApiEnabled()) {
+    throw new Error("API is not configured");
+  }
+
+  return apiFetch<KnowledgeDatasetResponse>(`/ai/knowledge/datasets/${datasetId}/duplicate`, {
+    method: "POST",
+  });
+}
+
 export type KnowledgePreviewHistoryItem = {
   role: "user" | "assistant";
   text: string;
@@ -177,6 +187,17 @@ export function useDeleteKnowledgeDatasetMutation() {
 
   return useMutation({
     mutationFn: (datasetId: string) => deleteKnowledgeDataset(datasetId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.knowledge.datasets() });
+    },
+  });
+}
+
+export function useDuplicateKnowledgeDatasetMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (datasetId: string) => duplicateKnowledgeDataset(datasetId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.knowledge.datasets() });
     },

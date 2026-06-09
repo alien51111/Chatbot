@@ -8,20 +8,25 @@ export function slugifyAnswerKey(source: string): string {
   return s || 'variable';
 }
 
+function resolveQuestionAnswerKey(
+  data: Record<string, unknown>,
+  fallback: string,
+): string {
+  const explicit = String(data.variableName ?? '').trim();
+  if (explicit) return slugifyAnswerKey(explicit);
+  return slugifyAnswerKey(String(data.questionText ?? fallback));
+}
+
 export function questionYesNoAnswerKey(data: Record<string, unknown>): string {
-  return slugifyAnswerKey(String(data.questionText ?? 'yes_no'));
+  return resolveQuestionAnswerKey(data, 'yes_no');
 }
 
 export function questionFreeTextAnswerKey(data: Record<string, unknown>): string {
-  const explicit = String(data.variableName ?? '').trim();
-  if (explicit) return slugifyAnswerKey(explicit);
-  return slugifyAnswerKey(String(data.questionText ?? 'free_text'));
+  return resolveQuestionAnswerKey(data, 'free_text');
 }
 
 export function questionMcAnswerKey(data: Record<string, unknown>): string {
-  const explicit = String(data.variableName ?? '').trim();
-  if (explicit) return slugifyAnswerKey(explicit);
-  return slugifyAnswerKey(String(data.questionText ?? 'choice'));
+  return resolveQuestionAnswerKey(data, 'choice');
 }
 
 export function deriveProfileFields(

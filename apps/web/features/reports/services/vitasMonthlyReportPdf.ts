@@ -142,10 +142,10 @@ export function downloadVitasMonthlySummaryPdf(snapshot: ReportsSnapshot, locale
       ok: report.kpi.qualifiedTrend.up === report.kpi.qualifiedTrend.positiveIsGood,
     },
     {
-      t: "ACCEPTED LOANS",
-      v: nf(report.kpi.acceptedLoans),
-      tr: fmtTrendPdf(report.kpi.acceptedTrend.label),
-      ok: report.kpi.acceptedTrend.up === report.kpi.acceptedTrend.positiveIsGood,
+      t: "CONVERSION RATE",
+      v: `${nf(report.kpi.conversionRatePct)}%`,
+      tr: fmtTrendPdf(report.kpi.conversionTrend.label),
+      ok: report.kpi.conversionTrend.up === report.kpi.conversionTrend.positiveIsGood,
     },
     {
       t: "AVG. RESPONSE TIME",

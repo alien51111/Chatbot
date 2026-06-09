@@ -84,11 +84,33 @@
   line-height: 1.3;
 }
 
-.subtitle {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: var(--text-tertiary);
-  line-height: 1.45;
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.labelRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.switchLabelRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.miniTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: var(--space-sm) 0 var(--space-xs);
+}
+
+.miniTitleRow .miniTitle {
+  margin: 0;
 }
 
 .closeBtn {
@@ -556,4 +578,133 @@
 .branchRemove:hover {
   background: rgba(239, 68, 68, 0.1);
   color: #b91c1c;
+}
+
+.profileDisclosure {
+  margin: 0 var(--space-md) var(--space-md);
+  border: 1px solid var(--flows-divider);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--flows-column-bg);
+}
+
+.profileDisclosureBtn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-primary);
+  transition: background 0.15s ease;
+}
+
+.profileDisclosureBtn:hover {
+  background: rgba(0, 0, 0, 0.03);
+}
+
+[data-theme="dark"] .profileDisclosureBtn:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.profileDisclosureIcon {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #eaf3de;
+  color: #3b6d11;
+}
+
+[data-theme="dark"] .profileDisclosureIcon {
+  background: rgba(99, 153, 34, 0.18);
+  color: #8bc34a;
+}
+
+.profileDisclosureText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.profileDisclosureTitle {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.profileDisclosureMeta {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  line-height: 1.35;
+}
+
+.profileDisclosureChevron {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.profileDisclosureBody {
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--flows-divider);
+}
+
+.profileDisclosureHint {
+  margin: 12px 0 8px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  line-height: 1.45;
+}
+
+.profileFieldList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.profileFieldList li {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.03);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+[data-theme="dark"] .profileFieldList li {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.channelChecks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.channelCheck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.channelCheck input {
+  margin: 0;
 }

@@ -28,7 +28,7 @@ export class FlowValidatorService {
     }
 
     const ends = nodes.filter(
-      (n) => n.type === 'endQualified' || n.type === 'endNotQualified',
+      (n) => n.type === 'end' || n.type === 'endQualified' || n.type === 'endNotQualified',
     );
     if (ends.length === 0) {
       errors.push({

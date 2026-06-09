@@ -3,10 +3,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import styles from "./FlowNodeEditPanel.module.css";
 import type {
-  BranchOption,
   ConditionNodeData,
-  ConditionRule,
-  ConditionRuleOperator,
+  EndNodeData,
   EndNotQualifiedNodeData,
   EndQualifiedNodeData,
   FlowGraphNode,
@@ -17,9 +15,56 @@ import type {
   TriggerNodeData,
 } from "../types/flowTypes";
 import type { FlowNodeKind } from "../types/flowTypes";
-import { choiceHandleId, getClientPromptForNode, kindEditSubtitle, kindLabel, slugifyVariableFromLabel } from "../types/flowTypes";
+import {
+  choiceHandleId,
+  FLOW_TRIGGER_CHANNELS,
+  getClientPromptForNode,
+  isQualificationEndKind,
+  kindEditSubtitle,
+  kindLabel,
+  slugifyVariableFromLabel,
+  type FlowTriggerChannel,
+} from "../types/flowTypes";
 
+import { InfoHint } from "@/components/InfoHint";
 import { FlowNodeGlyph } from "./flowNodeGlyphs";
+
+const TRIGGER_MODE_HINT = (
+  <>
+    <strong>Keywords</strong> — starts when the client&apos;s message matches the Client message exactly, or
+    contains one of your keywords.
+    <br />
+    <br />
+    <strong>Channel open</strong> — can start on any message the client sends. Use when this flow should catch
+    the first reply. Limit to specific channels below when several Channel open flows are active.
+  </>
+);
+
+const SAVE_TO_PROFILE_HINT =
+  "When enabled, this client's answer is saved to their profile in the Qualifications tab.";
+
+function stopPanelKeyBubble(e: React.KeyboardEvent) {
+  e.stopPropagation();
+}
+
+function LabelWithHint({
+  children,
+  hint,
+  hintLabel,
+  placement = "start",
+}: {
+  children: React.ReactNode;
+  hint: React.ReactNode;
+  hintLabel?: string;
+  placement?: "top" | "bottom" | "start" | "end";
+}) {
+  return (
+    <span className={styles.labelRow}>
+      <span className={styles.label}>{children}</span>
+      <InfoHint hint={hint} label={hintLabel ?? (typeof children === "string" ? children : "More information")} placement={placement} />
+    </span>
+  );
+}
 
 function headBadgeStyle(kind: FlowNodeKind): string {
   switch (kind) {
@@ -35,36 +80,12 @@ function headBadgeStyle(kind: FlowNodeKind): string {
       return `#1D9E75`;
     case "condition":
       return `#4D4D4F`;
+    case "end":
+      return `#64748B`;
     case "endQualified":
       return `#639922`;
     case "endNotQualified":
       return `#E24B4A`;
-  }
-}
-
-const OP_LIST: ConditionRuleOperator[] = [
-  "equals",
-  "not_equals",
-  "greater_than",
-  "less_than",
-  "answered_yes",
-  "answered_no",
-];
-
-function operatorPlainLabel(op: ConditionRuleOperator): string {
-  switch (op) {
-    case "equals":
-      return "is exactly";
-    case "not_equals":
-      return "is not";
-    case "greater_than":
-      return "is more than";
-    case "less_than":
-      return "is less than";
-    case "answered_yes":
-      return "answered Yes";
-    case "answered_no":
-      return "answered No";
   }
 }
 
@@ -104,6 +125,68 @@ function buildQualificationProfileSummaries(nodes: FlowGraphNode[] | undefined):
   return out;
 }
 
+function ApplicantProfileDisclosure({ graphNodes }: { graphNodes?: FlowGraphNode[] }) {
+  const [open, setOpen] = useState(false);
+  const profileLines = buildQualificationProfileSummaries(graphNodes);
+  const count = profileLines.length;
+
+  return (
+    <section className={styles.profileDisclosure}>
+      <button
+        type="button"
+        className={styles.profileDisclosureBtn}
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+      >
+        <span className={styles.profileDisclosureIcon} aria-hidden>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <path
+              d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4Z"
+              stroke="currentColor"
+              strokeWidth="1.75"
+            />
+            <path
+              d="M4 20a8 8 0 0 1 16 0"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+            />
+          </svg>
+        </span>
+        <span className={styles.profileDisclosureText}>
+          <span className={styles.profileDisclosureTitle}>Applicant profile</span>
+          <span className={styles.profileDisclosureMeta}>
+            {count === 0 ? "No saved fields yet" : `${count} saved field${count === 1 ? "" : "s"}`}
+          </span>
+        </span>
+        <span className={styles.profileDisclosureChevron} aria-hidden>
+          {open ? "▾" : "▸"}
+        </span>
+      </button>
+      {open ? (
+        <div className={styles.profileDisclosureBody}>
+          <p className={styles.profileDisclosureHint}>
+            Answers from question nodes with &ldquo;Save answer to Qualifications tab&rdquo; enabled.
+          </p>
+          {profileLines.length === 0 ? (
+            <p className={styles.hintMini} style={{ marginBottom: 0 }}>
+              Enable the save toggle on your question nodes to populate this list.
+            </p>
+          ) : (
+            <ul className={styles.profileFieldList}>
+              {profileLines.map((line, i) => (
+                <li key={`pf-${i}`} dir="auto">
+                  {line.question}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function AutoGrowTextarea({
   value,
   minRows,
@@ -128,7 +211,6 @@ function AutoGrowTextarea({
 export default function FlowNodeEditPanel({
   node,
   graphNodes,
-  upstreamVariables,
   onPatch,
   onClose,
   slugify,
@@ -136,45 +218,10 @@ export default function FlowNodeEditPanel({
   node: FlowGraphNode;
   /** Full flow graph — used for End (Qualified) profile summary */
   graphNodes?: FlowGraphNode[];
-  upstreamVariables: string[];
   onPatch: (data: Partial<FlowGraphNode["data"]>) => void;
   onClose: () => void;
   slugify: (s: string) => string;
 }) {
-  const [conditionAdvancedOpen, setConditionAdvancedOpen] = useState(false);
-
-  useEffect(() => {
-    setConditionAdvancedOpen(false);
-  }, [node.id, node.type]);
-  const upstreamSorted =
-    upstreamVariables.length === 0 ? [] : [...upstreamVariables].sort();
-  /** Stable key so we don’t depend on upstream array identity (new array each parent render). */
-  const upstreamKey = upstreamSorted.join("\u0001");
-  const conditionRulesFingerprint =
-    node.type !== "condition"
-      ? ""
-      : JSON.stringify(
-          Array.isArray((node.data as unknown as ConditionNodeData).rules)
-            ? (node.data as unknown as ConditionNodeData).rules
-            : [],
-        );
-
-  /**
-   * Prune stale condition rules when upstream variables change.
-   * Runs in an effect (never during render) so we don’t call `onPatch`→`setFlows` while React is rendering this panel.
-   * `upstreamSorted` matches `upstreamKey` for that render; omitting `upstreamVariables` from deps avoids parent array identity churn.
-   */
-  useEffect(() => {
-    if (node.type !== "condition") return;
-    if (!upstreamSorted.length) return;
-    const d = node.data as unknown as ConditionNodeData;
-    const rules = Array.isArray(d.rules) ? d.rules : [];
-    if (rules.length === 0) return;
-    const pruned = rules.filter((r) => upstreamSorted.includes(r.variable));
-    if (pruned.length === rules.length) return;
-    onPatch({ rules: pruned });
-  }, [node.id, node.type, upstreamKey, conditionRulesFingerprint, onPatch]);
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -186,7 +233,12 @@ export default function FlowNodeEditPanel({
   const accent = headBadgeStyle(node.type);
 
   return (
-    <div className={styles.slidePanelRoot} dir="ltr">
+    <div
+      className={styles.slidePanelRoot}
+      dir="ltr"
+      onKeyDown={stopPanelKeyBubble}
+      onKeyUp={stopPanelKeyBubble}
+    >
       <div className={styles.panelRf} role="dialog" aria-modal="true" aria-labelledby="flow-node-edit-heading">
         <div className={styles.head}>
           <div className={styles.headMain}>
@@ -194,10 +246,16 @@ export default function FlowNodeEditPanel({
               <FlowNodeGlyph kind={node.type} />
             </div>
             <div className={styles.headText}>
-              <h2 id="flow-node-edit-heading" className={styles.title}>
-                {kindLabel(node.type)}
-              </h2>
-              <p className={styles.subtitle}>{kindEditSubtitle(node.type)}</p>
+              <div className={styles.titleRow}>
+                <h2 id="flow-node-edit-heading" className={styles.title}>
+                  {kindLabel(node.type)}
+                </h2>
+                <InfoHint
+                  hint={kindEditSubtitle(node.type)}
+                  label={`About ${kindLabel(node.type)}`}
+                  placement="start"
+                />
+              </div>
             </div>
           </div>
           <button type="button" className={styles.closeBtn} onClick={onClose} aria-label="Close editor">
@@ -225,7 +283,12 @@ export default function FlowNodeEditPanel({
                 <>
                   <section className={styles.section}>
                     <label className={styles.field}>
-                      <span className={styles.label}>Client message</span>
+                      <LabelWithHint
+                        hint="Natural language shown to clients with the greeting (e.g. Apply for a loan). This is the menu option they tap to start the flow."
+                        hintLabel="Client message"
+                      >
+                        Client message
+                      </LabelWithHint>
                       <AutoGrowTextarea
                         dir="auto"
                         minRows={2}
@@ -233,15 +296,13 @@ export default function FlowNodeEditPanel({
                         onChange={(e) => onPatch({ clientMessage: e.target.value })}
                         placeholder="e.g. Apply for a loan"
                       />
-                      <span className={styles.hintSmall}>
-                        Use natural language (e.g. Apply for a loan). Shown to clients with the greeting — no underscores
-                        needed.
-                      </span>
                     </label>
                   </section>
                   <section className={styles.section}>
                     <label className={styles.field}>
-                      <span className={styles.label}>Trigger mode</span>
+                      <LabelWithHint hint={TRIGGER_MODE_HINT} hintLabel="Trigger mode" placement="start">
+                        Trigger mode
+                      </LabelWithHint>
                       <select
                         className={styles.select}
                         value={d.triggerType}
@@ -252,10 +313,46 @@ export default function FlowNodeEditPanel({
                       </select>
                     </label>
                   </section>
+                  {d.triggerType === "channel_open" ? (
+                    <section className={styles.section}>
+                      <LabelWithHint
+                        hint="Leave all unchecked to run on every channel. Check channels to assign this flow to specific ones."
+                        hintLabel="Channels"
+                      >
+                        Channels
+                      </LabelWithHint>
+                      <div className={styles.channelChecks}>
+                        {FLOW_TRIGGER_CHANNELS.map((ch) => {
+                          const selected = Array.isArray(d.channels) ? d.channels : [];
+                          const checked = selected.includes(ch.id);
+                          return (
+                            <label key={ch.id} className={styles.channelCheck}>
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => {
+                                  const next = checked
+                                    ? selected.filter((id) => id !== ch.id)
+                                    : [...selected, ch.id];
+                                  onPatch({ channels: next as FlowTriggerChannel[] });
+                                }}
+                              />
+                              <span>{ch.label}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  ) : null}
                   {d.triggerType === "keyword" ? (
                     <section className={styles.section}>
                       <label className={styles.field}>
-                        <span className={styles.label}>Keywords (comma-separated)</span>
+                        <LabelWithHint
+                          hint="Optional extra words that also start this flow. Separate with commas."
+                          hintLabel="Keywords"
+                        >
+                          Keywords (comma-separated)
+                        </LabelWithHint>
                         <textarea
                           className={styles.textarea}
                           dir="auto"
@@ -328,11 +425,10 @@ export default function FlowNodeEditPanel({
 
                     <div className={styles.switchRow}>
                       <div>
-                        <span className={styles.switchLabel}>Save answer to Qualifications tab</span>
-                        <p className={styles.hintSmall} style={{ margin: "4px 0 0" }}>
-                          When enabled, this client&apos;s answer will be saved to their profile in the Qualifications
-                          tab
-                        </p>
+                        <span className={styles.switchLabelRow}>
+                          <span className={styles.switchLabel}>Save answer to Qualifications tab</span>
+                          <InfoHint hint={SAVE_TO_PROFILE_HINT} label="Save answer to Qualifications tab" />
+                        </span>
                       </div>
                       <label className={`${styles.switchLike} switchLike`}>
                         <input
@@ -368,10 +464,10 @@ export default function FlowNodeEditPanel({
                   </label>
                   <div className={styles.switchRow}>
                     <div>
-                      <span className={styles.switchLabel}>Save answer to Qualifications tab</span>
-                      <p className={styles.hintSmall} style={{ margin: "4px 0 0" }}>
-                        When enabled, this client&apos;s answer will be saved to their profile in the Qualifications tab
-                      </p>
+                      <span className={styles.switchLabelRow}>
+                        <span className={styles.switchLabel}>Save answer to Qualifications tab</span>
+                        <InfoHint hint={SAVE_TO_PROFILE_HINT} label="Save answer to Qualifications tab" />
+                      </span>
                     </div>
                     <label className={`${styles.switchLike}`}>
                       <input
@@ -388,7 +484,12 @@ export default function FlowNodeEditPanel({
                     </div>
                   ) : null}
                   <label className={styles.field}>
-                    <span className={styles.label}>Validation</span>
+                    <LabelWithHint
+                      hint="Checks the client's free-text reply format. Invalid answers will be rejected once validation is enforced at runtime."
+                      hintLabel="Validation"
+                    >
+                      Validation
+                    </LabelWithHint>
                     <select
                       className={styles.select}
                       value={String(d.validationType ?? "none")}
@@ -470,10 +571,10 @@ export default function FlowNodeEditPanel({
                   </label>
                   <div className={styles.switchRow}>
                     <div>
-                      <span className={styles.switchLabel}>Save answer to Qualifications tab</span>
-                      <p className={styles.hintSmall} style={{ margin: "4px 0 0" }}>
-                        When enabled, this client&apos;s answer will be saved to their profile in the Qualifications tab
-                      </p>
+                      <span className={styles.switchLabelRow}>
+                        <span className={styles.switchLabel}>Save answer to Qualifications tab</span>
+                        <InfoHint hint={SAVE_TO_PROFILE_HINT} label="Save answer to Qualifications tab" />
+                      </span>
                     </div>
                     <label className={`${styles.switchLike}`}>
                       <input
@@ -548,22 +649,6 @@ export default function FlowNodeEditPanel({
           {node.type === "condition" &&
             (() => {
               const d = node.data as unknown as ConditionNodeData;
-              const rules = Array.isArray(d.rules) ? d.rules.slice() : [];
-              const pool = [...new Set([...upstreamVariables, ...rules.map((r) => r.variable).filter(Boolean)])];
-
-              const setRulesPatch = (
-                updater: ConditionRule[] | ((prev: ConditionRule[]) => ConditionRule[]),
-              ) => {
-                const nr = typeof updater === "function" ? updater(d.rules ?? []) : updater;
-                onPatch({ rules: nr });
-              };
-
-              const addRule = () =>
-                setRulesPatch((prev) => [
-                  ...prev,
-                  { variable: pool[0] ?? "", operator: "equals", value: "" },
-                ]);
-
               const th = Math.min(20, Math.max(1, Math.floor(Number(d.qualifyThreshold ?? 1))));
 
               const bumpTh = (delta: number) => {
@@ -572,280 +657,84 @@ export default function FlowNodeEditPanel({
               };
 
               return (
-                <>
-                  <section className={styles.section}>
-                    <label className={styles.field}>
-                      <span className={styles.label}>How many Yes answers qualify the applicant?</span>
-                      <span className={styles.label} style={{ marginTop: 10 }}>
-                        Minimum Yes answers needed to qualify
-                      </span>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 14,
-                          marginTop: 10,
-                        }}
-                      >
-                        <button type="button" className={styles.addSmall} onClick={() => bumpTh(-1)} aria-label="Decrease">
-                          −
-                        </button>
-                        <span
-                          style={{
-                            fontSize: 30,
-                            fontWeight: 800,
-                            minWidth: 44,
-                            textAlign: "center",
-                            letterSpacing: "-0.02em",
-                          }}
-                        >
-                          {th}
-                        </span>
-                        <button type="button" className={styles.addSmall} onClick={() => bumpTh(1)} aria-label="Increase">
-                          +
-                        </button>
-                      </div>
-                      <div
-                        className={styles.hintMini}
-                        style={{ marginTop: 14, fontSize: 13, fontWeight: 600, lineHeight: 1.55 }}
-                      >
-                        <div>
-                          If the client answers Yes to at least {th} question{th === 1 ? "" : "s"} → Qualified ✓
-                        </div>
-                        <div style={{ marginTop: 6 }}>Otherwise → Not Qualified ✗</div>
-                      </div>
-                    </label>
-                  </section>
-
-                  <section className={styles.section}>
-                    {!conditionAdvancedOpen ? (
-                      <button type="button" className={styles.addSmall} onClick={() => setConditionAdvancedOpen(true)}>
-                        Show advanced rules ▸
-                      </button>
-                    ) : (
-                      <>
-                        <button type="button" className={styles.addSmall} onClick={() => setConditionAdvancedOpen(false)}>
-                          Hide advanced rules ▾
-                        </button>
-                        <p className={styles.hintSmall} style={{ marginTop: 12 }}>
-                          These are extra conditions on top of the Yes count. Most flows only need the count above.
-                        </p>
-                        <h3 className={styles.miniTitle}>
-                          Rules ({pool.length ? pool.join(", ") : "connect Question nodes upstream"})
-                        </h3>
-
-                        {(rules.length === 0 ? [] : rules).map((rule, ri) => (
-                          <div key={`rule-${node.id}-${ri}`} className={styles.ruleRow}>
-                            <select
-                              className={styles.selectCompact}
-                              value={rule.variable}
-                              onChange={(e) =>
-                                setRulesPatch((prev) =>
-                                  prev.map((r, j) =>
-                                    j === ri ? { ...r, variable: e.target.value } : r,
-                                  ),
-                                )
-                              }
-                            >
-                              <option value="">Variable…</option>
-                              {upstreamVariables.map((v) => (
-                                <option key={v} value={v}>
-                                  {v}
-                                </option>
-                              ))}
-                            </select>
-                            <select
-                              className={styles.selectCompact}
-                              value={rule.operator}
-                              onChange={(e) =>
-                                setRulesPatch((prev) =>
-                                  prev.map((r, j) =>
-                                    j === ri
-                                      ? {
-                                          ...r,
-                                          operator: e.target.value as ConditionRuleOperator,
-                                        }
-                                      : r,
-                                  ),
-                                )
-                              }
-                            >
-                              {OP_LIST.map((op) => (
-                                <option key={op} value={op}>
-                                  {operatorPlainLabel(op)}
-                                </option>
-                              ))}
-                            </select>
-                            <input
-                              dir="auto"
-                              className={styles.inputCompact}
-                              placeholder="value"
-                              value={rule.value}
-                              onChange={(e) =>
-                                setRulesPatch((prev) =>
-                                  prev.map((r, j) => (j === ri ? { ...r, value: e.target.value } : r)),
-                                )
-                              }
-                            />
-                            <button type="button" className={styles.iconBtn} onClick={() => setRulesPatch((p) => p.filter((_, j) => j !== ri))}>
-                              ✕
-                            </button>
-                          </div>
-                        ))}
-
-                        <button type="button" className={styles.addSmall} onClick={addRule}>
-                          + Add rule row
-                        </button>
-                        <p className={styles.hintMini}>
-                          Variables populate from upstream Question nodes connected toward this Condition; connect new
-                          edges and the list updates.
-                        </p>
-                      </>
-                    )}
-                  </section>
-                </>
-              );
-            })()}
-
-          {node.type === "endQualified" &&
-            (() => {
-              const d = node.data as unknown as EndQualifiedNodeData;
-              const rows = [...(d.branchOptions ?? [])];
-              while (rows.length < 1) rows.push({ branchName: "", whatsappNumber: "+964" });
-              const profileLines = buildQualificationProfileSummaries(graphNodes);
-              const setRows = (next: BranchOption[]) => {
-                onPatch({
-                  branchOptions: next.slice(0, 10).map((b) => ({
-                    branchName: b.branchName.trim(),
-                    whatsappNumber:
-                      (b.whatsappNumber?.startsWith("+") ? b.whatsappNumber : `+964${b.whatsappNumber ?? ""}`)
-                        .slice(0, 32),
-                  })),
-                  saveTo: "qualifications",
-                });
-              };
-              const patchCell = (i: number, p: Partial<BranchOption>) => {
-                const nx = rows.map((r, idx) =>
-                  idx === i ? { ...r, branchName: r.branchName, whatsappNumber: r.whatsappNumber, ...p } : r,
-                );
-                setRows(nx);
-              };
-
-              const addBranch = () => {
-                if (rows.length >= 10) return;
-                setRows([
-                  ...rows,
-                  {
-                    branchName: `Branch ${rows.length + 1}`,
-                    whatsappNumber:
-                      "+964",
-                  },
-                ]);
-              };
-
-              const removeBranch = (i: number) => {
-                setRows(rows.filter((_, j) => j !== i));
-              };
-
-              return (
-                <>
-                  <section
-                    className={styles.section}
-                    style={{
-                      border: "1px solid var(--flows-divider, #ebebeb)",
-                      borderRadius: 12,
-                      padding: "12px 14px",
-                      background: "rgba(0,0,0,0.02)",
-                    }}
-                  >
-                    <h3 className={styles.miniTitle} style={{ marginTop: 0 }}>
-                      What gets saved to the applicant&apos;s profile
-                    </h3>
-                    {profileLines.length === 0 ? (
-                      <p className={styles.hintMini} style={{ marginBottom: 0 }}>
-                        No questions are set to save. Enable &apos;Include this answer in applicant profile&apos; on your
-                        question nodes.
-                      </p>
-                    ) : (
-                      <ul style={{ margin: 0, paddingLeft: "1.1rem", fontSize: 12, lineHeight: 1.45 }}>
-                        {profileLines.map((line, i) => (
-                          <li key={`pf-${i}`} dir="auto">
-                            <strong>{line.question}</strong> → {line.fieldLine}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </section>
-                  <section className={styles.section}>
-                  <h3 className={styles.miniTitle}>Branch list (max 10)</h3>
-                  {rows.slice(0, 10).map((b, i) => (
-                    <div key={`br-${i}`} className={styles.branchTile}>
-                      <button type="button" className={styles.branchRemove} onClick={() => removeBranch(i)}>
-                        Remove
-                      </button>
-                      <label className={styles.field}>
-                        <span className={styles.label}>Branch name</span>
-                        <input
-                          dir="auto"
-                          className={styles.input}
-                          value={b.branchName}
-                          onChange={(e) => patchCell(i, { branchName: e.target.value })}
-                        />
-                      </label>
-                      <label className={styles.field}>
-                        <span className={styles.label}>WhatsApp number</span>
-                        <input
-                          dir="ltr"
-                          className={styles.input}
-                          placeholder="+964XXXXXXXXX"
-                          value={b.whatsappNumber.startsWith("+964") ? b.whatsappNumber : `+964${b.whatsappNumber}`}
-                          onChange={(e) =>
-                            patchCell(i, {
-                              whatsappNumber: e.target.value.replace(/\s/g, ""),
-                            })
-                          }
-                        />
-                      </label>
-                    </div>
-                  ))}
-                  <button type="button" disabled={rows.length >= 10} className={styles.addSmall} onClick={addBranch}>
-                    + Add branch
-                  </button>
-                </section>
-                </>
-              );
-            })()}
-
-          {node.type === "endNotQualified" &&
-            (() => {
-              const d = node.data as unknown as EndNotQualifiedNodeData;
-              return (
                 <section className={styles.section}>
                   <label className={styles.field}>
-                    <span className={styles.label}>Message</span>
-                    <AutoGrowTextarea
-                      dir="auto"
-                      minRows={3}
-                      value={String(d.message ?? "")}
-                      onChange={(e) => onPatch({ message: e.target.value })}
-                      placeholder=""
-                    />
+                    <LabelWithHint
+                      hint={
+                        <>
+                          Counts Yes answers from earlier questions in the flow.
+                          <br />
+                          <br />
+                          If the client answers Yes to at least {th} question{th === 1 ? "" : "s"} → Qualified ✓
+                          <br />
+                          Otherwise → Not Qualified ✗
+                        </>
+                      }
+                      hintLabel="Qualification threshold"
+                    >
+                      Minimum Yes answers needed to qualify
+                    </LabelWithHint>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 14,
+                        marginTop: 10,
+                      }}
+                    >
+                      <button type="button" className={styles.addSmall} onClick={() => bumpTh(-1)} aria-label="Decrease">
+                        −
+                      </button>
+                      <span
+                        style={{
+                          fontSize: 30,
+                          fontWeight: 800,
+                          minWidth: 44,
+                          textAlign: "center",
+                          letterSpacing: "-0.02em",
+                        }}
+                      >
+                        {th}
+                      </span>
+                      <button type="button" className={styles.addSmall} onClick={() => bumpTh(1)} aria-label="Increase">
+                        +
+                      </button>
+                    </div>
                   </label>
-
-                  <div className={styles.switchRow}>
-                    <span className={styles.switchLabel}>Transfer to Customer Support</span>
-                    <label className={`${styles.switchLike}`}>
-                      <input
-                        type="checkbox"
-                        checked={Boolean(d.transferToSupport)}
-                        onChange={(e) => onPatch({ transferToSupport: e.target.checked })}
-                      />
-                      <span />
-                    </label>
-                  </div>
                 </section>
               );
             })()}
+
+          {isQualificationEndKind(node.type) || node.type === "end"
+            ? (() => {
+                const d = node.data as EndNodeData | EndQualifiedNodeData | EndNotQualifiedNodeData;
+
+                return (
+                  <>
+                    {isQualificationEndKind(node.type) ? (
+                      <ApplicantProfileDisclosure graphNodes={graphNodes} />
+                    ) : null}
+                    <section className={styles.section}>
+                      <label className={styles.field}>
+                        <LabelWithHint
+                          hint="Optional message sent to the client when this flow path ends. Leave blank to finish silently."
+                          hintLabel="Closing message"
+                        >
+                          Closing message (optional)
+                        </LabelWithHint>
+                        <AutoGrowTextarea
+                          dir="auto"
+                          minRows={3}
+                          value={String(d.message ?? "")}
+                          onChange={(e) => onPatch({ message: e.target.value })}
+                          placeholder="e.g. Thank you for your time. We will be in touch soon."
+                        />
+                      </label>
+                    </section>
+                  </>
+                );
+              })()
+            : null}
         </div>
       </div>
     </div>

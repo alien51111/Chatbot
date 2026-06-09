@@ -168,6 +168,27 @@ export class AiService extends TenantAwareService {
     return { ok: true };
   }
 
+  async duplicateKnowledgeDataset(profile: Profile, datasetId: string, companyId?: string) {
+    const { companyId: scopedCompanyId } = await this.tenant(profile, companyId);
+    const datasets = await this.readDatasets(scopedCompanyId);
+    const source = datasets.find((row) => row.id === datasetId);
+    if (!source) throw new NotFoundException('Knowledge dataset not found');
+
+    const copy: KnowledgeDataset = {
+      ...source,
+      id: randomUUID(),
+      name: `${source.name} (copy)`,
+      files: source.files.map((file) => ({
+        ...file,
+        id: randomUUID(),
+      })),
+      updatedAt: new Date().toISOString(),
+    };
+
+    await this.persistDatasets(scopedCompanyId, [...datasets, copy]);
+    return { dataset: formatDataset(copy) };
+  }
+
   async previewKnowledgeReply(profile: Profile, dto: PreviewKnowledgeReplyDto, companyId?: string) {
     const { companyId: scopedCompanyId } = await this.tenant(profile, companyId);
 

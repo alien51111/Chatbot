@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS automation_flows (
   company_id uuid NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
   name text NOT NULL,
   trigger text NOT NULL DEFAULT 'message_received',
-  definition jsonb NOT NULL DEFAULT '{"steps":[]}'::jsonb,
+  priority int NOT NULL DEFAULT 0,
   is_active boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()

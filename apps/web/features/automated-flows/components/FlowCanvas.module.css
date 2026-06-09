@@ -799,6 +799,34 @@
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2) !important;
 }
 
+.rfHandleUnlink {
+  overflow: visible !important;
+}
+
+/* Invisible child overlay — React Flow Handle does not forward context-menu props */
+.rfHandleHit {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 30px;
+  height: 30px;
+  transform: translate(-50%, -50%);
+  border-radius: var(--radius-full);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.rfHandleHit[data-linked="true"] {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.rfHandleLinked {
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.95),
+    0 0 0 4px rgba(15, 23, 42, 0.18) !important;
+}
+
 .rfHandleContinue {
   width: 14px !important;
   height: 14px !important;

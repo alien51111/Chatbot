@@ -42,6 +42,7 @@ function formatFlow(row: Record<string, unknown>) {
     status: row.status ?? 'draft',
     trigger: row.trigger,
     isActive: row.is_active,
+    priority: Number(row.priority ?? 0),
     draftGraph,
     platformGreeting,
     publishedVersionId: row.published_version_id ? String(row.published_version_id) : null,
@@ -97,10 +98,10 @@ export class AutomationService extends TenantAwareService {
         name: dto.name,
         description: dto.description ?? '',
         trigger: 'message_received',
-        definition: { steps: [] },
         draft_graph: {},
         status: 'draft',
         is_active: false,
+        priority: 0,
       })
       .select('*')
       .single();
@@ -134,7 +135,22 @@ export class AutomationService extends TenantAwareService {
     const patch: Record<string, unknown> = {};
     if (dto.name !== undefined) patch.name = dto.name;
     if (dto.description !== undefined) patch.description = dto.description;
-    if (dto.isActive !== undefined) patch.is_active = dto.isActive;
+    if (dto.isActive !== undefined) {
+      patch.is_active = dto.isActive;
+
+      const { data: current } = await this.db
+        .from('automation_flows')
+        .select('draft_graph')
+        .eq('id', id)
+        .eq('company_id', scopedCompanyId)
+        .maybeSingle();
+
+      const draft = current?.draft_graph;
+      if (draft && typeof draft === 'object' && !Array.isArray(draft)) {
+        patch.draft_graph = { ...(draft as Record<string, unknown>), isActive: dto.isActive };
+      }
+    }
+    if (dto.priority !== undefined) patch.priority = dto.priority;
 
     const { data, error } = await this.db
       .from('automation_flows')
@@ -146,6 +162,28 @@ export class AutomationService extends TenantAwareService {
 
     if (error || !data) throw new NotFoundException('Automation flow not found');
     return { flow: formatFlow(data) };
+  }
+
+  async remove(profile: Profile, id: string, companyId?: string) {
+    const { companyId: scopedCompanyId } = await this.tenant(profile, companyId);
+
+    const { data, error } = await this.db
+      .from('automation_flows')
+      .delete()
+      .eq('id', id)
+      .eq('company_id', scopedCompanyId)
+      .select('id')
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!data) throw new NotFoundException('Automation flow not found');
+
+    this.socketEvents.emitToCompany(scopedCompanyId, REALTIME_EVENTS.AUTOMATION_TRIGGERED, {
+      flowId: id,
+      action: 'deleted',
+    });
+
+    return { deleted: true, flowId: id };
   }
 
   async saveDraft(
@@ -324,10 +362,10 @@ export class AutomationService extends TenantAwareService {
 
     const result = await this.qualifications.submitManual({
       companyId: scopedCompanyId,
-      conversationId: `sim_${profile.id}_${Date.now()}`,
+      conversationId: null,
       flowId: dto.flowId,
-      flowSessionId: `sim_${Date.now()}`,
-      flowVersionId: flow.publishedVersionId ?? 'draft',
+      flowSessionId: null,
+      flowVersionId: flow.publishedVersionId,
       channel: 'whatsapp',
       qualified: dto.qualified,
       answers: dto.answers,
@@ -335,6 +373,7 @@ export class AutomationService extends TenantAwareService {
       profileFields: dto.profileFields,
       branchChosen: dto.branchChosen ?? null,
       transferredToSupport: dto.transferredToSupport,
+      simulation: true,
     });
 
     return { leadId: result.leadId, qualificationStatus: result.qualificationStatus };

@@ -56,6 +56,8 @@ export function mapLeadToApplicant(lead: ApiLead, index: number): Applicant {
     status: mapStatus(lead.qualificationStatus),
     timeAgo: timeAgo(lead.createdAt),
     conversationRef: lead.referenceCode,
+    internalNote:
+      typeof lead.metadata?.internalNote === "string" ? lead.metadata.internalNote : "",
     loanType: lead.loanType ?? "—",
     loanOfferAccepted: lead.loanOfferAccepted,
     amountIQD: lead.loanAmountIqd ? `${lead.loanAmountIqd.toLocaleString()} IQD` : "—",

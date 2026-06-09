@@ -5,7 +5,9 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
+  type ComponentProps,
   type Dispatch,
   type SetStateAction,
 } from "react";
@@ -14,6 +16,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   Background,
+  ConnectionLineType,
   applyEdgeChanges,
   applyNodeChanges,
   Handle,
@@ -23,6 +26,7 @@ import {
   type Edge,
   type Node,
   type NodeProps,
+  useNodeId,
   useReactFlow,
   useViewport,
 } from "@xyflow/react";
@@ -48,15 +52,135 @@ import {
   choiceHandleId,
   appendFlowConnection,
   canConnectFlow,
-  collectUpstreamVariableNames,
   edgeBranchStyle,
   flowHasTriggerNode,
+  hasEdgeAtHandle,
   kindLabel,
+  removeEdgesAtHandle,
   rfNode,
   slugifyVariableFromLabel,
   uid,
 } from "../types/flowTypes";
 import { FlowNodeGlyph } from "./flowNodeGlyphs";
+import { FlowRoutedEdge } from "./FlowRoutedEdge";
+
+type FlowEditorActions = {
+  readOnly: boolean;
+  hasEdgeAtHandle: (nodeId: string, handleType: "source" | "target", handleId: string) => boolean;
+  disconnectHandle: (nodeId: string, handleType: "source" | "target", handleId: string) => void;
+};
+
+const edgeTypes = { flowRouted: FlowRoutedEdge };
+
+/** Shared ref so port handlers work even when React Flow renders nodes in nested trees. */
+const flowEditorActionsRef: { current: FlowEditorActions | null } = { current: null };
+
+const HANDLE_UNLINK_HINT = "Click to unlink";
+
+let lastUnlinkKey = "";
+let lastUnlinkAt = 0;
+
+function unlinkPort(
+  nodeId: string | null | undefined,
+  handleType: "source" | "target",
+  handleId: string | null | undefined,
+  e: React.SyntheticEvent | Event,
+) {
+  e.preventDefault();
+  e.stopPropagation();
+  const actions = flowEditorActionsRef.current;
+  if (!actions || actions.readOnly || !nodeId || !handleId) return;
+  const key = `${nodeId}\u0001${handleType}\u0001${handleId}`;
+  const now = Date.now();
+  if (key === lastUnlinkKey && now - lastUnlinkAt < 120) return;
+  lastUnlinkKey = key;
+  lastUnlinkAt = now;
+  actions.disconnectHandle(nodeId, handleType, handleId);
+}
+
+function FlowDisconnectHandle({
+  type,
+  id,
+  title,
+  className,
+  nodeId: nodeIdProp,
+  ...rest
+}: ComponentProps<typeof Handle> & { nodeId?: string }) {
+  const nodeIdFromCtx = useNodeId();
+  const nodeId = nodeIdProp ?? nodeIdFromCtx;
+  const handleId = id ?? (type === "target" ? "__in" : "out");
+  const readOnly = flowEditorActionsRef.current?.readOnly ?? false;
+
+  const tryUnlink = (e: React.SyntheticEvent) => {
+    const actions = flowEditorActionsRef.current;
+    if (!actions || actions.readOnly || !nodeId || !handleId) return;
+    if (!actions.hasEdgeAtHandle(nodeId, type, handleId)) return;
+    unlinkPort(nodeId, type, handleId, e);
+  };
+
+  const connected =
+    !readOnly &&
+    Boolean(
+      nodeId && flowEditorActionsRef.current?.hasEdgeAtHandle(nodeId, type, handleId),
+    );
+
+  return (
+    <Handle
+      {...rest}
+      type={type}
+      id={id}
+      className={[className, styles.rfHandleUnlink, connected ? styles.rfHandleLinked : ""]
+        .filter(Boolean)
+        .join(" ")}
+      title={title ?? (connected ? HANDLE_UNLINK_HINT : undefined)}
+    >
+      {!readOnly ? (
+        <span
+          className={styles.rfHandleHit}
+          aria-hidden
+          data-linked={connected ? "true" : "false"}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            tryUnlink(e);
+          }}
+        />
+      ) : null}
+    </Handle>
+  );
+}
+
+/** Capture-phase fallback for left-click unlink on port dots. */
+function FlowHandleUnlinkListener() {
+  useEffect(() => {
+    const onPointerDown = (event: Event) => {
+      if (!(event instanceof PointerEvent) || event.button !== 0) return;
+      const actions = flowEditorActionsRef.current;
+      if (!actions || actions.readOnly) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const handle = target.closest(".react-flow__handle");
+      if (!handle) return;
+
+      const nodeId = handle.getAttribute("data-nodeid");
+      if (!nodeId) return;
+
+      const handleId =
+        handle.getAttribute("data-handleid") ??
+        (handle.classList.contains("target") ? "__in" : "out");
+      const handleType = handle.classList.contains("source") ? "source" : "target";
+
+      if (!actions.hasEdgeAtHandle(nodeId, handleType, handleId)) return;
+      unlinkPort(nodeId, handleType, handleId, event);
+    };
+
+    const root = document.querySelector("[data-flow-rf-host]");
+    if (!root) return;
+    root.addEventListener("pointerdown", onPointerDown, true);
+    return () => root.removeEventListener("pointerdown", onPointerDown, true);
+  }, []);
+
+  return null;
+}
 
 interface FlowCanvasProps {
   nodes: FlowGraphNode[];
@@ -74,6 +198,7 @@ const NODE_PALETTE = [
   { kind: "questionFreeText" as const, color: "#7F77DD" },
   { kind: "questionMultipleChoice" as const, color: "#1D9E75" },
   { kind: "condition" as const, color: "#4D4D4F" },
+  { kind: "end" as const, color: "#64748B" },
   { kind: "endQualified" as const, color: "#639922" },
   { kind: "endNotQualified" as const, color: "#E24B4A" },
 ];
@@ -97,7 +222,7 @@ function NodeCardChrome({ accent, kind, subtitle, children }: ChromeProps) {
   );
 }
 
-function TriggerNode({ data, selected }: NodeProps<FlowGraphNode>) {
+function TriggerNode({ id, data, selected }: NodeProps<FlowGraphNode>) {
   const d = data as unknown as TriggerNodeData;
   const clientMsg = (d.clientMessage ?? "").trim();
   const sub = clientMsg ? "Client menu choice" : "Set the message clients tap to start";
@@ -111,20 +236,20 @@ function TriggerNode({ data, selected }: NodeProps<FlowGraphNode>) {
           </div>
         </div>
       </NodeCardChrome>
-      <Handle type="source" position={Position.Bottom} id="out" className={`${styles.rfHandle} ${styles.rfSrc}`} />
+      <FlowDisconnectHandle nodeId={id} type="source" position={Position.Bottom} id="out" className={`${styles.rfHandle} ${styles.rfSrc}`} />
       {selected ? <div className={styles.rfSelectRing} aria-hidden /> : null}
     </>
   );
 }
 
-function SendMessageNode({ data, selected }: NodeProps<FlowGraphNode>) {
+function SendMessageNode({ id, data, selected }: NodeProps<FlowGraphNode>) {
   const d = data as unknown as SendMessageNodeData;
   const msg = (d.message ?? "").trim() || "(empty)";
   const sub =
     `${d.messageType === "template" ? "Template" : d.messageType === "image" ? "Image" : "Text"} message`;
   return (
     <>
-      <Handle type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
+      <FlowDisconnectHandle nodeId={id} type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
       <NodeCardChrome accent="#378ADD" kind="sendMessage" subtitle={sub}>
         <div className={styles.rfBody}>
           <div className={styles.rfLbl}>{d.label}</div>
@@ -133,20 +258,20 @@ function SendMessageNode({ data, selected }: NodeProps<FlowGraphNode>) {
           </div>
         </div>
       </NodeCardChrome>
-      <Handle type="source" position={Position.Bottom} id="out" className={`${styles.rfHandle} ${styles.rfSrc}`} />
+      <FlowDisconnectHandle nodeId={id} type="source" position={Position.Bottom} id="out" className={`${styles.rfHandle} ${styles.rfSrc}`} />
       {selected ? <div className={styles.rfSelectRing} aria-hidden /> : null}
     </>
   );
 }
 
-function QuestionYesNoNode({ data, selected }: NodeProps<FlowGraphNode>) {
+function QuestionYesNoNode({ id, data, selected }: NodeProps<FlowGraphNode>) {
   const { t } = useLanguage();
   const d = data as unknown as QuestionYesNoNodeData;
   const q = (d.questionText ?? "").trim();
   const sub = "Yes / No / Continue paths";
   return (
     <>
-      <Handle type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
+      <FlowDisconnectHandle nodeId={id} type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
       <NodeCardChrome accent="#EF9F27" kind="questionYesNo" subtitle={sub}>
         <div className={styles.rfBody}>
           <div className={styles.rfLbl}>{d.label}</div>
@@ -160,21 +285,24 @@ function QuestionYesNoNode({ data, selected }: NodeProps<FlowGraphNode>) {
         <span className={`${styles.rfLblTag} ${styles.choiceLblContinue}`}>{t("flows.continue")}</span>
         <span className={`${styles.rfLblTag} ${styles.rfLblNo}`}>{t("flows.no")}</span>
       </div>
-      <Handle
+      <FlowDisconnectHandle
+        nodeId={id}
         type="source"
         position={Position.Bottom}
         id="yes"
         className={`${styles.rfHandle} ${styles.rfSrcYes}`}
         style={{ left: "22%", transform: "translateX(-50%)" }}
       />
-      <Handle
+      <FlowDisconnectHandle
+        nodeId={id}
         type="source"
         position={Position.Bottom}
         id="continue"
         className={`${styles.rfHandle} ${styles.rfHandleContinue}`}
         style={{ left: "50%", transform: "translateX(-50%)" }}
       />
-      <Handle
+      <FlowDisconnectHandle
+        nodeId={id}
         type="source"
         position={Position.Bottom}
         id="no"
@@ -186,12 +314,12 @@ function QuestionYesNoNode({ data, selected }: NodeProps<FlowGraphNode>) {
   );
 }
 
-function QuestionFreeTextNode({ data, selected }: NodeProps<FlowGraphNode>) {
+function QuestionFreeTextNode({ id, data, selected }: NodeProps<FlowGraphNode>) {
   const d = data as { questionText?: string; label: string };
   const q = (d.questionText ?? "").trim();
   return (
     <>
-      <Handle type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
+      <FlowDisconnectHandle nodeId={id} type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
       <NodeCardChrome accent="#7F77DD" kind="questionFreeText" subtitle="Collects reply">
         <div className={styles.rfBody}>
           <div className={styles.rfLbl}>{d.label}</div>
@@ -200,20 +328,20 @@ function QuestionFreeTextNode({ data, selected }: NodeProps<FlowGraphNode>) {
           </div>
         </div>
       </NodeCardChrome>
-      <Handle type="source" position={Position.Bottom} id="out" className={`${styles.rfHandle} ${styles.rfSrc}`} />
+      <FlowDisconnectHandle nodeId={id} type="source" position={Position.Bottom} id="out" className={`${styles.rfHandle} ${styles.rfSrc}`} />
       {selected ? <div className={styles.rfSelectRing} aria-hidden /> : null}
     </>
   );
 }
 
-function QuestionMultipleChoiceNode({ id, data, selected }: NodeProps<FlowGraphNode>) {
+function QuestionMultipleChoiceNode({ id: nodeId, data, selected }: NodeProps<FlowGraphNode>) {
   const d = data as unknown as QuestionMultipleChoiceNodeData;
   const choices = d.choices?.length ? d.choices : [{ label: "", value: "" }];
   const n = choices.length;
   const q = (d.questionText ?? "").trim();
   return (
     <>
-      <Handle type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
+      <FlowDisconnectHandle nodeId={nodeId} type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
       <NodeCardChrome accent="#1D9E75" kind="questionMultipleChoice" subtitle={`${n} paths`}>
         <div className={styles.rfBody}>
           <div className={styles.rfLbl}>{d.label}</div>
@@ -222,7 +350,7 @@ function QuestionMultipleChoiceNode({ id, data, selected }: NodeProps<FlowGraphN
           </div>
           <ul className={styles.rfChoicesList}>
             {choices.slice(0, 8).map((c, idx) => (
-              <li key={`${id}-c-${idx}`} dir="auto">
+              <li key={`${nodeId}-c-${idx}`} dir="auto">
                 {idx + 1}. {c.label?.trim() || `Choice ${idx + 1}`}
               </li>
             ))}
@@ -234,8 +362,9 @@ function QuestionMultipleChoiceNode({ id, data, selected }: NodeProps<FlowGraphN
         const pct = ((idx + 1) / (n + 1)) * 100;
         const hid = choiceHandleId(idx);
         return (
-          <Handle
+          <FlowDisconnectHandle
             key={hid}
+            nodeId={nodeId}
             type="source"
             position={Position.Bottom}
             id={hid}
@@ -249,7 +378,7 @@ function QuestionMultipleChoiceNode({ id, data, selected }: NodeProps<FlowGraphN
   );
 }
 
-function ConditionNode({ data, selected }: NodeProps<FlowGraphNode>) {
+function ConditionNode({ id, data, selected }: NodeProps<FlowGraphNode>) {
   const { t } = useLanguage();
   const d = data as unknown as ConditionNodeData;
   const th = d.qualifyThreshold ?? 1;
@@ -257,7 +386,7 @@ function ConditionNode({ data, selected }: NodeProps<FlowGraphNode>) {
   const sub = `Qualifies if ≥ ${n} Yes answer${n === 1 ? "" : "s"}`;
   return (
     <>
-      <Handle type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
+      <FlowDisconnectHandle nodeId={id} type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
       <NodeCardChrome accent="#4D4D4F" kind="condition" subtitle={sub}>
         <div className={styles.rfBody}>
           <div className={styles.rfLbl}>{d.label}</div>
@@ -268,14 +397,16 @@ function ConditionNode({ data, selected }: NodeProps<FlowGraphNode>) {
         <span className={`${styles.rfLblTag} ${styles.rfLblYes}`}>{t("flows.qualified")}</span>
         <span className={`${styles.rfLblTag} ${styles.rfLblNo}`}>{t("flows.notQualified")}</span>
       </div>
-      <Handle
+      <FlowDisconnectHandle
+        nodeId={id}
         type="source"
         position={Position.Bottom}
         id="yes"
         className={`${styles.rfHandle} ${styles.rfSrcYes}`}
         style={{ left: "28%", transform: "translateX(-50%)" }}
       />
-      <Handle
+      <FlowDisconnectHandle
+        nodeId={id}
         type="source"
         position={Position.Bottom}
         id="no"
@@ -287,23 +418,18 @@ function ConditionNode({ data, selected }: NodeProps<FlowGraphNode>) {
   );
 }
 
-function EndQualifiedNode({ data, selected }: NodeProps<FlowGraphNode>) {
+function EndQualifiedNode({ id, data, selected }: NodeProps<FlowGraphNode>) {
   const d = data as unknown as EndQualifiedNodeData;
-  const branches = d.branchOptions ?? [];
+  const msg = (d.message ?? "").trim();
   return (
     <>
-      <Handle type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
-      <NodeCardChrome accent="#639922" kind="endQualified" subtitle="Branches & WhatsApp">
+      <FlowDisconnectHandle nodeId={id} type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
+      <NodeCardChrome accent="#639922" kind="endQualified" subtitle="Qualified · saves to profile">
         <div className={styles.rfBody}>
           <div className={styles.rfLbl}>{d.label}</div>
-          <ul className={styles.rfBranchList}>
-            {branches.slice(0, 10).map((b, i) => (
-              <li key={`br-${i}`} dir="auto">
-                · {b.branchName?.trim() || `Branch ${i + 1}`}
-              </li>
-            ))}
-            {branches.length === 0 ? <li className={styles.rfMuted}>(configure branches)</li> : null}
-          </ul>
+          <div className={styles.rfPreview} dir="auto">
+            {msg || "—"}
+          </div>
         </div>
       </NodeCardChrome>
       {selected ? <div className={styles.rfSelectRing} aria-hidden /> : null}
@@ -311,13 +437,30 @@ function EndQualifiedNode({ data, selected }: NodeProps<FlowGraphNode>) {
   );
 }
 
-function EndNotQualifiedNode({ data, selected }: NodeProps<FlowGraphNode>) {
-  const d = data as { label: string; message?: string; transferToSupport?: boolean };
-  const sub = d.transferToSupport ? "Transfers to Customer Support" : "Final message";
+function EndNotQualifiedNode({ id, data, selected }: NodeProps<FlowGraphNode>) {
+  const d = data as { label: string; message?: string };
   return (
     <>
-      <Handle type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
-      <NodeCardChrome accent="#E24B4A" kind="endNotQualified" subtitle={sub}>
+      <FlowDisconnectHandle nodeId={id} type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
+      <NodeCardChrome accent="#E24B4A" kind="endNotQualified" subtitle="Not qualified">
+        <div className={styles.rfBody}>
+          <div className={styles.rfLbl}>{d.label}</div>
+          <div className={styles.rfPreview} dir="auto">
+            {(d.message ?? "").trim() || "—"}
+          </div>
+        </div>
+      </NodeCardChrome>
+      {selected ? <div className={styles.rfSelectRing} aria-hidden /> : null}
+    </>
+  );
+}
+
+function EndNode({ id, data, selected }: NodeProps<FlowGraphNode>) {
+  const d = data as { label: string; message?: string };
+  return (
+    <>
+      <FlowDisconnectHandle nodeId={id} type="target" position={Position.Top} id="__in" className={`${styles.rfHandle} ${styles.rfTgt}`} />
+      <NodeCardChrome accent="#64748B" kind="end" subtitle="Flow complete">
         <div className={styles.rfBody}>
           <div className={styles.rfLbl}>{d.label}</div>
           <div className={styles.rfPreview} dir="auto">
@@ -337,6 +480,7 @@ const nodeTypes = {
   questionFreeText: QuestionFreeTextNode,
   questionMultipleChoice: QuestionMultipleChoiceNode,
   condition: ConditionNode,
+  end: EndNode,
   endQualified: EndQualifiedNode,
   endNotQualified: EndNotQualifiedNode,
 };
@@ -404,7 +548,7 @@ function FlowOverlays(props: HudProps) {
       <p className={styles.zoomHintRf}>
         {readOnly
           ? "View-only mode · Pan and zoom to explore the flow"
-          : "Drag between handles to connect · Drag an arrow tip to rewire · Select a line and press Delete to remove"}
+          : "Drag between handles to connect · Click a linked port to unlink · Drag an arrow tip to rewire · Delete removes selected line"}
       </p>
 
       {!readOnly ? (
@@ -465,6 +609,7 @@ function FlowCanvasRf(props: HudProps) {
       const stroke = strokeFromBranch(branch);
       return {
         ...e,
+        type: "flowRouted",
         style: { stroke, strokeWidth: 2 },
         markerEnd: { type: MarkerType.ArrowClosed, color: stroke, width: 18, height: 18 },
         selectable: !readOnly,
@@ -476,7 +621,7 @@ function FlowCanvasRf(props: HudProps) {
 
   const rfNodes: Node[] = useMemo(
     () => nodesNorm.map((n) => ({ ...n, selected: selectedId === n.id })),
-    [nodesNorm, selectedId],
+    [nodesNorm, selectedId, edges],
   );
 
   const onNodesRf = useCallback(
@@ -596,6 +741,37 @@ function FlowCanvasRf(props: HudProps) {
     [onSelectNode, setAddMenuOpen, readOnly],
   );
 
+  const edgesRef = useRef(edges);
+  edgesRef.current = edges;
+
+  const checkEdgeAtHandle = useCallback(
+    (nodeId: string, handleType: "source" | "target", handleId: string) =>
+      hasEdgeAtHandle(edgesRef.current, { nodeId, handleType, handleId }),
+    [],
+  );
+
+  const disconnectHandle = useCallback(
+    (nodeId: string, handleType: "source" | "target", handleId: string) => {
+      if (readOnly) return;
+      const next = removeEdgesAtHandle(edgesRef.current, { nodeId, handleType, handleId });
+      if (next.length === edgesRef.current.length) return;
+      onEdgesOuter(next);
+      onConnectionMade();
+    },
+    [onEdgesOuter, onConnectionMade, readOnly],
+  );
+
+  useEffect(() => {
+    flowEditorActionsRef.current = {
+      readOnly: Boolean(readOnly),
+      hasEdgeAtHandle: checkEdgeAtHandle,
+      disconnectHandle,
+    };
+    return () => {
+      flowEditorActionsRef.current = null;
+    };
+  }, [readOnly, checkEdgeAtHandle, disconnectHandle]);
+
   return (
     <>
       <ReactFlow
@@ -603,6 +779,9 @@ function FlowCanvasRf(props: HudProps) {
         nodes={rfNodes}
         edges={decoratedEdges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        defaultEdgeOptions={{ type: "flowRouted" }}
+        connectionLineType={ConnectionLineType.Bezier}
         onNodesChange={onNodesRf}
         onEdgesChange={onEdgesRf}
         onConnect={onConnectRf}
@@ -623,6 +802,7 @@ function FlowCanvasRf(props: HudProps) {
         onlyRenderVisibleElements
       >
         <Background gap={18} color="rgba(0, 0, 0, 0.065)" />
+        <FlowHandleUnlinkListener />
         <FlowOverlays {...props} />
       </ReactFlow>
     </>
@@ -646,15 +826,6 @@ function FlowCanvasInner(props: FlowCanvasProps) {
   }, [nodesNorm, selectedId]);
 
   const selectedRf = selectedId ? nodesNorm.find((n) => n.id === selectedId) ?? null : null;
-
-  const upstreamVars =
-    selectedRf?.type === "condition"
-      ? collectUpstreamVariableNames({
-          conditionNodeId: selectedRf.id,
-          nodes: nodesNorm,
-          edges: props.edges,
-        })
-      : [];
 
   const patchSelectedData = useCallback(
     (patch: Partial<FlowGraphNode["data"]>) => {
@@ -725,7 +896,6 @@ function FlowCanvasInner(props: FlowCanvasProps) {
           <FlowNodeEditPanel
             node={selectedRf}
             graphNodes={nodesNorm}
-            upstreamVariables={upstreamVars}
             onClose={() => setSelectedId(null)}
             slugify={(s) => slugifyVariableFromLabel(s)}
             onPatch={(data) => patchSelectedData(data as Partial<FlowGraphNode["data"]>)}

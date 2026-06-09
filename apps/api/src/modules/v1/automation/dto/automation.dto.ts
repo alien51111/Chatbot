@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsObject, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsInt, IsObject, IsOptional, IsString, Min } from 'class-validator';
 import { SerializedFlowGraph } from '../domain/flow.types';
 
 export class CreateAutomationFlowDto {
@@ -28,6 +28,12 @@ export class UpdateAutomationFlowDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({ description: 'Higher priority wins when multiple flows match' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  priority?: number;
 }
 
 export class SaveFlowDraftDto {

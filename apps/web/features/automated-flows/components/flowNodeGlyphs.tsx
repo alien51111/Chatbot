@@ -93,5 +93,12 @@ export function FlowNodeGlyph({ kind }: { kind: FlowNodeKind }) {
           <path d="M9 9l6 6M15 9l-6 6" stroke={stroke} strokeWidth="1.75" strokeLinecap="round" />
         </svg>
       );
+    case "end":
+      return (
+        <svg {...common} aria-hidden>
+          <rect x="5" y="5" width="14" height="14" rx="3" stroke={stroke} strokeWidth="1.75" />
+          <path d="M9 12h6" stroke={stroke} strokeWidth="1.75" strokeLinecap="round" />
+        </svg>
+      );
   }
 }

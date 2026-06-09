@@ -5,12 +5,27 @@ import { Job } from 'bullmq';
 import { SupabaseService } from '../config/supabase.service';
 import { QUEUE_NAMES } from '../common/constants/roles';
 import { SocketEventsService } from '../socket/socket-events.service';
+import type { MessengerPayload, WhatsAppPayload } from '../modules/v1/automation/domain/flow.types';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const {
   sendTextMessageWithVariants,
+  sendWhatsAppInteractiveButtons,
+  sendWhatsAppInteractiveList,
   sendMessengerTextMessage,
+  sendMessengerQuickReplies,
 } = require('../utils/metaApi');
+
+type OutboundJobData = {
+  messageId: string;
+  conversationId?: string;
+  channel: string;
+  recipientRef?: string;
+  text?: string;
+  channelPayload?: WhatsAppPayload | MessengerPayload;
+  phoneNumberId?: string;
+  accessToken?: string;
+};
 
 @Processor(QUEUE_NAMES.OUTBOUND)
 export class OutboundProcessor extends WorkerHost {
@@ -24,17 +39,7 @@ export class OutboundProcessor extends WorkerHost {
     super();
   }
 
-  async process(
-    job: Job<{
-      messageId: string;
-      conversationId?: string;
-      channel: string;
-      recipientRef?: string;
-      text?: string;
-      phoneNumberId?: string;
-      accessToken?: string;
-    }>,
-  ) {
+  async process(job: Job<OutboundJobData>) {
     const workersEnabled = this.config.get('WORKERS_ENABLED', 'true') !== 'false';
     if (!workersEnabled) {
       return { skipped: true };
@@ -45,6 +50,7 @@ export class OutboundProcessor extends WorkerHost {
       channel,
       recipientRef,
       text,
+      channelPayload,
       phoneNumberId = this.config.get('WHATSAPP_PHONE_NUMBER_ID'),
       accessToken =
         this.config.get<string>('WHATSAPP_ACCESS_TOKEN') ??
@@ -52,24 +58,14 @@ export class OutboundProcessor extends WorkerHost {
     } = job.data;
 
     try {
-      let metaMessageId: string | undefined;
-
-      if (channel === 'whatsapp') {
-        const result = await sendTextMessageWithVariants({
-          phoneNumberId,
-          accessToken,
-          to: recipientRef,
-          text,
-        });
-        metaMessageId = result.messageId;
-      } else {
-        const result = await sendMessengerTextMessage({
-          accessToken,
-          recipientId: recipientRef,
-          text,
-        });
-        metaMessageId = result.messageId;
-      }
+      const metaMessageId = await this.dispatchSend({
+        channel,
+        recipientRef,
+        text,
+        channelPayload,
+        phoneNumberId,
+        accessToken,
+      });
 
       const { data: updated } = await this.supabase.client
         .from('messages')
@@ -122,5 +118,69 @@ export class OutboundProcessor extends WorkerHost {
 
       throw error;
     }
+  }
+
+  private async dispatchSend(params: {
+    channel: string;
+    recipientRef?: string;
+    text?: string;
+    channelPayload?: WhatsAppPayload | MessengerPayload;
+    phoneNumberId?: string;
+    accessToken?: string;
+  }): Promise<string | undefined> {
+    const { channel, recipientRef, text, channelPayload, phoneNumberId, accessToken } = params;
+
+    if (channel === 'whatsapp' && channelPayload) {
+      if (channelPayload.type === 'interactive_buttons') {
+        const result = await sendWhatsAppInteractiveButtons({
+          phoneNumberId,
+          accessToken,
+          to: recipientRef,
+          body: channelPayload.body,
+          buttons: channelPayload.buttons,
+        });
+        return result.messageId;
+      }
+      if (channelPayload.type === 'interactive_list') {
+        const result = await sendWhatsAppInteractiveList({
+          phoneNumberId,
+          accessToken,
+          to: recipientRef,
+          body: channelPayload.body,
+          sections: channelPayload.sections,
+        });
+        return result.messageId;
+      }
+    }
+
+    if (channelPayload?.type === 'quick_replies') {
+      const result = await sendMessengerQuickReplies({
+        accessToken,
+        recipientId: recipientRef,
+        text: channelPayload.text,
+        quickReplies: channelPayload.quick_replies.map((qr) => ({
+          title: qr.title,
+          payload: qr.payload,
+        })),
+      });
+      return result.messageId;
+    }
+
+    if (channel === 'whatsapp') {
+      const result = await sendTextMessageWithVariants({
+        phoneNumberId,
+        accessToken,
+        to: recipientRef,
+        text: text ?? '',
+      });
+      return result.messageId;
+    }
+
+    const result = await sendMessengerTextMessage({
+      accessToken,
+      recipientId: recipientRef,
+      text: text ?? '',
+    });
+    return result.messageId;
   }
 }
