@@ -1,0 +1,30 @@
+.bootScreen {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  background: var(--content-bg, #fff);
+  color: var(--text-secondary, #52525b);
+}
+
+.bootSpinner {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  border: 3px solid rgba(194, 205, 35, 0.25);
+  border-top-color: #c2cd23;
+  animation: authGateSpin 0.8s linear infinite;
+}
+
+.bootText {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+@keyframes authGateSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}

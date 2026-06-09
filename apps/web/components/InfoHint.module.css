@@ -1,0 +1,103 @@
+.wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary);
+  border-radius: var(--radius-full);
+  cursor: help;
+  transition:
+    color var(--transition-fast),
+    background var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.trigger:hover {
+  color: var(--text-primary);
+  background: var(--content-bg);
+}
+
+.trigger:focus-visible {
+  outline: none;
+  color: var(--text-primary);
+  background: var(--content-bg);
+  box-shadow: 0 0 0 2px var(--brand-primary);
+}
+
+.bubble {
+  min-width: 12rem;
+  max-width: 17rem;
+  padding: 0.5rem 0.75rem;
+  background: #1a1a1a;
+  color: #fff;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: start;
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-md);
+  white-space: normal;
+}
+
+.bubblePortal {
+  position: fixed;
+  z-index: var(--z-tooltip, 400);
+  pointer-events: none;
+  transition:
+    opacity var(--transition-fast),
+    visibility var(--transition-fast);
+}
+
+.bubbleMeasuring {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.bubbleVisible {
+  visibility: visible;
+  opacity: 1;
+}
+
+.bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  transform: translateX(-50%) rotate(45deg);
+  width: 8px;
+  height: 8px;
+  background: #1a1a1a;
+}
+
+.placementBottom.bubblePortal::after {
+  bottom: auto;
+  top: -4px;
+}
+
+.placementStart.bubblePortal::after {
+  inset-inline-start: auto;
+  inset-inline-end: -4px;
+  left: auto;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.placementEnd.bubblePortal::after {
+  inset-inline-start: -4px;
+  left: auto;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%) rotate(45deg);
+}

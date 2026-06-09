@@ -1,0 +1,272 @@
+.sidebar {
+  position: fixed;
+  top: 0;
+  inset-inline-start: 0;
+  width: var(--sidebar-width);
+  height: 100vh;
+  background: var(--sidebar-bg);
+  display: flex;
+  flex-direction: column;
+  z-index: var(--z-sidebar);
+  border-inline-end: 1px solid var(--sidebar-border);
+  overflow-y: auto;
+  overflow-x: hidden;
+  transition: width var(--transition-base);
+}
+
+/* Right-edge control: narrow hit area; chevron fades in on hover */
+.collapseRail {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 0;
+  width: 14px;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  z-index: 3;
+  color: var(--brand-primary);
+}
+
+.collapseRail:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.collapseChevron {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 1px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--transition-fast);
+}
+
+.collapseRail:hover .collapseChevron,
+.collapseRail:focus-visible .collapseChevron {
+  opacity: 1;
+}
+
+.collapseChevronIcon {
+  display: block;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.35));
+}
+
+.collapseRail:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: -2px;
+}
+
+/* ── Logo Area ── */
+.logo {
+  display: flex;
+  align-items: center;
+  padding: var(--space-lg) var(--space-lg);
+  border-bottom: 1px solid var(--sidebar-border);
+  min-height: var(--header-height);
+}
+
+.logoBrand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-width: 0;
+  width: 100%;
+}
+
+.logoCompanyName {
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  color: var(--header-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.logoFallback {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: var(--brand-primary);
+  color: var(--sidebar-active-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-size-lg);
+  font-weight: 800;
+  flex-shrink: 0;
+  letter-spacing: 0;
+}
+
+.logoImage {
+  height: 36px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.logoImageGraphic {
+  flex-shrink: 0;
+}
+
+/* ── Navigation ── */
+.nav {
+  flex: 1;
+  padding: var(--space-md) 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.section {
+  padding: 0 var(--space-sm);
+}
+
+.sectionLabel {
+  display: block;
+  font-size: var(--font-size-xs);
+  font-weight: bold;
+  color: var(--sidebar-section-label);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  padding: var(--space-sm) var(--space-sm);
+  margin-bottom: 2px;
+}
+
+.navList {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.navLink {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  color: var(--sidebar-text);
+  font-size: var(--font-size-base);
+  font-weight: 400;
+  transition: all var(--transition-fast);
+  cursor: pointer;
+  text-decoration: none;
+  line-height: 1.5;
+}
+
+.navLink:hover {
+  color: var(--sidebar-text-hover);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.navLink svg {
+  flex-shrink: 0;
+  opacity: 0.6;
+  transition: opacity var(--transition-fast);
+}
+
+.navLink:hover svg {
+  opacity: 1;
+}
+
+/* ── Active State — yellow/green highlight ── */
+.navLinkActive {
+  color: var(--sidebar-active-text);
+  background: var(--sidebar-active-bg);
+  font-weight: bold;
+}
+
+.navLinkActive svg {
+  opacity: 1;
+  color: var(--sidebar-active-text);
+}
+
+.navLinkActive:hover {
+  color: var(--sidebar-active-text);
+  background: var(--sidebar-active-bg);
+}
+
+/* ── Logout ── */
+.userSection {
+  padding: var(--space-md) var(--space-sm);
+  border-top: 1px solid var(--sidebar-border);
+}
+
+.logoutBtn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  width: 100%;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  color: var(--sidebar-text);
+  font-size: var(--font-size-base);
+  font-weight: 400;
+  transition: all var(--transition-fast);
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+.logoutBtn:hover {
+  color: #e74c3c;
+  background: rgba(231, 76, 60, 0.08);
+}
+
+/* ── Collapsed (icon-only) ── */
+.sidebarNarrow .logo {
+  justify-content: center;
+  padding: var(--space-md) var(--space-xs);
+}
+
+.sidebarNarrow .logoBrand {
+  justify-content: center;
+}
+
+.sidebarNarrow .logoCompanyName {
+  display: none;
+}
+
+.sidebarNarrow .logoImage {
+  height: 28px;
+  max-width: 42px;
+  object-fit: contain;
+}
+
+.sidebarNarrow .logoFallback {
+  width: 32px;
+  height: 32px;
+  font-size: var(--font-size-md);
+}
+
+.sidebarNarrow .section {
+  padding: 0 var(--space-xs);
+}
+
+.sidebarNarrow .sectionLabel {
+  display: none;
+}
+
+.sidebarNarrow .navLink {
+  justify-content: center;
+  gap: 0;
+  padding: var(--space-sm) var(--space-xs);
+}
+
+.sidebarNarrow .navLinkLabel {
+  display: none;
+}
+
+.sidebarNarrow .logoutBtn {
+  justify-content: center;
+  gap: 0;
+}
+
+.sidebarNarrow .logoutLabel {
+  display: none;
+}

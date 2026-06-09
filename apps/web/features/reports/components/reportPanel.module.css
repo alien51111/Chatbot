@@ -1,0 +1,782 @@
+/* Full-screen report aligned to Vitas analytics mock — dark hero, lime accent */
+
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: var(--space-md);
+  box-sizing: border-box;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  border: none;
+  background: rgba(10, 12, 8, 0.55);
+  cursor: pointer;
+}
+
+.shell {
+  position: relative;
+  width: min(1080px, 100%);
+  max-height: min(900px, calc(100vh - var(--space-xl)));
+  overflow: hidden;
+  background: #f4f4f2;
+  border-radius: 16px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  margin: auto;
+}
+
+.hero {
+  background: linear-gradient(180deg, #141814 0%, #1a1f16 100%);
+  padding: var(--space-xl) var(--space-xl) var(--space-lg);
+  border-radius: 16px 16px 0 0;
+}
+
+.heroTitle {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #d4e157;
+  letter-spacing: -0.02em;
+}
+
+.heroMeta {
+  margin: var(--space-sm) 0 0;
+  font-size: 0.875rem;
+  color: rgba(255, 255, 255, 0.55);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.heroDates {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.heroDot {
+  opacity: 0.45;
+}
+
+.heroFilters {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.tabs {
+  display: flex;
+  gap: 0;
+  background: #fff;
+  border-bottom: 1px solid #e8e8e4;
+  padding: 0 var(--space-md);
+  flex-shrink: 0;
+}
+
+.tab {
+  border: none;
+  background: none;
+  padding: var(--space-md) var(--space-lg);
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: #888;
+  cursor: pointer;
+  position: relative;
+  transition: color 0.15s ease;
+}
+
+.tab:hover {
+  color: #333;
+}
+
+.tabActive {
+  color: #1a1a1a;
+  font-weight: 600;
+}
+
+.tabActive::after {
+  content: "";
+  position: absolute;
+  left: var(--space-md);
+  right: var(--space-md);
+  bottom: 0;
+  height: 3px;
+  background: #c9d63c;
+  border-radius: 2px 2px 0 0;
+}
+
+.body {
+  padding: var(--space-xl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--space-md);
+}
+
+.kpiCard {
+  background: #fff;
+  border: 1px solid #e5e5e0;
+  border-radius: 14px;
+  padding: var(--space-lg);
+}
+
+.kpiLab {
+  margin: 0 0 var(--space-xs);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #6b6b66;
+}
+
+.kpiVal {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: #1a1a1a;
+  letter-spacing: -0.03em;
+}
+
+.kpiTrend {
+  margin: var(--space-sm) 0 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.kpiGood {
+  color: #2e7d32;
+}
+
+.kpiBad {
+  color: #c62828;
+}
+
+.chartRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: var(--space-lg);
+}
+
+.chartCard {
+  background: #fff;
+  border: 1px solid #e5e5e0;
+  border-radius: 14px;
+  padding: var(--space-lg);
+}
+
+.chartTitle {
+  margin: 0 0 var(--space-md);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #222;
+}
+
+.chartSvg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  vertical-align: top;
+}
+
+.chartCaption {
+  margin: 0 0 var(--space-sm);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: #6b6b66;
+}
+
+.chartInteractive {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 520 / 232;
+  min-height: 180px;
+  max-height: 280px;
+  overflow: hidden;
+}
+
+.chartTooltip {
+  position: absolute;
+  z-index: 8;
+  min-width: 168px;
+  max-width: 240px;
+  padding: 8px 10px;
+  background: #1a1f16;
+  color: #f4f4f2;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  border: 1px solid rgba(201, 214, 60, 0.35);
+}
+
+.chartTooltipLine {
+  font-weight: 400;
+  color: rgba(244, 244, 242, 0.92);
+}
+
+.chartTooltipTitle {
+  font-weight: 600;
+  color: #d4e157;
+  margin-bottom: 4px;
+  font-size: 0.78rem;
+}
+
+.chartHit {
+  cursor: crosshair;
+}
+
+.chartAxisY {
+  font-size: 10px;
+  fill: #6b7280;
+}
+
+.chartYTitle {
+  font-size: 10px;
+  fill: #4b5563;
+  font-weight: 600;
+}
+
+.chartXTitle {
+  font-size: 10px;
+  fill: #4b5563;
+  font-weight: 600;
+}
+
+.chartAxisMonth {
+  font-size: 10px;
+  fill: #374151;
+  font-weight: 600;
+}
+
+.chartAxisMonthSub {
+  font-size: 9px;
+  fill: #6b7280;
+}
+
+.chartAxis {
+  font-size: 10px;
+  fill: #6b7280;
+}
+
+.chartLegend {
+  font-size: 10px;
+  fill: #4b5563;
+}
+
+.chartPctLabel {
+  font-size: 12px;
+  font-weight: 700;
+  fill: #1a1a1a;
+}
+
+.tableSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.tableTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #1a1a1a;
+}
+
+/* Bordered table container with internal scroll so the modal does not grow with row count */
+.tableInPanel {
+  background: #fff;
+  border: 1px solid #e5e5e0;
+  border-radius: 14px;
+  max-height: min(320px, 42vh);
+  overflow-y: auto;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.tableInPanel thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.table thead {
+  background: #1f241c;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.table th {
+  text-align: left;
+  padding: var(--space-md) var(--space-lg);
+  font-weight: 600;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.table td {
+  padding: var(--space-md) var(--space-lg);
+  border-top: 1px solid #eee;
+  color: #333;
+}
+
+.table tbody tr:hover {
+  background: #fafaf8;
+}
+
+.tableEmpty {
+  text-align: center;
+  color: #6b7280;
+  font-style: italic;
+  padding: var(--space-xl) !important;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.badge_top {
+  background: rgba(46, 125, 50, 0.12);
+  color: #1b5e20;
+}
+
+.badge_ok {
+  background: rgba(193, 216, 47, 0.2);
+  color: #3d4f08;
+}
+
+.badge_warn {
+  background: rgba(245, 124, 0, 0.15);
+  color: #e65100;
+}
+
+.badge_bad {
+  background: rgba(198, 40, 40, 0.12);
+  color: #b71c1c;
+}
+
+.altPane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #1a1a1a;
+}
+
+.geoSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.875rem;
+  color: #444;
+}
+
+.geoSummaryStat strong {
+  color: #1a1a1a;
+  font-weight: 700;
+}
+
+.geoSummarySep {
+  color: #999;
+}
+
+.geoBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.subSectionTitle {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #1a1a1a;
+}
+
+.tableToolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--space-sm);
+}
+
+.tableExportBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-md);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #2d3310;
+  background: rgba(201, 214, 60, 0.22);
+  border: 1px solid rgba(201, 214, 60, 0.55);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.tableExportBtn:hover {
+  background: rgba(201, 214, 60, 0.35);
+  border-color: #b8c736;
+}
+
+.funnelGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--space-md);
+}
+
+.funnelCard {
+  background: #fff;
+  border: 1px solid #e5e5e0;
+  border-radius: 14px;
+  padding: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.funnelLab {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #6b6b66;
+}
+
+.funnelVal {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #1a1a1a;
+}
+
+.funnelWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.funnelWrapCompact {
+  gap: 0.5rem;
+}
+
+.funnelStep {
+  background: #fff;
+  border: 1px solid #e5e5e0;
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+}
+
+.funnelStepMeta {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 0.45rem;
+}
+
+.funnelStepIndex {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: rgba(201, 214, 60, 0.25);
+  color: #3d4f08;
+  font-size: 0.75rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.funnelStepText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.funnelStepLabel {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #1a1a1a;
+}
+
+.funnelStepSub {
+  font-size: 0.75rem;
+  color: #6b6b66;
+}
+
+.funnelStepTotal {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: #1a1a1a;
+  flex-shrink: 0;
+}
+
+.funnelTrack {
+  height: 0.45rem;
+  border-radius: 999px;
+  background: #eceee8;
+  overflow: hidden;
+}
+
+.funnelFill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b8c736, #c9d63c);
+  min-width: 0;
+  transition: width 0.25s ease;
+}
+
+.funnelChannels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.45rem;
+  font-size: 0.75rem;
+  color: #6b6b66;
+}
+
+.heatmapCard {
+  background: #fff;
+  border: 1px solid #e5e5e0;
+  border-radius: 14px;
+  padding: var(--space-lg);
+}
+
+.heatmapGrid {
+  display: grid;
+  grid-template-columns: 5.5rem repeat(7, minmax(0, 1fr));
+  gap: 0.35rem;
+  align-items: stretch;
+}
+
+.heatmapCorner {
+  min-height: 1.5rem;
+}
+
+.heatmapDayHead,
+.heatmapBandHead {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: #6b6b66;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  display: flex;
+  align-items: center;
+}
+
+.heatmapDayHead {
+  justify-content: center;
+}
+
+.heatmapBandHead {
+  padding-inline-end: 0.35rem;
+}
+
+.heatmapCell {
+  min-height: 2.25rem;
+  border-radius: 8px;
+  border: 1px solid #e5e5e0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  cursor: default;
+}
+
+.heatmapCell:hover {
+  transform: scale(1.03);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.heatmapCellVal {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #2d3310;
+}
+
+.heatmapTip {
+  margin: 0.75rem 0 0;
+  font-size: 0.8125rem;
+  color: #444;
+}
+
+.heatmapTipMuted {
+  margin: 0.75rem 0 0;
+  font-size: 0.8125rem;
+  color: #888;
+}
+
+.chartEmpty {
+  margin: 0;
+  padding: 2rem 1rem;
+  text-align: center;
+  font-size: 0.875rem;
+  color: #6b6b66;
+  background: #fff;
+  border: 1px dashed #e0e0dc;
+  border-radius: 14px;
+}
+
+.panelMetaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.25rem;
+}
+
+.panelUpdated {
+  font-size: 0.8125rem;
+  color: #6b6b66;
+}
+
+.panelRefreshBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #2d3310;
+  background: rgba(201, 214, 60, 0.18);
+  border: 1px solid rgba(201, 214, 60, 0.45);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.panelRefreshBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.twoColSection {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--space-lg);
+}
+
+[data-theme="dark"] .shell {
+  background: var(--content-bg);
+}
+
+[data-theme="dark"] .tabs {
+  background: var(--content-bg-card);
+  border-color: var(--content-border);
+}
+
+[data-theme="dark"] .tab {
+  color: var(--text-tertiary);
+}
+
+[data-theme="dark"] .tabActive {
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] .kpiCard,
+[data-theme="dark"] .chartCard,
+[data-theme="dark"] .tableInPanel,
+[data-theme="dark"] .funnelCard {
+  background: var(--content-bg-card);
+  border-color: var(--content-border);
+}
+
+[data-theme="dark"] .kpiVal,
+[data-theme="dark"] .tableTitle,
+[data-theme="dark"] .chartTitle,
+[data-theme="dark"] .funnelVal {
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] .table td {
+  border-color: var(--content-border);
+  color: var(--text-secondary);
+}
+
+[data-theme="dark"] .tableInPanel thead th {
+  box-shadow: 0 1px 0 var(--content-border);
+}
+
+[data-theme="dark"] .table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+[data-theme="dark"] .sectionTitle {
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] .geoSummary {
+  color: var(--text-secondary);
+}
+
+[data-theme="dark"] .tableExportBtn {
+  color: var(--brand-primary);
+  background: rgba(201, 214, 60, 0.12);
+  border-color: rgba(201, 214, 60, 0.35);
+}
+
+[data-theme="dark"] .tableExportBtn:hover {
+  background: rgba(201, 214, 60, 0.2);
+}
+
+[data-theme="dark"] .funnelStep,
+[data-theme="dark"] .heatmapCard,
+[data-theme="dark"] .chartEmpty {
+  background: var(--content-bg-card);
+  border-color: var(--content-border);
+}
+
+[data-theme="dark"] .funnelStepLabel,
+[data-theme="dark"] .funnelStepTotal,
+[data-theme="dark"] .heatmapCellVal {
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] .panelUpdated,
+[data-theme="dark"] .heatmapTipMuted {
+  color: var(--text-tertiary);
+}
+
+[data-theme="dark"] .panelRefreshBtn {
+  color: var(--brand-primary);
+  background: rgba(201, 214, 60, 0.1);
+  border-color: rgba(201, 214, 60, 0.3);
+}

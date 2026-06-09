@@ -1,0 +1,186 @@
+import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Job } from 'bullmq';
+import { SupabaseService } from '../config/supabase.service';
+import { QUEUE_NAMES } from '../common/constants/roles';
+import { SocketEventsService } from '../socket/socket-events.service';
+import type { MessengerPayload, WhatsAppPayload } from '../modules/v1/automation/domain/flow.types';
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const {
+  sendTextMessageWithVariants,
+  sendWhatsAppInteractiveButtons,
+  sendWhatsAppInteractiveList,
+  sendMessengerTextMessage,
+  sendMessengerQuickReplies,
+} = require('../utils/metaApi');
+
+type OutboundJobData = {
+  messageId: string;
+  conversationId?: string;
+  channel: string;
+  recipientRef?: string;
+  text?: string;
+  channelPayload?: WhatsAppPayload | MessengerPayload;
+  phoneNumberId?: string;
+  accessToken?: string;
+};
+
+@Processor(QUEUE_NAMES.OUTBOUND)
+export class OutboundProcessor extends WorkerHost {
+  private readonly logger = new Logger(OutboundProcessor.name);
+
+  constructor(
+    private readonly supabase: SupabaseService,
+    private readonly socketEvents: SocketEventsService,
+    private readonly config: ConfigService,
+  ) {
+    super();
+  }
+
+  async process(job: Job<OutboundJobData>) {
+    const workersEnabled = this.config.get('WORKERS_ENABLED', 'true') !== 'false';
+    if (!workersEnabled) {
+      return { skipped: true };
+    }
+
+    const {
+      messageId,
+      channel,
+      recipientRef,
+      text,
+      channelPayload,
+      phoneNumberId = this.config.get('WHATSAPP_PHONE_NUMBER_ID'),
+      accessToken =
+        this.config.get<string>('WHATSAPP_ACCESS_TOKEN') ??
+        this.config.get<string>('WHATSAPP_TOKEN'),
+    } = job.data;
+
+    try {
+      const metaMessageId = await this.dispatchSend({
+        channel,
+        recipientRef,
+        text,
+        channelPayload,
+        phoneNumberId,
+        accessToken,
+      });
+
+      const { data: updated } = await this.supabase.client
+        .from('messages')
+        .update({
+          status: 'sent',
+          meta_message_id: metaMessageId ?? null,
+          sent_at: new Date().toISOString(),
+        })
+        .eq('id', messageId)
+        .select('*')
+        .single();
+
+      if (updated) {
+        this.socketEvents.emitToConversation(
+          updated.conversation_id,
+          'message:status_update',
+          {
+            id: updated.id,
+            conversationId: updated.conversation_id,
+            status: updated.status,
+            metaMessageId: updated.meta_message_id,
+          },
+        );
+      }
+
+      return { messageId, metaMessageId };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error({ messageId, err: message }, 'Outbound send failed');
+
+      const { data: failed } = await this.supabase.client
+        .from('messages')
+        .update({ status: 'failed', error_message: message })
+        .eq('id', messageId)
+        .select('conversation_id, id, status')
+        .single();
+
+      if (failed) {
+        this.socketEvents.emitToConversation(
+          failed.conversation_id,
+          'message:status_update',
+          {
+            id: failed.id,
+            conversationId: failed.conversation_id,
+            status: failed.status,
+            errorMessage: message,
+          },
+        );
+      }
+
+      throw error;
+    }
+  }
+
+  private async dispatchSend(params: {
+    channel: string;
+    recipientRef?: string;
+    text?: string;
+    channelPayload?: WhatsAppPayload | MessengerPayload;
+    phoneNumberId?: string;
+    accessToken?: string;
+  }): Promise<string | undefined> {
+    const { channel, recipientRef, text, channelPayload, phoneNumberId, accessToken } = params;
+
+    if (channel === 'whatsapp' && channelPayload) {
+      if (channelPayload.type === 'interactive_buttons') {
+        const result = await sendWhatsAppInteractiveButtons({
+          phoneNumberId,
+          accessToken,
+          to: recipientRef,
+          body: channelPayload.body,
+          buttons: channelPayload.buttons,
+        });
+        return result.messageId;
+      }
+      if (channelPayload.type === 'interactive_list') {
+        const result = await sendWhatsAppInteractiveList({
+          phoneNumberId,
+          accessToken,
+          to: recipientRef,
+          body: channelPayload.body,
+          sections: channelPayload.sections,
+        });
+        return result.messageId;
+      }
+    }
+
+    if (channelPayload?.type === 'quick_replies') {
+      const result = await sendMessengerQuickReplies({
+        accessToken,
+        recipientId: recipientRef,
+        text: channelPayload.text,
+        quickReplies: channelPayload.quick_replies.map((qr) => ({
+          title: qr.title,
+          payload: qr.payload,
+        })),
+      });
+      return result.messageId;
+    }
+
+    if (channel === 'whatsapp') {
+      const result = await sendTextMessageWithVariants({
+        phoneNumberId,
+        accessToken,
+        to: recipientRef,
+        text: text ?? '',
+      });
+      return result.messageId;
+    }
+
+    const result = await sendMessengerTextMessage({
+      accessToken,
+      recipientId: recipientRef,
+      text: text ?? '',
+    });
+    return result.messageId;
+  }
+}

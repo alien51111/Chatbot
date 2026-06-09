@@ -1,0 +1,129 @@
+/* Design tokens — colors, spacing, typography, elevation (light + dark overrides) */
+
+:root {
+  /* ── Brand Colors ── */
+  --brand-primary: #c2cd23;
+  --brand-primary-dark: #a8b31e;
+  --brand-primary-light: #d4de4a;
+  --brand-secondary: #4d4d4f;
+  --brand-secondary-light: #6b6b6d;
+
+  /* ── Palette ── */
+  --accent-soft: #ebedcc;
+  --accent-muted: #d9dbbc;
+
+  /* ── Sidebar & Header ── */
+  --sidebar-bg: #1a1a1a;
+  --sidebar-width: 210px;
+  --sidebar-text: #999999;
+  --sidebar-text-hover: #ffffff;
+  --sidebar-active-bg: #c2cd23;
+  --sidebar-active-text: #1a1a1a;
+  --sidebar-section-label: #666666;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+
+  --header-bg: #1a1a1a;
+  --header-height: 56px;
+  --header-border: rgba(255, 255, 255, 0.08);
+  --header-text: #999999;
+  --header-text-primary: #ffffff;
+
+  /* ── Content Area (Light Mode Default) ── */
+  --content-bg: #f5f5f5;
+  --content-bg-elevated: #ffffff;
+  --content-bg-card: #ffffff;
+  --content-border: #e5e5e5;
+
+  /* ── Text (Light Mode) ── */
+  --text-primary: #1a1a1a;
+  --text-secondary: #4d4d4f;
+  --text-tertiary: #888888;
+  --text-muted: #bbbbbb;
+
+  /* ── Status Colors ── */
+  --status-qualified: #6abf4b;
+  --status-qualified-bg: rgba(106, 191, 75, 0.1);
+  --status-not-qualified: #e74c3c;
+  --status-not-qualified-bg: rgba(231, 76, 60, 0.1);
+  --status-pending: #f39c12;
+  --status-pending-bg: rgba(243, 156, 18, 0.1);
+  --status-in-progress: #3498db;
+  --status-in-progress-bg: rgba(52, 152, 219, 0.1);
+  --status-resolved: #27ae60;
+  --status-resolved-bg: rgba(39, 174, 96, 0.1);
+  --status-escalated: #e67e22;
+  --status-escalated-bg: rgba(230, 126, 34, 0.1);
+
+  /* ── Channel Colors ── */
+  --channel-facebook: #1877F2;
+  --channel-facebook-bg: rgba(24, 119, 242, 0.1);
+  --channel-instagram: #E4405F;
+  --channel-instagram-bg: rgba(228, 64, 95, 0.1);
+  --channel-whatsapp: #25D366;
+  --channel-whatsapp-bg: rgba(37, 211, 102, 0.1);
+  --channel-website: #c2cd23;
+  --channel-website-bg: rgba(194, 205, 35, 0.1);
+
+  /* ── Spacing ── */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 20px;
+  --space-2xl: 24px;
+  --space-3xl: 32px;
+  --space-4xl: 40px;
+
+  /* ── Typography ── */
+  --font-family: Verdana, Geneva, Tahoma, sans-serif;
+  --font-size-xs: 10px;
+  --font-size-sm: 11px;
+  --font-size-base: 12px;
+  --font-size-md: 13px;
+  --font-size-lg: 15px;
+  --font-size-xl: 17px;
+  --font-size-2xl: 22px;
+  --font-size-3xl: 28px;
+  --font-size-4xl: 36px;
+
+  /* ── Border Radius ── */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-full: 9999px;
+
+  /* ── Shadows ── */
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.1);
+
+  /* ── Transitions ── */
+  --transition-fast: 150ms ease;
+  --transition-base: 200ms ease;
+  --transition-slow: 300ms ease;
+
+  /* ── Z-Index ── */
+  --z-sidebar: 100;
+  --z-header: 99;
+  --z-dropdown: 200;
+  --z-modal: 300;
+  --z-tooltip: 400;
+}
+
+[data-theme="dark"] {
+  --content-bg: #111111;
+  --content-bg-elevated: #1e1e1e;
+  --content-bg-card: #1e1e1e;
+  --content-border: rgba(255, 255, 255, 0.08);
+
+  --text-primary: #f0f0f0;
+  --text-secondary: #aaaaaa;
+  --text-tertiary: #777777;
+  --text-muted: #444444;
+
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.5);
+}

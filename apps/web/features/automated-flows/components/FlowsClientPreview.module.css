@@ -1,0 +1,220 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-lg);
+  background: rgba(0, 0, 0, 0.45);
+  box-sizing: border-box;
+}
+
+.dialog {
+  width: min(960px, 100%);
+  max-height: min(92vh, 880px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border-radius: var(--radius-lg);
+  background: var(--flows-column-bg, #fff);
+  border: 1px solid var(--flows-divider, #ebebeb);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-shrink: 0;
+}
+
+.headText {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.sub {
+  margin: var(--space-xs) 0 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.closeBtn {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--content-border);
+  background: var(--content-bg-card);
+  font-size: 20px;
+  line-height: 1;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.closeBtn:hover {
+  border-color: var(--text-tertiary);
+}
+
+.previewGrid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-lg);
+  overflow-y: auto;
+  padding: var(--space-xs) 0;
+}
+
+@media (max-width: 720px) {
+  .previewGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.deviceWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.deviceLabel {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.phone {
+  width: min(100%, 280px);
+  border-radius: 28px;
+  padding: 10px;
+  background: #1a1a1a;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+
+.phoneWide {
+  width: min(100%, 360px);
+}
+
+.phoneScreen {
+  border-radius: 20px;
+  background: #f4f4f4;
+  min-height: 320px;
+  overflow: hidden;
+}
+
+[data-theme="dark"] .phoneScreen {
+  background: #2a2a2a;
+}
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  min-height: 320px;
+  box-sizing: border-box;
+}
+
+.chatWide {
+  min-height: 280px;
+}
+
+.bubble {
+  max-width: 92%;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-lg);
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bubbleBot {
+  align-self: flex-start;
+  background: #0d1b14;
+  color: #fff;
+  font-family: Verdana, Geneva, sans-serif;
+}
+
+.muted,
+.empty {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+  line-height: 1.45;
+  text-align: center;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-top: auto;
+  width: 100%;
+}
+
+.choicesWide {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.choiceBtn {
+  width: 100%;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-full);
+  border: 1px solid rgba(194, 205, 35, 0.55);
+  background: #c2cd23;
+  color: #0d1b14;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  font-family: Verdana, Geneva, sans-serif;
+  text-align: center;
+  line-height: 1.35;
+  word-break: break-word;
+  cursor: default;
+}
+
+.choicesWide .choiceBtn {
+  width: auto;
+  flex: 1 1 calc(50% - var(--space-xs));
+  min-width: min(100%, 140px);
+}
+
+.legendList {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-sm) 0 0;
+  border-top: 1px solid var(--flows-divider);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  flex-shrink: 0;
+}
+
+.legendChip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: rgba(194, 205, 35, 0.12);
+  border: 1px solid var(--flows-divider);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--text-primary);
+}
