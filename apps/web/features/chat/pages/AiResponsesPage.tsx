@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import styles from "./AiResponsesPage.module.css";
 import ChatLayout, {
   FilterGroup,
@@ -203,6 +203,8 @@ export default function AIResponsesPage() {
   const { t } = useLanguage();
   const { workspaceTimezone } = useCompanySettings();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const threadFromUrl = searchParams.get("thread");
   const currentUser = useAuthStore((state) => state.user);
   const isAdminView = currentUser?.role === "admin";
   const isMobile = useIsNarrowMobile();
@@ -453,16 +455,21 @@ export default function AIResponsesPage() {
     return filtered.filter((c) => c.name.toLowerCase().includes(q) || c.snippet.toLowerCase().includes(q));
   }, [filtered, listSearchQuery]);
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(threadFromUrl);
   useEffect(() => {
     if (filteredWithSearch.length === 0) {
       setSelectedId(null);
       return;
     }
+    if (threadFromUrl && filteredWithSearch.some((c) => c.id === threadFromUrl)) {
+      setSelectedId((cur) => (cur === threadFromUrl ? cur : threadFromUrl));
+      if (isMobile) setMobilePanel("chat");
+      return;
+    }
     if (!selectedId || !filteredWithSearch.some((c) => c.id === selectedId)) {
       setSelectedId(filteredWithSearch[0]!.id);
     }
-  }, [filteredWithSearch, selectedId]);
+  }, [filteredWithSearch, selectedId, threadFromUrl, isMobile]);
 
   useEffect(() => {
     setViewMode("cards");

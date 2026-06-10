@@ -222,8 +222,21 @@ function CustomerSupportPageContent() {
 
   const effectiveAssignedAgentId = isAdminView && selectedAgentId !== "all" ? selectedAgentId : undefined;
   const isTrashView = menuFilter === "trash";
-  const supportListParams = { limit: 100, inTrash: false as const, includeEscalated: true as const, assignedAgentId: effectiveAssignedAgentId };
-  const supportTrashParams = { limit: 100, inTrash: true as const, includeEscalated: true as const, assignedAgentId: effectiveAssignedAgentId };
+  const serverSearch = listSearchQuery.trim() || undefined;
+  const supportListParams = {
+    limit: 100,
+    inTrash: false as const,
+    includeEscalated: true as const,
+    assignedAgentId: effectiveAssignedAgentId,
+    search: serverSearch,
+  };
+  const supportTrashParams = {
+    limit: 100,
+    inTrash: true as const,
+    includeEscalated: true as const,
+    assignedAgentId: effectiveAssignedAgentId,
+    search: serverSearch,
+  };
   const inboxQuery = useConversationsQuery(supportListParams);
   const trashQuery = useConversationsQuery(supportTrashParams);
   const activeListQuery = isTrashView ? trashQuery : inboxQuery;

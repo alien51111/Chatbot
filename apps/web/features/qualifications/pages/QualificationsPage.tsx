@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import styles from "./QualificationsPage.module.css";
 import { DownloadIcon, FilterIcon, SearchIcon } from "@/components/icons";
 import {
@@ -117,6 +118,8 @@ function ringSegmentPath(
 
 export default function QualificationsPage() {
   const { t } = useLanguage();
+  const searchParams = useSearchParams();
+  const searchFromUrl = searchParams.get("search");
   const leadsQuery = useLeadsQuery({ limit: 100 });
   const pageQuery = usePageQuery(leadsQuery, {
     isEmpty: () => false,
@@ -142,6 +145,11 @@ export default function QualificationsPage() {
   const [donutHover, setDonutHover] = useState<number | null>(null);
   const [applicantFiltersOpen, setApplicantFiltersOpen] = useState(false);
   const applicantFilterRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!searchFromUrl) return;
+    setSearchQuery(searchFromUrl);
+  }, [searchFromUrl]);
 
   const periodApplicants = useMemo(
     () => filterApplicantsForQualPeriod(applicants, activeTime),

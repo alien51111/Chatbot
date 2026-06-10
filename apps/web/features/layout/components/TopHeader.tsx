@@ -7,6 +7,8 @@ import { SearchIcon, BellIcon, ChevronDownIcon } from "@/components/icons";
 import { useTheme } from "./DashboardLayout";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import { useAuthStore } from "@/features/auth/store/authStore";
+import { useLogout } from "@/features/auth";
+import { useFeatureAccess } from "@/features/auth/hooks/useFeatureAccess";
 import { memberInitials } from "@/lib/roleLabels";
 import { useNotificationsStore, type InAppNotification } from "@/stores/notificationsStore";
 import {
@@ -16,6 +18,10 @@ import {
   useNotificationsQuery,
 } from "@/features/settings/services/notificationsApi";
 import NotificationsPanel from "./NotificationsPanel";
+import UserAccountPanel from "./UserAccountPanel";
+import GlobalSearchPanel from "./GlobalSearchPanel";
+import { useGlobalSearch } from "../hooks/useGlobalSearch";
+import type { GlobalSearchResult } from "../hooks/useGlobalSearch";
 
 function TranslateGlobeIcon({ size = 20, color = "currentColor" }: { size?: number; color?: string }) {
   return (
@@ -55,6 +61,8 @@ export default function TopHeader() {
   const { theme, toggleTheme } = useTheme();
   const { locale, toggleLocale, t } = useLanguage();
   const user = useAuthStore((state) => state.user);
+  const logout = useLogout();
+  const access = useFeatureAccess();
   const unreadCount = useNotificationsStore((state) => state.unreadCount);
   const items = useNotificationsStore((state) => state.items);
   const hydrated = useNotificationsStore((state) => state.hydrated);
@@ -65,11 +73,24 @@ export default function TopHeader() {
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const notificationsQuery = useNotificationsQuery(50, notificationsEnabled);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [accountPanelOpen, setAccountPanelOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeSearchIndex, setActiveSearchIndex] = useState(0);
   const panelQuery = useNotificationsPanelQuery(panelOpen);
   const markAllReadMutation = useMarkAllNotificationsReadMutation();
   const markReadMutation = useMarkNotificationReadMutation();
   const notificationsRef = useRef<HTMLDivElement>(null);
+  const accountRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const languageBadge = locale === "ar" ? "EN" : "AR";
+
+  const { groups, flatResults, isLoading, isEmpty, hasQuery, debouncedQuery } = useGlobalSearch(
+    searchQuery,
+    access,
+    t,
+  );
 
   useEffect(() => {
     const enable = () => setNotificationsEnabled(true);
@@ -115,26 +136,123 @@ export default function TopHeader() {
     };
   }, [panelOpen]);
 
+  useEffect(() => {
+    if (!accountPanelOpen) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (!accountRef.current?.contains(event.target as Node)) {
+        setAccountPanelOpen(false);
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setAccountPanelOpen(false);
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [accountPanelOpen]);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (!searchRef.current?.contains(event.target as Node)) {
+        setSearchOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    return () => document.removeEventListener("mousedown", handlePointerDown);
+  }, [searchOpen]);
+
+  useEffect(() => {
+    setActiveSearchIndex(0);
+  }, [debouncedQuery, flatResults.length]);
+
   const displayName = user?.fullName?.trim() || t("header.defaultUserName");
   const displayEmail = user?.email?.trim() || "";
   const initials = useMemo(() => memberInitials(user?.fullName), [user?.fullName]);
   const badgeLabel = unreadCount > 99 ? "99+" : String(unreadCount);
 
+  const closeSearch = () => {
+    setSearchOpen(false);
+    searchInputRef.current?.blur();
+  };
+
+  const handleSearchSelect = (result: GlobalSearchResult) => {
+    closeSearch();
+    setSearchQuery("");
+    router.push(result.href);
+  };
+
   const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeSearch();
+      return;
+    }
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (!searchOpen) setSearchOpen(true);
+      if (flatResults.length === 0) return;
+      setActiveSearchIndex((current) => (current + 1) % flatResults.length);
+      return;
+    }
+
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (flatResults.length === 0) return;
+      setActiveSearchIndex((current) => (current - 1 + flatResults.length) % flatResults.length);
+      return;
+    }
+
     if (event.key !== "Enter") return;
+
+    event.preventDefault();
+    const activeResult = flatResults[activeSearchIndex];
+    if (activeResult) {
+      handleSearchSelect(activeResult);
+      return;
+    }
+
     const query = event.currentTarget.value.trim();
     if (!query) return;
+    closeSearch();
     router.push(`/customer-support?search=${encodeURIComponent(query)}`);
   };
 
   const handleNotificationsClick = () => {
     const nextOpen = !panelOpen;
     setPanelOpen(nextOpen);
+    if (nextOpen) {
+      setAccountPanelOpen(false);
+      setSearchOpen(false);
+    }
     if (!nextOpen) return;
 
     removeExpired();
     markAllRead();
     markAllReadMutation.mutate();
+  };
+
+  const handleAccountClick = () => {
+    const nextOpen = !accountPanelOpen;
+    setAccountPanelOpen(nextOpen);
+    if (nextOpen) {
+      setPanelOpen(false);
+      setSearchOpen(false);
+    }
+  };
+
+  const handleLogout = () => {
+    setAccountPanelOpen(false);
+    void logout();
   };
 
   const handleNotificationSelect = (notification: InAppNotification) => {
@@ -147,17 +265,42 @@ export default function TopHeader() {
 
   return (
     <header className={styles.header} id="top-header">
-      <div className={styles.searchArea}>
+      <div className={styles.searchArea} ref={searchRef}>
         <div className={styles.searchBox} id="global-search">
           <SearchIcon size={15} color="#6b6b6d" />
           <input
+            ref={searchInputRef}
             type="text"
             placeholder={t("header.search")}
             className={styles.searchInput}
             id="global-search-input"
+            value={searchQuery}
+            role="combobox"
+            aria-expanded={searchOpen}
+            aria-controls="global-search-panel"
+            aria-autocomplete="list"
+            onFocus={() => setSearchOpen(true)}
+            onChange={(event) => {
+              setSearchQuery(event.target.value);
+              setSearchOpen(true);
+            }}
             onKeyDown={handleSearchKeyDown}
           />
         </div>
+
+        {searchOpen ? (
+          <GlobalSearchPanel
+            groups={groups}
+            flatResults={flatResults}
+            isLoading={isLoading}
+            isEmpty={isEmpty}
+            hasQuery={hasQuery}
+            debouncedQuery={debouncedQuery}
+            activeIndex={activeSearchIndex}
+            onSelect={handleSearchSelect}
+            onActiveIndexChange={setActiveSearchIndex}
+          />
+        ) : null}
       </div>
 
       <div className={styles.actions}>
@@ -210,15 +353,26 @@ export default function TopHeader() {
           ) : null}
         </div>
 
-        <div className={styles.userProfile} id="user-profile-dropdown">
-          <div className={styles.avatar}>
-            <div className={styles.avatarPlaceholder}>{initials}</div>
-          </div>
-          <div className={styles.userInfo}>
-            <span className={styles.userName}>{displayName}</span>
-            {displayEmail ? <span className={styles.userHandle}>{displayEmail}</span> : null}
-          </div>
-          <ChevronDownIcon size={14} color="#6b6b6d" />
+        <div className={styles.accountWrapper} ref={accountRef}>
+          <button
+            type="button"
+            className={styles.userProfile}
+            id="user-profile-dropdown"
+            aria-expanded={accountPanelOpen}
+            aria-haspopup="menu"
+            onClick={handleAccountClick}
+          >
+            <div className={styles.avatar}>
+              <div className={styles.avatarPlaceholder}>{initials}</div>
+            </div>
+            <div className={styles.userInfo}>
+              <span className={styles.userName}>{displayName}</span>
+              {displayEmail ? <span className={styles.userHandle}>{displayEmail}</span> : null}
+            </div>
+            <ChevronDownIcon size={14} color="#6b6b6d" />
+          </button>
+
+          {accountPanelOpen ? <UserAccountPanel onLogout={handleLogout} /> : null}
         </div>
       </div>
     </header>

@@ -74,4 +74,5 @@ export const queryKeys = {
     all: ["auth"] as const,
     session: () => [...queryKeys.auth.all, "session"] as const,
   },
+  globalSearch: (query: string) => ["globalSearch", query] as const,
 } as const;

@@ -18,6 +18,7 @@
 /* ── Search ── */
 .searchArea {
   flex: 0 1 340px;
+  position: relative;
 }
 
 .searchBox {
@@ -112,6 +113,11 @@
   display: flex;
 }
 
+.accountWrapper {
+  position: relative;
+  display: flex;
+}
+
 /* ── User Profile ── */
 .userProfile {
   display: flex;
@@ -122,6 +128,10 @@
   cursor: pointer;
   transition: all var(--transition-fast);
   margin-inline-start: var(--space-sm);
+  background: none;
+  border: none;
+  font: inherit;
+  color: inherit;
 }
 
 .userProfile:hover {
