@@ -3,6 +3,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
+import {
+  assertMockWritesAllowed,
+  findMockUser,
+  getMockUsers,
+  isMockDataEnabled,
+} from "@/lib/mockData";
 
 export type TeamUser = {
   id: string;
@@ -52,7 +58,7 @@ export type UpdateUserRolePayload = {
 };
 
 function isApiEnabled() {
-  return isTenantApiReady();
+  return isMockDataEnabled() || isTenantApiReady();
 }
 
 function buildUsersQuery(params?: UsersListParams): string {
@@ -65,6 +71,11 @@ function buildUsersQuery(params?: UsersListParams): string {
 }
 
 export async function fetchUsers(params?: UsersListParams): Promise<UsersListResponse> {
+  if (isMockDataEnabled()) {
+    const users = getMockUsers(params?.includeInactive ?? false);
+    return { users, limit: params?.limit ?? users.length, offset: params?.offset ?? 0 };
+  }
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
@@ -73,6 +84,12 @@ export async function fetchUsers(params?: UsersListParams): Promise<UsersListRes
 }
 
 export async function fetchUser(userId: string): Promise<UserResponse> {
+  if (isMockDataEnabled()) {
+    const user = findMockUser(userId);
+    if (!user) throw new Error("User not found in demo data");
+    return { user };
+  }
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
@@ -81,6 +98,8 @@ export async function fetchUser(userId: string): Promise<UserResponse> {
 }
 
 export async function inviteUser(payload: InviteUserPayload): Promise<UserResponse> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
@@ -95,6 +114,8 @@ export async function updateUser(
   userId: string,
   payload: UpdateUserPayload,
 ): Promise<UserResponse> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
@@ -109,6 +130,8 @@ export async function updateUserRole(
   userId: string,
   payload: UpdateUserRolePayload,
 ): Promise<UserResponse> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
@@ -120,6 +143,8 @@ export async function updateUserRole(
 }
 
 export async function deactivateUser(userId: string): Promise<UserResponse> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }

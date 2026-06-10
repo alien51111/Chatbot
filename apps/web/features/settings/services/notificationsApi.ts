@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
+import { assertMockWritesAllowed, getMockNotifications, isMockDataEnabled } from "@/lib/mockData";
 import type { NotificationNewPayload } from "@/services/socket/types";
 
 export type ApiNotification = NotificationNewPayload;
@@ -14,10 +15,15 @@ export type NotificationsListResponse = {
 };
 
 function isApiEnabled() {
-  return isTenantApiReady();
+  return isMockDataEnabled() || isTenantApiReady();
 }
 
 export async function fetchNotifications(limit = 50): Promise<NotificationsListResponse> {
+  if (isMockDataEnabled()) {
+    const notifications = getMockNotifications(limit);
+    return { notifications, limit, offset: 0 };
+  }
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
@@ -26,6 +32,8 @@ export async function fetchNotifications(limit = 50): Promise<NotificationsListR
 }
 
 export async function markNotificationRead(notificationId: string): Promise<void> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) return;
 
   await apiFetch(`/notifications/${notificationId}/read`, {
@@ -34,6 +42,8 @@ export async function markNotificationRead(notificationId: string): Promise<void
 }
 
 export async function markAllNotificationsRead(): Promise<void> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) return;
 
   await apiFetch("/notifications/read-all", {

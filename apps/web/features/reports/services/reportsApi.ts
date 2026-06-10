@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
+import { getMockReportsSnapshot, isMockDataEnabled } from "@/lib/mockData";
 import type { ReportFilters } from "./reportPanelData";
 
 export type ReportTrend = {
@@ -115,7 +116,7 @@ export type ReportsSnapshotResponse = {
 };
 
 function isApiEnabled() {
-  return isTenantApiReady();
+  return isMockDataEnabled() || isTenantApiReady();
 }
 
 function filtersToQuery(filters: ReportFilters): string {
@@ -130,6 +131,10 @@ function filtersToQuery(filters: ReportFilters): string {
 export async function fetchReportsSnapshot(
   filters: ReportFilters,
 ): Promise<ReportsSnapshotResponse> {
+  if (isMockDataEnabled()) {
+    return { report: getMockReportsSnapshot(filters) };
+  }
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }

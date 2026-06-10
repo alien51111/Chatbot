@@ -3,16 +3,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
+import {
+  assertMockWritesAllowed,
+  filterMockLeads,
+  getMockFlowAnswers,
+  isMockDataEnabled,
+} from "@/lib/mockData";
 import type { FlowAnswerRecord } from "@/lib/flowAnswersStore";
 import type { QualificationPayload } from "@/features/automated-flows/types/flowTypes";
 import type { Applicant, Channel, Status } from "./qualificationApplicants";
 
 function isApiEnabled() {
-  return isTenantApiReady();
+  return isMockDataEnabled() || isTenantApiReady();
 }
 
 export async function submitQualification(payload: QualificationPayload): Promise<void> {
-  if (!isApiEnabled()) {
+  if (isMockDataEnabled() || !isTenantApiReady()) {
     // eslint-disable-next-line no-console
     console.log("[submitQualification:offline]", payload);
     return;
@@ -73,6 +79,11 @@ export type LeadsListResponse = {
 };
 
 export async function fetchLeads(params?: LeadsListParams): Promise<LeadsListResponse> {
+  if (isMockDataEnabled()) {
+    const leads = filterMockLeads(params);
+    return { leads, total: leads.length };
+  }
+
   if (!isApiEnabled()) {
     return { leads: [], total: 0 };
   }
@@ -88,6 +99,10 @@ export async function fetchLeads(params?: LeadsListParams): Promise<LeadsListRes
 }
 
 export async function fetchLeadFlowAnswers(leadId: string): Promise<{ answers: FlowAnswerRow[] }> {
+  if (isMockDataEnabled()) {
+    return { answers: getMockFlowAnswers(leadId) };
+  }
+
   if (!isApiEnabled()) {
     return { answers: [] };
   }
@@ -176,6 +191,8 @@ export type UpdateLeadPayload = {
 };
 
 export async function updateLead(leadId: string, payload: UpdateLeadPayload): Promise<{ lead: ApiLead }> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }

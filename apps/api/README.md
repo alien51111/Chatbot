@@ -82,15 +82,9 @@ cp .env.example .env   # fill SUPABASE_* and ADMIN_EMAIL / ADMIN_PASSWORD
 pnpm seed:admin
 ```
 
-### Temporary demo data (easy to remove)
+### Demo data
 
-```bash
-cd apps/api
-pnpm seed:mock    # inserts conversations, leads, messages, FAQ dataset — tagged vitas-mock-v1
-pnpm purge:mock   # deletes everything with that mock batch tag
-```
-
-Mock rows are tagged in `metadata.mockBatch = "vitas-mock-v1"`. Customer refs and reference codes use a `mock-` / `MOCK-` prefix. Set `VITAS_COMPANY_ID` in `.env` so data is attached to the correct company.
+The backend no longer ships mock/seed demo data. Demo data lives in the frontend only — enable it with `NEXT_PUBLIC_USE_MOCK_DATA=true` in `apps/web/.env.local` (see `apps/web/lib/mockData/`).
 
 ## Auth
 

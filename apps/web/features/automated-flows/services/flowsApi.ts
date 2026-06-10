@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
+import { assertMockWritesAllowed, getMockFlows, isMockDataEnabled } from "@/lib/mockData";
 import type {
   FlowDocument,
   FlowGraphEdge,
@@ -48,7 +49,7 @@ export type UpdateFlowPayload = {
 };
 
 function isApiEnabled() {
-  return isTenantApiReady();
+  return isMockDataEnabled() || isTenantApiReady();
 }
 
 function resolvePlatformGreeting(flows: ApiFlowRecord[]): GreetingMessage {
@@ -103,6 +104,10 @@ function buildFlowsQueryResult(apiFlows: ApiFlowRecord[]): FlowsQueryResult {
 }
 
 export async function fetchFlows(): Promise<FlowsQueryResult> {
+  if (isMockDataEnabled()) {
+    return buildFlowsQueryResult(getMockFlows());
+  }
+
   if (!isApiEnabled()) {
     return buildFlowsQueryResult([]);
   }
@@ -112,6 +117,8 @@ export async function fetchFlows(): Promise<FlowsQueryResult> {
 }
 
 export async function createFlow(name: string): Promise<ApiFlowRecord> {
+  assertMockWritesAllowed();
+
   const res = await apiFetch<{ flow: ApiFlowRecord }>("/automation/flows", {
     method: "POST",
     body: JSON.stringify({ name }),
@@ -120,6 +127,8 @@ export async function createFlow(name: string): Promise<ApiFlowRecord> {
 }
 
 export async function updateFlow(flowId: string, payload: UpdateFlowPayload): Promise<ApiFlowRecord> {
+  assertMockWritesAllowed();
+
   const res = await apiFetch<{ flow: ApiFlowRecord }>(`/automation/flows/${flowId}`, {
     method: "PATCH",
     body: JSON.stringify(payload),
@@ -128,6 +137,7 @@ export async function updateFlow(flowId: string, payload: UpdateFlowPayload): Pr
 }
 
 export async function deleteFlow(flowId: string): Promise<{ deleted: boolean; flowId: string }> {
+  assertMockWritesAllowed();
   return apiFetch(`/automation/flows/${flowId}`, { method: "DELETE" });
 }
 
@@ -135,6 +145,7 @@ export async function saveFlowDraft(
   flowId: string,
   payload: SerializedFlowPayload,
 ): Promise<{ flow: ApiFlowRecord; validation: { valid: boolean; errors: { message: string }[] } }> {
+  assertMockWritesAllowed();
   return apiFetch(`/automation/flows/${flowId}/draft`, {
     method: "PATCH",
     body: JSON.stringify({ graph: payload }),
@@ -142,6 +153,7 @@ export async function saveFlowDraft(
 }
 
 export async function publishFlow(flowId: string) {
+  assertMockWritesAllowed();
   return apiFetch(`/automation/flows/${flowId}/publish`, { method: "POST" });
 }
 

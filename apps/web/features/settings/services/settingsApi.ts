@@ -1,4 +1,5 @@
 import { apiFetch, getApiBaseUrl } from "@/services/api/client";
+import { getMockGeneralSettings, isMockDataEnabled } from "@/lib/mockData";
 import {
   DEFAULT_BUSINESS_HOURS,
   type GeneralSettingsResponse,
@@ -10,6 +11,7 @@ import {
 const SETTINGS_STORAGE_KEY = "vitas-settings-fallback.v1";
 
 function isApiEnabled() {
+  if (isMockDataEnabled()) return false;
   return Boolean(getApiBaseUrl());
 }
 
@@ -38,6 +40,10 @@ function writeFallback(key: string, value: unknown) {
 }
 
 export async function fetchGeneralSettings(): Promise<GeneralSettingsResponse> {
+  if (isMockDataEnabled()) {
+    return getMockGeneralSettings();
+  }
+
   if (!isApiEnabled()) {
     const cached = readFallback<GeneralSettingsResponse>("general");
     if (cached) return cached;
@@ -49,6 +55,20 @@ export async function fetchGeneralSettings(): Promise<GeneralSettingsResponse> {
 export async function updateGeneralSettings(
   payload: UpdateGeneralSettingsPayload,
 ): Promise<GeneralSettingsResponse> {
+  if (isMockDataEnabled()) {
+    const current = getMockGeneralSettings();
+    return {
+      companyId: current.companyId,
+      settings: {
+        companyName: payload.companyName ?? current.settings.companyName,
+        logoUrl: payload.logoUrl ?? current.settings.logoUrl,
+        timezone: payload.timezone ?? current.settings.timezone,
+        language: payload.language ?? current.settings.language,
+        businessHours: payload.businessHours ?? current.settings.businessHours,
+      },
+    };
+  }
+
   if (!isApiEnabled()) {
     const cached = readFallback<GeneralSettingsResponse>("general");
     const next: GeneralSettingsResponse = {
@@ -73,6 +93,18 @@ export async function updateGeneralSettings(
 }
 
 export async function fetchNotificationPreferences(): Promise<NotificationPreferencesResponse> {
+  if (isMockDataEnabled()) {
+    return {
+      companyId: getMockGeneralSettings().companyId,
+      preferences: {
+        emailLeads: true,
+        emailEscalation: true,
+        emailDailySummary: true,
+        emailWeeklyDigest: false,
+      },
+    };
+  }
+
   if (!isApiEnabled()) {
     const cached = readFallback<NotificationPreferencesResponse>("notifications");
     if (cached) return cached;
@@ -92,6 +124,14 @@ export async function fetchNotificationPreferences(): Promise<NotificationPrefer
 export async function updateNotificationPreferences(
   payload: UpdateNotificationPreferencesPayload,
 ): Promise<NotificationPreferencesResponse> {
+  if (isMockDataEnabled()) {
+    const current = await fetchNotificationPreferences();
+    return {
+      companyId: current.companyId,
+      preferences: { ...current.preferences, ...payload },
+    };
+  }
+
   if (!isApiEnabled()) {
     const current = await fetchNotificationPreferences();
     const next: NotificationPreferencesResponse = {

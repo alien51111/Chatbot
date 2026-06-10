@@ -3,6 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
+import {
+  assertMockWritesAllowed,
+  filterMockConversations,
+  isMockDataEnabled,
+} from "@/lib/mockData";
 import type {
   ApiConversation,
   ConversationDetailResponse,
@@ -33,7 +38,7 @@ export type UpdateConversationPayload = {
 };
 
 function isApiEnabled() {
-  return isTenantApiReady();
+  return isMockDataEnabled() || isTenantApiReady();
 }
 
 function buildConversationsQuery(params?: ConversationsListParams): string {
@@ -54,6 +59,16 @@ function buildConversationsQuery(params?: ConversationsListParams): string {
 export async function fetchConversations(
   params?: ConversationsListParams,
 ): Promise<ConversationsListResponse> {
+  if (isMockDataEnabled()) {
+    const conversations = filterMockConversations(params);
+    return {
+      conversations,
+      total: conversations.length,
+      limit: params?.limit ?? conversations.length,
+      offset: params?.offset ?? 0,
+    };
+  }
+
   if (!isApiEnabled()) {
     return { conversations: [], total: 0, limit: params?.limit ?? 50, offset: params?.offset ?? 0 };
   }
@@ -65,6 +80,8 @@ export async function updateConversation(
   conversationId: string,
   payload: UpdateConversationPayload,
 ): Promise<ConversationDetailResponse> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
@@ -76,6 +93,8 @@ export async function updateConversation(
 }
 
 export async function assignConversation(conversationId: string, agentId: string): Promise<void> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) return;
 
   await apiFetch(`/conversations/${conversationId}/assign`, {
@@ -85,6 +104,8 @@ export async function assignConversation(conversationId: string, agentId: string
 }
 
 export async function unassignConversation(conversationId: string): Promise<void> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) return;
 
   await apiFetch(`/conversations/${conversationId}/unassign`, {
@@ -95,6 +116,8 @@ export async function unassignConversation(conversationId: string): Promise<void
 export async function archiveConversation(
   conversationId: string,
 ): Promise<ConversationDetailResponse> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
@@ -107,6 +130,8 @@ export async function archiveConversation(
 export async function reopenConversation(
   conversationId: string,
 ): Promise<ConversationDetailResponse> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
@@ -117,6 +142,8 @@ export async function reopenConversation(
 }
 
 export async function emptyTrash(): Promise<{ deleted: boolean }> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
@@ -130,6 +157,8 @@ export async function escalateConversation(
   conversationId: string,
   agentId?: string,
 ): Promise<ConversationDetailResponse> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }

@@ -3,6 +3,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
+import {
+  assertMockWritesAllowed,
+  findMockKnowledgeDataset,
+  getMockKnowledgeDatasets,
+  isMockDataEnabled,
+  mockKnowledgePreviewReply,
+} from "@/lib/mockData";
 import type {
   KnowledgeContentType,
   KnowledgeDataFormat,
@@ -38,10 +45,14 @@ export type UpdateKnowledgeDatasetPayload = Partial<{
 }>;
 
 function isApiEnabled() {
-  return isTenantApiReady();
+  return isMockDataEnabled() || isTenantApiReady();
 }
 
 export async function fetchKnowledgeDatasets(): Promise<KnowledgeDatasetsResponse> {
+  if (isMockDataEnabled()) {
+    return { datasets: getMockKnowledgeDatasets() };
+  }
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
@@ -50,6 +61,12 @@ export async function fetchKnowledgeDatasets(): Promise<KnowledgeDatasetsRespons
 }
 
 export async function fetchKnowledgeDataset(datasetId: string): Promise<KnowledgeDatasetResponse> {
+  if (isMockDataEnabled()) {
+    const dataset = findMockKnowledgeDataset(datasetId);
+    if (!dataset) throw new Error("Dataset not found in demo data");
+    return { dataset };
+  }
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
@@ -60,6 +77,8 @@ export async function fetchKnowledgeDataset(datasetId: string): Promise<Knowledg
 export async function createKnowledgeDataset(
   payload: CreateKnowledgeDatasetPayload,
 ): Promise<KnowledgeDatasetResponse> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
@@ -74,6 +93,8 @@ export async function updateKnowledgeDataset(
   datasetId: string,
   payload: UpdateKnowledgeDatasetPayload,
 ): Promise<KnowledgeDatasetResponse> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
@@ -85,6 +106,8 @@ export async function updateKnowledgeDataset(
 }
 
 export async function deleteKnowledgeDataset(datasetId: string): Promise<void> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
@@ -95,6 +118,8 @@ export async function deleteKnowledgeDataset(datasetId: string): Promise<void> {
 }
 
 export async function duplicateKnowledgeDataset(datasetId: string): Promise<KnowledgeDatasetResponse> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
@@ -125,6 +150,14 @@ export type PreviewKnowledgeReplyResponse = {
 export async function previewKnowledgeReply(
   payload: PreviewKnowledgeReplyPayload,
 ): Promise<PreviewKnowledgeReplyResponse> {
+  if (isMockDataEnabled()) {
+    return {
+      reply: mockKnowledgePreviewReply(payload.message),
+      needsAiReview: false,
+      knowledgeUsed: true,
+    };
+  }
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }

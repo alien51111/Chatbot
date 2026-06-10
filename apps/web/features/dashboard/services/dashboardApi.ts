@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
+import { getMockDashboardMetrics, isMockDataEnabled } from "@/lib/mockData";
 
 export type DashboardPeriod = "today" | "lastWeek" | "lastMonth" | "lastThreeMonths";
 
@@ -45,12 +46,16 @@ export type DashboardMetricsResponse = {
 };
 
 function isApiEnabled() {
-  return isTenantApiReady();
+  return isMockDataEnabled() || isTenantApiReady();
 }
 
 export async function fetchDashboardMetrics(
   period: DashboardPeriod = "lastMonth",
 ): Promise<DashboardMetricsResponse> {
+  if (isMockDataEnabled()) {
+    return { metrics: getMockDashboardMetrics(period) };
+  }
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }

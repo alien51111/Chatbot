@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
+import { assertMockWritesAllowed, getMockMessages, isMockDataEnabled } from "@/lib/mockData";
 
 export type MessageContentType = "text" | "image" | "audio" | "document" | "video" | "template";
 
@@ -53,7 +54,7 @@ export type SendMessageResponse = {
 };
 
 function isApiEnabled() {
-  return isTenantApiReady();
+  return isMockDataEnabled() || isTenantApiReady();
 }
 
 function buildMessagesQuery(params?: FetchMessagesParams): string {
@@ -68,6 +69,16 @@ export async function fetchMessages(
   conversationId: string,
   params?: FetchMessagesParams,
 ): Promise<MessagesListResponse> {
+  if (isMockDataEnabled()) {
+    const messages = getMockMessages(conversationId);
+    return {
+      messages,
+      total: messages.length,
+      limit: params?.limit ?? messages.length,
+      offset: params?.offset ?? 0,
+    };
+  }
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
@@ -78,6 +89,8 @@ export async function fetchMessages(
 }
 
 export async function sendMessage(payload: SendMessagePayload): Promise<SendMessageResponse> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }

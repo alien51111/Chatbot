@@ -11,8 +11,6 @@
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
     "check-types": "tsc --noEmit",
     "seed:admin": "node scripts/seed-admin.mjs",
-    "seed:mock": "node scripts/seed-mock-data.mjs",
-    "purge:mock": "node scripts/purge-mock-data.mjs",
     "db:check": "node scripts/check-db.mjs"
   },
   "dependencies": {

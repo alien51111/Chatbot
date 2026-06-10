@@ -1,0 +1,365 @@
+import type { ApiConversation } from "@/services/socket/types";
+import { MOCK_AGENT_IDS } from "./mockTeam";
+import { hoursAgo, minutesAgo, daysAgo } from "./shared";
+
+/**
+ * Demo conversations.
+ *
+ * - `source: "support"` rows appear in the Customer Support tab and are only
+ *   assigned to the support agents from `mockTeam.ts`.
+ * - `source: "ai"` rows appear in AI Responses; the completed ones produced
+ *   the leads in `mockLeads.ts` (same customer name, channel, conversation id).
+ * - `conv-ai-002` was escalated by the bot into `conv-sup-003` (Rania Aziz).
+ */
+
+export const MOCK_CONVERSATION_IDS = {
+  supMariam: "mock-conv-sup-001",
+  supHussein: "mock-conv-sup-002",
+  supRania: "mock-conv-sup-003",
+  supKarim: "mock-conv-sup-004",
+  supNoor: "mock-conv-sup-005",
+  supSalim: "mock-conv-sup-006",
+  supTrash: "mock-conv-sup-007",
+  aiAhmed: "mock-conv-ai-001",
+  aiRania: "mock-conv-ai-002",
+  aiZahra: "mock-conv-ai-003",
+  aiTariq: "mock-conv-ai-004",
+  aiYasmin: "mock-conv-ai-005",
+} as const;
+
+const C = MOCK_CONVERSATION_IDS;
+
+export const MOCK_CONVERSATIONS: ApiConversation[] = [
+  // ---------------------------------------------------------------- support
+  {
+    id: C.supMariam,
+    channel: "whatsapp",
+    source: "support",
+    customerName: "Mariam Khalil",
+    customerRef: "+964 770 555 0101",
+    status: "in_progress",
+    priority: "normal",
+    tags: [],
+    issueType: "loan",
+    activityStatus: "pending",
+    unreadCount: 0,
+    isEscalated: false,
+    escalatedToId: null,
+    escalatedFromId: null,
+    assignedAgentId: MOCK_AGENT_IDS.sara,
+    lastMessageAt: minutesAgo(25),
+    lastMessageSnippet: "Thank you, I will send the salary certificate now.",
+    inTrash: false,
+    needsAiReview: false,
+    metadata: {},
+    createdAt: hoursAgo(3),
+    updatedAt: minutesAgo(25),
+  },
+  {
+    id: C.supHussein,
+    channel: "facebook",
+    source: "support",
+    customerName: "Hussein Jasim",
+    customerRef: "+964 771 555 0202",
+    status: "open",
+    priority: "normal",
+    tags: [],
+    issueType: "general",
+    activityStatus: "pending",
+    unreadCount: 2,
+    isEscalated: false,
+    escalatedToId: null,
+    escalatedFromId: null,
+    assignedAgentId: null,
+    lastMessageAt: minutesAgo(12),
+    lastMessageSnippet: "Is the Erbil branch open on Saturdays?",
+    inTrash: false,
+    needsAiReview: false,
+    metadata: {},
+    createdAt: minutesAgo(40),
+    updatedAt: minutesAgo(12),
+  },
+  {
+    id: C.supRania,
+    channel: "instagram",
+    source: "support",
+    customerName: "Rania Aziz",
+    customerRef: "@rania.aziz",
+    status: "escalated",
+    priority: "high",
+    tags: ["important"],
+    issueType: "complaint",
+    activityStatus: "escalated",
+    unreadCount: 1,
+    isEscalated: true,
+    escalatedToId: null,
+    escalatedFromId: C.aiRania,
+    assignedAgentId: MOCK_AGENT_IDS.omar,
+    lastMessageAt: minutesAgo(35),
+    lastMessageSnippet: "I already sent my documents twice and nobody replied.",
+    inTrash: false,
+    needsAiReview: false,
+    metadata: {},
+    createdAt: hoursAgo(2),
+    updatedAt: minutesAgo(35),
+  },
+  {
+    id: C.supKarim,
+    channel: "whatsapp",
+    source: "support",
+    customerName: "Karim Mustafa",
+    customerRef: "+964 772 555 0404",
+    status: "resolved",
+    priority: "normal",
+    tags: [],
+    issueType: "loan",
+    activityStatus: "qualified",
+    unreadCount: 0,
+    isEscalated: false,
+    escalatedToId: null,
+    escalatedFromId: null,
+    assignedAgentId: MOCK_AGENT_IDS.lina,
+    lastMessageAt: daysAgo(1),
+    lastMessageSnippet: "Great, the amount arrived. Thank you!",
+    inTrash: false,
+    needsAiReview: false,
+    metadata: {},
+    createdAt: daysAgo(2),
+    updatedAt: daysAgo(1),
+  },
+  {
+    id: C.supNoor,
+    channel: "whatsapp",
+    source: "support",
+    customerName: "Noor Abdullah",
+    customerRef: "+964 773 555 0505",
+    status: "in_progress",
+    priority: "normal",
+    tags: [],
+    issueType: "other",
+    activityStatus: "pending",
+    unreadCount: 0,
+    isEscalated: false,
+    escalatedToId: null,
+    escalatedFromId: null,
+    assignedAgentId: MOCK_AGENT_IDS.sara,
+    lastMessageAt: hoursAgo(2),
+    lastMessageSnippet: "My app keeps logging me out when I try to upload documents.",
+    inTrash: false,
+    needsAiReview: false,
+    metadata: {},
+    createdAt: hoursAgo(5),
+    updatedAt: hoursAgo(2),
+  },
+  {
+    id: C.supSalim,
+    channel: "facebook",
+    source: "support",
+    customerName: "Salim Najm",
+    customerRef: "+964 774 555 0606",
+    status: "open",
+    priority: "normal",
+    tags: [],
+    issueType: "loan",
+    activityStatus: "pending",
+    unreadCount: 1,
+    isEscalated: false,
+    escalatedToId: null,
+    escalatedFromId: null,
+    assignedAgentId: MOCK_AGENT_IDS.omar,
+    lastMessageAt: hoursAgo(5),
+    lastMessageSnippet: "What documents do I need for a small business loan?",
+    inTrash: false,
+    needsAiReview: false,
+    metadata: {},
+    createdAt: hoursAgo(6),
+    updatedAt: hoursAgo(5),
+  },
+  {
+    id: C.supTrash,
+    channel: "whatsapp",
+    source: "support",
+    customerName: "Unknown Contact",
+    customerRef: "+964 790 000 9999",
+    status: "open",
+    priority: "low",
+    tags: [],
+    issueType: "other",
+    activityStatus: "pending",
+    unreadCount: 0,
+    isEscalated: false,
+    escalatedToId: null,
+    escalatedFromId: null,
+    assignedAgentId: null,
+    lastMessageAt: daysAgo(2),
+    lastMessageSnippet: "Congratulations! You have won a prize, click this link...",
+    inTrash: true,
+    needsAiReview: false,
+    metadata: {},
+    createdAt: daysAgo(2),
+    updatedAt: daysAgo(2),
+  },
+  // --------------------------------------------------------------------- ai
+  {
+    id: C.aiAhmed,
+    channel: "whatsapp",
+    source: "ai",
+    customerName: "Ahmed Mahmoud",
+    customerRef: "+964 750 555 1101",
+    status: "resolved",
+    priority: "normal",
+    tags: [],
+    issueType: "loan",
+    activityStatus: "qualified",
+    unreadCount: 0,
+    isEscalated: false,
+    escalatedToId: null,
+    escalatedFromId: null,
+    assignedAgentId: null,
+    lastMessageAt: hoursAgo(1),
+    lastMessageSnippet: "You are pre-qualified! A loan officer will contact you shortly.",
+    inTrash: false,
+    needsAiReview: false,
+    metadata: {
+      aiSummary:
+        "Ahmed Mahmoud completed the Loan Application flow on WhatsApp — passed all yes/no checks (guarantee, age 21+, residency, stable income, income above 500k IQD). Qualified for 5,000,000 IQD personal loan at Baghdad Central.",
+    },
+    createdAt: hoursAgo(2),
+    updatedAt: hoursAgo(1),
+  },
+  {
+    id: C.aiRania,
+    channel: "instagram",
+    source: "ai",
+    customerName: "Rania Aziz",
+    customerRef: "@rania.aziz",
+    status: "escalated",
+    priority: "high",
+    tags: [],
+    issueType: "complaint",
+    activityStatus: "escalated",
+    unreadCount: 0,
+    isEscalated: true,
+    escalatedToId: C.supRania,
+    escalatedFromId: null,
+    assignedAgentId: null,
+    lastMessageAt: hoursAgo(2),
+    lastMessageSnippet: "Connecting you with a support agent now.",
+    inTrash: false,
+    needsAiReview: false,
+    metadata: {
+      aiSummary:
+        "Rania Aziz started the Loan Application flow on Instagram (confirmed guarantee and age 21+) but raised a complaint about previously submitted documents. Escalated to Omar Farouk in support before completing income checks. Lead still pending.",
+    },
+    createdAt: hoursAgo(2),
+    updatedAt: hoursAgo(2),
+  },
+  {
+    id: C.aiZahra,
+    channel: "facebook",
+    source: "ai",
+    customerName: "Zahra Hadi",
+    customerRef: "+964 751 555 1303",
+    status: "resolved",
+    priority: "normal",
+    tags: [],
+    issueType: "loan",
+    activityStatus: "pending",
+    unreadCount: 0,
+    isEscalated: false,
+    escalatedToId: null,
+    escalatedFromId: null,
+    assignedAgentId: null,
+    lastMessageAt: hoursAgo(6),
+    lastMessageSnippet: "Unfortunately you do not meet the income criteria right now.",
+    inTrash: false,
+    needsAiReview: false,
+    metadata: {
+      aiSummary:
+        "Zahra Hadi completed the Loan Application flow on Facebook but did not qualify: answered No to income above 500,000 IQD (part-time, ~300,000 IQD). Bot suggested re-applying once income changes.",
+    },
+    createdAt: hoursAgo(7),
+    updatedAt: hoursAgo(6),
+  },
+  {
+    id: C.aiTariq,
+    channel: "whatsapp",
+    source: "ai",
+    customerName: "Tariq Saadi",
+    customerRef: "+964 752 555 1404",
+    status: "open",
+    priority: "normal",
+    tags: [],
+    issueType: "loan",
+    activityStatus: "pending",
+    unreadCount: 1,
+    isEscalated: false,
+    escalatedToId: null,
+    escalatedFromId: null,
+    assignedAgentId: null,
+    lastMessageAt: minutesAgo(30),
+    lastMessageSnippet: "I'm not sure, can I check with my employer first?",
+    inTrash: false,
+    needsAiReview: true,
+    metadata: {
+      aiSummary:
+        "Tariq Saadi is midway through the Loan Application flow on WhatsApp. Passed guarantee, age, and residency checks but paused at the stable employment question. Flagged for AI review.",
+    },
+    createdAt: hoursAgo(1),
+    updatedAt: minutesAgo(30),
+  },
+  {
+    id: C.aiYasmin,
+    channel: "instagram",
+    source: "ai",
+    customerName: "Yasmin Omar",
+    customerRef: "@yasmin.omar",
+    status: "resolved",
+    priority: "normal",
+    tags: [],
+    issueType: "loan",
+    activityStatus: "qualified",
+    unreadCount: 0,
+    isEscalated: false,
+    escalatedToId: null,
+    escalatedFromId: null,
+    assignedAgentId: null,
+    lastMessageAt: daysAgo(1),
+    lastMessageSnippet: "You are pre-qualified for a small business loan!",
+    inTrash: false,
+    needsAiReview: false,
+    metadata: {
+      aiSummary:
+        "Yasmin Omar completed the Loan Application flow on Instagram for a small business loan — passed all eligibility checks including guarantee, age 21+, and income above 500k IQD. Qualified for 12,000,000 IQD at Erbil Main.",
+    },
+    createdAt: daysAgo(1.1),
+    updatedAt: daysAgo(1),
+  },
+];
+
+export type MockConversationFilters = {
+  inTrash?: boolean;
+  source?: string;
+  status?: string;
+  channel?: string;
+  search?: string;
+  assignedAgentId?: string;
+};
+
+export function filterMockConversations(filters?: MockConversationFilters): ApiConversation[] {
+  const inTrash = filters?.inTrash ?? false;
+
+  return MOCK_CONVERSATIONS.filter((conv) => {
+    if (conv.inTrash !== inTrash) return false;
+    if (filters?.source && conv.source !== filters.source) return false;
+    if (filters?.status && conv.status !== filters.status) return false;
+    if (filters?.channel && conv.channel !== filters.channel) return false;
+    if (filters?.assignedAgentId && conv.assignedAgentId !== filters.assignedAgentId) return false;
+    if (filters?.search) {
+      const needle = filters.search.toLowerCase();
+      const haystack = `${conv.customerName} ${conv.customerRef ?? ""} ${conv.lastMessageSnippet ?? ""}`.toLowerCase();
+      if (!haystack.includes(needle)) return false;
+    }
+    return true;
+  });
+}

@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
+import { assertMockWritesAllowed, getMockChannels, isMockDataEnabled } from "@/lib/mockData";
 
 export type ChannelConnection = {
   id: string;
@@ -35,10 +36,14 @@ export type ConnectChannelPayload = {
 };
 
 function isApiEnabled() {
-  return isTenantApiReady();
+  return isMockDataEnabled() || isTenantApiReady();
 }
 
 export async function fetchChannels(): Promise<ChannelsListResponse> {
+  if (isMockDataEnabled()) {
+    return { channels: getMockChannels() };
+  }
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
@@ -47,6 +52,8 @@ export async function fetchChannels(): Promise<ChannelsListResponse> {
 }
 
 export async function connectChannel(payload: ConnectChannelPayload): Promise<ChannelResponse> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
@@ -58,6 +65,8 @@ export async function connectChannel(payload: ConnectChannelPayload): Promise<Ch
 }
 
 export async function disconnectChannel(channelId: string): Promise<ChannelResponse> {
+  assertMockWritesAllowed();
+
   if (!isApiEnabled()) {
     throw new Error("API is not configured");
   }
