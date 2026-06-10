@@ -487,6 +487,13 @@ export default function QualificationsPage() {
                 const nearest = Math.round(ratio * (pointCount - 1));
                 setHoverIndex(nearest);
               }}
+              onClick={(event) => {
+                const target = event.currentTarget.getBoundingClientRect();
+                const relativeX = event.clientX - target.left;
+                const ratio = Math.max(0, Math.min(1, relativeX / target.width));
+                const nearest = Math.round(ratio * (pointCount - 1));
+                setHoverIndex((current) => (current === nearest ? null : nearest));
+              }}
               onMouseLeave={() => setHoverIndex(null)}
             >
               <div className={styles.yAxis}>
@@ -582,6 +589,7 @@ export default function QualificationsPage() {
                         transform={`translate(${segment.tx}, ${segment.ty})`}
                         onMouseEnter={() => setDonutHover(segment.index)}
                         onMouseLeave={() => setDonutHover(null)}
+                        onClick={() => setDonutHover((current) => (current === segment.index ? null : segment.index))}
                         className={styles.donutSegment}
                       >
                         <path d={segment.path} fill={segment.color} />
