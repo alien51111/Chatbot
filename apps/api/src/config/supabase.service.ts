@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import ws from 'ws';
 
 @Injectable()
 export class SupabaseService {
@@ -22,6 +23,11 @@ export class SupabaseService {
       auth: {
         autoRefreshToken: false,
         persistSession: false,
+      },
+      realtime: {
+        transport: ws as unknown as NonNullable<
+          NonNullable<Parameters<typeof createClient>[2]>['realtime']
+        >['transport'],
       },
     });
   }
