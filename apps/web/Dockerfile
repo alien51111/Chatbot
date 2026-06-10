@@ -62,3 +62,7 @@ ENV HOSTNAME="0.0.0.0"
 
 # Execute the standalone server. Note the path includes apps/web!
 CMD ["node", "apps/web/server.js"]
+# After COPY --from=builder /app/out/full/ .
+ARG NEXT_PUBLIC_API_BASE_URL
+ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
+RUN pnpm turbo run build --filter=web...
