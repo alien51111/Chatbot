@@ -1,4 +1,5 @@
-FROM node:22-alpine AS base
+FROM --platform=linux/amd64 node:22-alpine AS base
+
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable pnpm
@@ -10,6 +11,20 @@ WORKDIR /app
 RUN npm install -g turbo
 COPY . .
 RUN turbo prune web --docker
+
+FROM base AS installer
+WORKDIR /app
+COPY .gitignore .gitignore
+COPY --from=builder /app/out/json/ .
+COPY --from=builder /app/out/pnpm-lock.yaml ./pnpm-lock.yaml
+RUN pnpm install --frozen-lockfile --filter=web...
+
+COPY --from=builder /app/out/full/ .
+ARG NEXT_PUBLIC_API_BASE_URL
+ARG NEXT_PUBLIC_SOCKET_URL
+ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
+ENV NEXT_PUBLIC_SOCKET_URL=$NEXT_PUBLIC_SOCKET_URL
+RUN pnpm --filter web build
 
 FROM base AS runner
 WORKDIR /app
