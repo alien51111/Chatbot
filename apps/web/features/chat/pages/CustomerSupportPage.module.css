@@ -84,6 +84,16 @@
   pointer-events: none;
 }
 
+@media (max-width: 768px) {
+  .emptyTrashIconBtn[data-hover-tip]:hover::after,
+  .emptyTrashIconBtn[data-hover-tip]:focus-visible::after {
+    left: auto;
+    right: 0;
+    top: calc(100% + 6px);
+    transform: none;
+  }
+}
+
 /* ── Empty trash confirmation (matches platform modals e.g. Roles settings) ── */
 .confirmBackdrop {
   position: fixed;

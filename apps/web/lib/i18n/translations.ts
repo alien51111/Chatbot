@@ -12,6 +12,8 @@ export const en = {
   "nav.logout": "Log Out",
   "nav.expandSidebar": "Expand sidebar",
   "nav.collapseSidebar": "Collapse sidebar",
+  "nav.openMenu": "Open menu",
+  "nav.closeMenu": "Close menu",
 
   "auth.email": "Email",
   "auth.emailPlaceholder": "you@example.com",
@@ -366,6 +368,7 @@ export const en = {
   "chat.internalNoteHint": "Only you and the agent can see this",
   "chat.internalNoteTooltip": "Internal note — visible only to your team",
   "chat.copyMessage": "Copy",
+  "chat.moreActions": "More actions",
 
   /* Qualifications */
   "qual.title": "Loan qualification assessment overview",
@@ -625,6 +628,8 @@ export const ar: Record<keyof typeof en, string> = {
   "nav.logout": "تسجيل الخروج",
   "nav.expandSidebar": "توسيع الشريط الجانبي",
   "nav.collapseSidebar": "طي الشريط الجانبي",
+  "nav.openMenu": "فتح القائمة",
+  "nav.closeMenu": "إغلاق القائمة",
 
   "auth.email": "البريد الإلكتروني",
   "auth.emailPlaceholder": "you@example.com",
@@ -973,6 +978,7 @@ export const ar: Record<keyof typeof en, string> = {
   "chat.internalNoteHint": "أنت والوكيل فقط يمكنكما رؤية هذا",
   "chat.internalNoteTooltip": "ملاحظة داخلية — مرئية لفريقك فقط",
   "chat.copyMessage": "نسخ",
+  "chat.moreActions": "المزيد من الإجراءات",
 
   "qual.title": "نظرة عامة على تقييم تأهيل القروض",
   "qual.period.day": "هذا اليوم",

@@ -40,3 +40,20 @@
 .menuItemDanger:hover {
   background: rgba(185, 28, 28, 0.08);
 }
+
+@media (max-width: 768px) {
+  .panel {
+    position: fixed;
+    top: var(--header-height);
+    inset-inline: 0;
+    width: auto;
+    max-width: none;
+    border-radius: 0;
+    border-inline: none;
+    box-shadow: var(--shadow-md);
+  }
+
+  .menuItem {
+    min-height: 44px;
+  }
+}

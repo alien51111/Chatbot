@@ -192,3 +192,30 @@
   color: var(--text-primary);
   font-weight: 600;
 }
+
+@media (max-width: 768px) {
+  .pageHeader {
+    flex-direction: column;
+    gap: var(--space-md);
+  }
+
+  .exportControls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .exportBtns {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .exportBtn,
+  .refreshBtn {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .reportsGrid {
+    grid-template-columns: 1fr;
+  }
+}

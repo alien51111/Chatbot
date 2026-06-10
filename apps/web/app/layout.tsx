@@ -1,9 +1,14 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import ConditionalDashboardLayout from "@/features/layout/components/ConditionalDashboardLayout";
 import { AppProviders } from "@/lib/providers/AppProviders";
 import { CompanySettingsProvider } from "@/lib/context/CompanySettingsContext";
 import { LanguageProvider } from "@/lib/i18n/LanguageContext";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+};
 
 export const metadata: Metadata = {
   title: "Vitas Dashboard — Unified Chatbot Platform",

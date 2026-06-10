@@ -3,8 +3,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import styles from "./TopHeader.module.css";
-import { SearchIcon, BellIcon, ChevronDownIcon } from "@/components/icons";
-import { useTheme } from "./DashboardLayout";
+import { SearchIcon, BellIcon, ChevronDownIcon, MenuIcon } from "@/components/icons";
+import { useSidebarLayout, useTheme } from "./DashboardLayout";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { useLogout } from "@/features/auth";
@@ -59,6 +59,7 @@ function SunMoonIcon({ isDark, size = 20 }: { isDark: boolean; size?: number }) 
 export default function TopHeader() {
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
+  const { openMobileNav, isMobile } = useSidebarLayout();
   const { locale, toggleLocale, t } = useLanguage();
   const user = useAuthStore((state) => state.user);
   const logout = useLogout();
@@ -75,6 +76,7 @@ export default function TopHeader() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [accountPanelOpen, setAccountPanelOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeSearchIndex, setActiveSearchIndex] = useState(0);
   const panelQuery = useNotificationsPanelQuery(panelOpen);
@@ -83,7 +85,9 @@ export default function TopHeader() {
   const notificationsRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
+  const mobileSearchRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const mobileSearchInputRef = useRef<HTMLInputElement>(null);
   const languageBadge = locale === "ar" ? "EN" : "AR";
 
   const { groups, flatResults, isLoading, isEmpty, hasQuery, debouncedQuery } = useGlobalSearch(
@@ -91,6 +95,8 @@ export default function TopHeader() {
     access,
     t,
   );
+
+  const searchActive = isMobile ? mobileSearchOpen : searchOpen;
 
   useEffect(() => {
     const enable = () => setNotificationsEnabled(true);
@@ -158,21 +164,44 @@ export default function TopHeader() {
   }, [accountPanelOpen]);
 
   useEffect(() => {
-    if (!searchOpen) return;
+    if (!searchActive) return;
 
     const handlePointerDown = (event: MouseEvent) => {
-      if (!searchRef.current?.contains(event.target as Node)) {
-        setSearchOpen(false);
+      const ref = isMobile ? mobileSearchRef : searchRef;
+      if (!ref.current?.contains(event.target as Node)) {
+        if (isMobile) {
+          setMobileSearchOpen(false);
+        } else {
+          setSearchOpen(false);
+        }
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (isMobile) {
+          setMobileSearchOpen(false);
+        } else {
+          setSearchOpen(false);
+        }
       }
     };
 
     document.addEventListener("mousedown", handlePointerDown);
-    return () => document.removeEventListener("mousedown", handlePointerDown);
-  }, [searchOpen]);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [searchActive, isMobile]);
 
   useEffect(() => {
     setActiveSearchIndex(0);
   }, [debouncedQuery, flatResults.length]);
+
+  useEffect(() => {
+    if (!isMobile) setMobileSearchOpen(false);
+  }, [isMobile]);
 
   const displayName = user?.fullName?.trim() || t("header.defaultUserName");
   const displayEmail = user?.email?.trim() || "";
@@ -180,8 +209,13 @@ export default function TopHeader() {
   const badgeLabel = unreadCount > 99 ? "99+" : String(unreadCount);
 
   const closeSearch = () => {
-    setSearchOpen(false);
-    searchInputRef.current?.blur();
+    if (isMobile) {
+      setMobileSearchOpen(false);
+      mobileSearchInputRef.current?.blur();
+    } else {
+      setSearchOpen(false);
+      searchInputRef.current?.blur();
+    }
   };
 
   const handleSearchSelect = (result: GlobalSearchResult) => {
@@ -199,7 +233,11 @@ export default function TopHeader() {
 
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      if (!searchOpen) setSearchOpen(true);
+      if (isMobile) {
+        if (!mobileSearchOpen) setMobileSearchOpen(true);
+      } else if (!searchOpen) {
+        setSearchOpen(true);
+      }
       if (flatResults.length === 0) return;
       setActiveSearchIndex((current) => (current + 1) % flatResults.length);
       return;
@@ -233,6 +271,7 @@ export default function TopHeader() {
     if (nextOpen) {
       setAccountPanelOpen(false);
       setSearchOpen(false);
+      setMobileSearchOpen(false);
     }
     if (!nextOpen) return;
 
@@ -247,6 +286,7 @@ export default function TopHeader() {
     if (nextOpen) {
       setPanelOpen(false);
       setSearchOpen(false);
+      setMobileSearchOpen(false);
     }
   };
 
@@ -263,47 +303,85 @@ export default function TopHeader() {
     setPanelOpen(false);
   };
 
-  return (
-    <header className={styles.header} id="top-header">
-      <div className={styles.searchArea} ref={searchRef}>
-        <div className={styles.searchBox} id="global-search">
-          <SearchIcon size={15} color="#6b6b6d" />
-          <input
-            ref={searchInputRef}
-            type="text"
-            placeholder={t("header.search")}
-            className={styles.searchInput}
-            id="global-search-input"
-            value={searchQuery}
-            role="combobox"
-            aria-expanded={searchOpen}
-            aria-controls="global-search-panel"
-            aria-autocomplete="list"
-            onFocus={() => setSearchOpen(true)}
-            onChange={(event) => {
-              setSearchQuery(event.target.value);
-              setSearchOpen(true);
-            }}
-            onKeyDown={handleSearchKeyDown}
-          />
-        </div>
+  const handleMobileSearchOpen = () => {
+    setMobileSearchOpen(true);
+    setPanelOpen(false);
+    setAccountPanelOpen(false);
+    window.requestAnimationFrame(() => mobileSearchInputRef.current?.focus());
+  };
 
-        {searchOpen ? (
-          <GlobalSearchPanel
-            groups={groups}
-            flatResults={flatResults}
-            isLoading={isLoading}
-            isEmpty={isEmpty}
-            hasQuery={hasQuery}
-            debouncedQuery={debouncedQuery}
-            activeIndex={activeSearchIndex}
-            onSelect={handleSearchSelect}
-            onActiveIndexChange={setActiveSearchIndex}
-          />
-        ) : null}
-      </div>
+  const searchPanel = searchActive ? (
+    <GlobalSearchPanel
+      groups={groups}
+      flatResults={flatResults}
+      isLoading={isLoading}
+      isEmpty={isEmpty}
+      hasQuery={hasQuery}
+      debouncedQuery={debouncedQuery}
+      activeIndex={activeSearchIndex}
+      onSelect={handleSearchSelect}
+      onActiveIndexChange={setActiveSearchIndex}
+    />
+  ) : null;
+
+  return (
+    <header className={`${styles.header} ${isMobile ? styles.headerMobile : ""}`} id="top-header">
+      {isMobile ? (
+        <button
+          type="button"
+          className={styles.menuBtn}
+          id="mobile-menu-toggle"
+          aria-label={t("nav.openMenu")}
+          onClick={openMobileNav}
+        >
+          <MenuIcon size={20} />
+        </button>
+      ) : null}
+
+      {!isMobile ? (
+        <div className={styles.searchArea} ref={searchRef}>
+          <div className={styles.searchBox} id="global-search">
+            <SearchIcon size={15} color="#6b6b6d" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              placeholder={t("header.search")}
+              className={styles.searchInput}
+              id="global-search-input"
+              value={searchQuery}
+              role="combobox"
+              aria-expanded={searchOpen}
+              aria-controls="global-search-panel"
+              aria-autocomplete="list"
+              onFocus={() => setSearchOpen(true)}
+              onChange={(event) => {
+                setSearchQuery(event.target.value);
+                setSearchOpen(true);
+              }}
+              onKeyDown={handleSearchKeyDown}
+            />
+          </div>
+          {searchPanel}
+        </div>
+      ) : (
+        <div className={styles.headerSpacer} aria-hidden />
+      )}
 
       <div className={styles.actions}>
+        {isMobile ? (
+          <button
+            className={styles.iconBtn}
+            id="mobile-search-toggle"
+            type="button"
+            title={t("header.search")}
+            aria-label={t("header.search")}
+            aria-expanded={mobileSearchOpen}
+            onClick={handleMobileSearchOpen}
+          >
+            <SearchIcon size={19} />
+          </button>
+        ) : null}
+
         <button
           className={styles.iconBtn}
           id="language-toggle"
@@ -356,25 +434,56 @@ export default function TopHeader() {
         <div className={styles.accountWrapper} ref={accountRef}>
           <button
             type="button"
-            className={styles.userProfile}
+            className={`${styles.userProfile} ${isMobile ? styles.userProfileCompact : ""}`}
             id="user-profile-dropdown"
             aria-expanded={accountPanelOpen}
             aria-haspopup="menu"
+            aria-label={displayName}
             onClick={handleAccountClick}
           >
             <div className={styles.avatar}>
               <div className={styles.avatarPlaceholder}>{initials}</div>
             </div>
-            <div className={styles.userInfo}>
-              <span className={styles.userName}>{displayName}</span>
-              {displayEmail ? <span className={styles.userHandle}>{displayEmail}</span> : null}
-            </div>
-            <ChevronDownIcon size={14} color="#6b6b6d" />
+            {!isMobile ? (
+              <>
+                <div className={styles.userInfo}>
+                  <span className={styles.userName}>{displayName}</span>
+                  {displayEmail ? <span className={styles.userHandle}>{displayEmail}</span> : null}
+                </div>
+                <ChevronDownIcon size={14} color="#6b6b6d" />
+              </>
+            ) : (
+              <ChevronDownIcon size={14} color="#6b6b6d" />
+            )}
           </button>
 
           {accountPanelOpen ? <UserAccountPanel onLogout={handleLogout} /> : null}
         </div>
       </div>
+
+      {isMobile && mobileSearchOpen ? (
+        <div className={styles.mobileSearchOverlay} ref={mobileSearchRef}>
+          <div className={styles.mobileSearchBar}>
+            <SearchIcon size={15} color="#6b6b6d" />
+            <input
+              ref={mobileSearchInputRef}
+              type="text"
+              placeholder={t("header.search")}
+              className={styles.searchInput}
+              id="global-search-input-mobile"
+              value={searchQuery}
+              role="combobox"
+              aria-expanded={mobileSearchOpen}
+              aria-controls="global-search-panel"
+              aria-autocomplete="list"
+              autoFocus
+              onChange={(event) => setSearchQuery(event.target.value)}
+              onKeyDown={handleSearchKeyDown}
+            />
+          </div>
+          {searchPanel}
+        </div>
+      ) : null}
     </header>
   );
 }

@@ -201,6 +201,13 @@
   border-bottom: none;
 }
 
+@media (max-width: 640px) {
+  .hoursRow {
+    grid-template-columns: 1fr;
+    gap: var(--space-sm);
+  }
+}
+
 .pillToggle {
   width: 44px;
   height: 26px;

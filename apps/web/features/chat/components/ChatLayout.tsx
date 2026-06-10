@@ -10,11 +10,13 @@ import {
   SendIcon,
   QualificationsIcon,
   PlusIcon,
+  MoreIcon,
 } from "@/components/icons";
 import EmojiPickerPanel from "./EmojiPickerPanel";
 import type { SupportIssueType } from "@/features/chat/services/platformConversations";
 import type { InboxChannelFilter, SupportIssueFilter, SupportStatusFilter } from "@/features/chat/services/inboxFilters";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
+import { useIsNarrowMobile } from "@/hooks/useIsNarrowMobile";
 
 export type ChatMobilePanel = "filters" | "list" | "chat";
 
@@ -97,16 +99,8 @@ export default function ChatLayout({
   mobilePanel: mobilePanelControlled,
   onMobilePanelChange,
 }: ChatLayoutProps) {
-  const [mobileMatches, setMobileMatches] = React.useState(false);
+  const mobileMatches = useIsNarrowMobile();
   const [mobilePanelUncontrolled, setMobilePanelUncontrolled] = React.useState<ChatMobilePanel>("list");
-
-  React.useEffect(() => {
-    const mq = window.matchMedia("(max-width: 768px)");
-    const apply = () => setMobileMatches(mq.matches);
-    apply();
-    mq.addEventListener("change", apply);
-    return () => mq.removeEventListener("change", apply);
-  }, []);
 
   const mobilePanel = mobilePanelControlled ?? mobilePanelUncontrolled;
   const setMobilePanel = (p: ChatMobilePanel) => {
@@ -333,10 +327,21 @@ export function ConversationCard({
   const [ctxMenuPos, setCtxMenuPos] = React.useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const ctxMenuRef = React.useRef<HTMLDivElement>(null);
 
+  const openContextMenuAt = (x: number, y: number) => {
+    setContextMenu({ x, y });
+  };
+
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    setContextMenu({ x: e.clientX, y: e.clientY });
+    openContextMenuAt(e.clientX, e.clientY);
+  };
+
+  const handleOverflowClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    openContextMenuAt(rect.left, rect.bottom + 4);
   };
 
   const closeMenu = () => {
@@ -443,6 +448,16 @@ export function ConversationCard({
           ) : null}
         </div>
         <div className={styles.convCardRight}>
+          {(supportMenu || aiTrashMenu) && onSupportContextAction ? (
+            <button
+              type="button"
+              className={styles.convOverflowBtn}
+              aria-label={t("chat.moreActions")}
+              onClick={handleOverflowClick}
+            >
+              <MoreIcon size={16} />
+            </button>
+          ) : null}
           {unread !== undefined && unread !== 0 && (
             <span className={`${styles.unreadBadge} ${active ? styles.unreadBadgeActive : ""}`}>{unread}</span>
           )}
@@ -637,11 +652,23 @@ export function MessageBubble({
 
   const copyableText = text.trim() || attachmentName || "";
 
+  const openMsgMenuAt = (x: number, y: number) => {
+    setMsgContextMenu({ x, y });
+  };
+
   const handleMessageContextMenu = (e: React.MouseEvent) => {
     if (!enableMessageContextMenu || !copyableText) return;
     e.preventDefault();
     e.stopPropagation();
-    setMsgContextMenu({ x: e.clientX, y: e.clientY });
+    openMsgMenuAt(e.clientX, e.clientY);
+  };
+
+  const handleMsgOverflowClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!enableMessageContextMenu || !copyableText) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    openMsgMenuAt(rect.left, rect.bottom + 4);
   };
 
   const closeMsgMenu = () => setMsgContextMenu(null);
@@ -699,6 +726,16 @@ export function MessageBubble({
         </div>
       )}
       <div className={styles.msgBubbleRow}>
+        {enableMessageContextMenu && copyableText ? (
+          <button
+            type="button"
+            className={styles.msgOverflowBtn}
+            aria-label={t("chat.moreActions")}
+            onClick={handleMsgOverflowClick}
+          >
+            <MoreIcon size={14} />
+          </button>
+        ) : null}
         <div
           className={`${styles.msgBubble} ${
             isAgent

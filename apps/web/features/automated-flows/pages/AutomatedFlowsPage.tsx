@@ -12,7 +12,7 @@ import FlowCanvas from "@/features/automated-flows/components/FlowCanvas";
 import FlowsClientPreview from "@/features/automated-flows/components/FlowsClientPreview";
 import FlowTestPanel from "@/features/automated-flows/components/FlowTestPanel";
 import styles from "./AutomatedFlowsPage.module.css";
-import { PencilIcon, PlusIcon, SearchIcon } from "@/components/icons";
+import { PencilIcon, PlusIcon, SearchIcon, MoreIcon } from "@/components/icons";
 import { InfoHint } from "@/components/InfoHint";
 import type { FlowDocument, GreetingMessage } from "@/features/automated-flows/types/flowTypes";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
@@ -404,15 +404,26 @@ export default function AutomatedFlowsPage() {
     selectFlow(next.id);
   };
 
-  const openFlowContextMenu = (e: React.MouseEvent, flowId: string) => {
-    e.preventDefault();
-    e.stopPropagation();
+  const openFlowContextMenuAt = (flowId: string, x: number, y: number) => {
     const pad = 8;
     const menuW = 152;
     const menuH = 88;
-    const x = Math.min(e.clientX, window.innerWidth - menuW - pad);
-    const y = Math.min(e.clientY, window.innerHeight - menuH - pad);
-    setContextMenu({ flowId, x: Math.max(pad, x), y: Math.max(pad, y) });
+    const clampedX = Math.min(x, window.innerWidth - menuW - pad);
+    const clampedY = Math.min(y, window.innerHeight - menuH - pad);
+    setContextMenu({ flowId, x: Math.max(pad, clampedX), y: Math.max(pad, clampedY) });
+  };
+
+  const openFlowContextMenu = (e: React.MouseEvent, flowId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openFlowContextMenuAt(flowId, e.clientX, e.clientY);
+  };
+
+  const openFlowContextMenuFromButton = (e: React.MouseEvent<HTMLButtonElement>, flowId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    openFlowContextMenuAt(flowId, rect.left, rect.bottom + 4);
   };
 
   const contextMenuFlow = contextMenu ? flows.find((f) => f.id === contextMenu.flowId) : null;
@@ -761,17 +772,27 @@ export default function AutomatedFlowsPage() {
                         onKeyDown={(e) => e.stopPropagation()}
                       >
                         {canEdit ? (
-                        <button
-                          type="button"
-                          className={styles.flowRowPencil}
-                          aria-label={t("flows.editFlowMetaAria")}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            beginListEdit(f);
-                          }}
-                        >
-                          <PencilIcon size={14} />
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            className={styles.flowRowOverflowBtn}
+                            aria-label={t("chat.moreActions")}
+                            onClick={(e) => openFlowContextMenuFromButton(e, f.id)}
+                          >
+                            <MoreIcon size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.flowRowPencil}
+                            aria-label={t("flows.editFlowMetaAria")}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              beginListEdit(f);
+                            }}
+                          >
+                            <PencilIcon size={14} />
+                          </button>
+                        </>
                         ) : null}
                         {canEdit ? (
                         <label className={styles.switch} onClick={(e) => e.stopPropagation()}>

@@ -4,6 +4,7 @@ Cross-feature React hooks (e.g. `useSocket`, `useIsNarrowMobile`).
 
 ## Available
 
-- `useIsNarrowMobile` — inbox chat mobile breakpoint (`max-width: 768px`)
+- `useBreakpoint` — shared viewport breakpoints (mobile ≤768px, tablet ≤1024px)
+- `useIsNarrowMobile` — alias for `useBreakpoint().isMobile`
 
 Feature-specific hooks stay under `features/<name>/hooks/`.

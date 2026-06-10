@@ -437,6 +437,29 @@
   .flowRowPencil {
     opacity: 0.85;
   }
+
+  .flowRowOverflowBtn {
+    display: flex;
+  }
+}
+
+.flowRowOverflowBtn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.flowRowOverflowBtn:hover,
+.flowRowOverflowBtn:focus-visible {
+  background: var(--accent-soft);
+  color: var(--text-primary);
 }
 
 .flowRowPencil:hover {

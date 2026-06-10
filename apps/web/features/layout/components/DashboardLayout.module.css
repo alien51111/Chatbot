@@ -6,14 +6,21 @@
 }
 
 .dashboardLayout.sidebarCollapsed {
-  --sidebar-width: 72px;
+  --sidebar-width: var(--sidebar-width-rail);
+}
+
+.dashboardLayout.isTablet {
+  --sidebar-width: var(--sidebar-width-rail);
+}
+
+.dashboardLayout.isMobile {
+  --sidebar-width: 0;
 }
 
 .mainContent {
   margin-inline-start: var(--sidebar-width);
   margin-top: var(--header-height);
   transition: margin-inline-start var(--transition-base);
-  /* flex-basis 0 + min-width 0 lets the column shrink correctly at any zoom level */
   flex: 1 1 0%;
   min-width: 0;
   max-width: 100%;
@@ -21,4 +28,21 @@
   min-height: calc(100vh - var(--header-height));
   padding: var(--space-2xl);
   overflow: auto;
+}
+
+.mobileBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-sidebar) - 1);
+  border: none;
+  padding: 0;
+  margin: 0;
+  background: rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+@media (max-width: 768px) {
+  .mainContent {
+    padding: var(--space-md);
+  }
 }

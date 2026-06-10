@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -21,6 +21,7 @@ import {
   ReportsIcon,
   SettingsIcon,
   LogoutIcon,
+  CloseIcon,
 } from "@/components/icons";
 
 const menuItems: { id: NavItemId; labelKey: TranslationKey; href: string; icon: typeof DashboardIcon }[] = [
@@ -61,7 +62,8 @@ function CollapseChevron({ collapsed, isRtl }: { collapsed: boolean; isRtl: bool
 
 export default function Sidebar() {
   const pathname = usePathname();
-  const { sidebarCollapsed, toggleSidebar } = useSidebarLayout();
+  const { sidebarCollapsed, toggleSidebar, mobileNavOpen, closeMobileNav, isMobile, isTablet } =
+    useSidebarLayout();
   const { companyName, companyLogo } = useCompanySettings();
   const { t, isRtl } = useLanguage();
   const logout = useLogout();
@@ -80,25 +82,59 @@ export default function Sidebar() {
 
   const settingsActive = pathname.startsWith("/settings");
 
+  const showNarrow = isTablet || (sidebarCollapsed && !isMobile);
+  const showCollapseRail = !isMobile && !isTablet;
+
+  useEffect(() => {
+    if (isMobile) closeMobileNav();
+  }, [pathname, isMobile, closeMobileNav]);
+
+  const sidebarClassName = [
+    styles.sidebar,
+    showNarrow ? styles.sidebarNarrow : "",
+    isMobile ? styles.sidebarMobile : "",
+    isMobile && mobileNavOpen ? styles.sidebarMobileOpen : "",
+    isMobile && !mobileNavOpen ? styles.sidebarMobileClosed : "",
+    isRtl ? styles.sidebarRtl : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <aside
-      className={`${styles.sidebar} ${sidebarCollapsed ? styles.sidebarNarrow : ""}`}
+      className={sidebarClassName}
       id="sidebar-nav"
+      aria-hidden={isMobile && !mobileNavOpen}
+      aria-modal={isMobile && mobileNavOpen ? true : undefined}
+      role={isMobile ? "dialog" : undefined}
+      aria-label={isMobile ? t("nav.menu") : undefined}
     >
-      <button
-        type="button"
-        className={styles.collapseRail}
-        onClick={toggleSidebar}
-        aria-expanded={!sidebarCollapsed}
-        aria-label={sidebarCollapsed ? t("nav.expandSidebar") : t("nav.collapseSidebar")}
-      >
-        <span className={styles.collapseChevron}>
-          <CollapseChevron collapsed={sidebarCollapsed} isRtl={isRtl} />
-        </span>
-      </button>
+      {showCollapseRail ? (
+        <button
+          type="button"
+          className={styles.collapseRail}
+          onClick={toggleSidebar}
+          aria-expanded={!sidebarCollapsed}
+          aria-label={sidebarCollapsed ? t("nav.expandSidebar") : t("nav.collapseSidebar")}
+        >
+          <span className={styles.collapseChevron}>
+            <CollapseChevron collapsed={sidebarCollapsed} isRtl={isRtl} />
+          </span>
+        </button>
+      ) : null}
 
       <div className={styles.logo}>
-        <div className={styles.logoBrand} title={sidebarCollapsed ? companyName : undefined}>
+        {isMobile ? (
+          <button
+            type="button"
+            className={styles.mobileCloseBtn}
+            onClick={closeMobileNav}
+            aria-label={t("nav.closeMenu")}
+          >
+            <CloseIcon size={20} />
+          </button>
+        ) : null}
+        <div className={styles.logoBrand} title={showNarrow ? companyName : undefined}>
           {hasLogoGraphic ? (
             <Image
               src={companyLogo}
@@ -115,7 +151,7 @@ export default function Sidebar() {
             </div>
           )}
 
-          {!sidebarCollapsed ? <span className={styles.logoCompanyName}>{companyName}</span> : null}
+          {!showNarrow ? <span className={styles.logoCompanyName}>{companyName}</span> : null}
         </div>
       </div>
 
@@ -132,7 +168,7 @@ export default function Sidebar() {
                     href={item.href}
                     className={`${styles.navLink} ${isActive ? styles.navLinkActive : ""}`}
                     id={`nav-${item.href.replace(/\//g, "-").slice(1)}`}
-                    title={sidebarCollapsed ? label : undefined}
+                    title={showNarrow ? label : undefined}
                   >
                     <item.icon size={17} />
                     <span className={styles.navLinkLabel}>{label}</span>
@@ -152,7 +188,7 @@ export default function Sidebar() {
                   href={settingsHref}
                   className={`${styles.navLink} ${settingsActive ? styles.navLinkActive : ""}`}
                   id="nav-settings-general"
-                  title={sidebarCollapsed ? t("nav.general") : undefined}
+                  title={showNarrow ? t("nav.general") : undefined}
                 >
                   <SettingsIcon size={17} />
                   <span className={styles.navLinkLabel}>{t("nav.general")}</span>
@@ -168,7 +204,7 @@ export default function Sidebar() {
           className={styles.logoutBtn}
           id="logout-button"
           type="button"
-          title={sidebarCollapsed ? t("nav.logout") : undefined}
+          title={showNarrow ? t("nav.logout") : undefined}
           onClick={logout}
         >
           <LogoutIcon size={17} />

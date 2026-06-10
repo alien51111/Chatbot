@@ -110,6 +110,12 @@
   --z-dropdown: 200;
   --z-modal: 300;
   --z-tooltip: 400;
+
+  /* ── Breakpoints (for reference in JS; CSS uses matching px values) ── */
+  --bp-mobile: 768px;
+  --bp-tablet: 1024px;
+  --sidebar-width-rail: 72px;
+  --sidebar-width-drawer: 260px;
 }
 
 [data-theme="dark"] {

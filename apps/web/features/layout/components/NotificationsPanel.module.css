@@ -82,6 +82,7 @@
   color: var(--text-secondary);
   line-height: 1.4;
   display: -webkit-box;
+  line-clamp: 2;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
@@ -166,4 +167,22 @@
 .notifOther {
   color: var(--text-secondary);
   background: rgba(0, 0, 0, 0.06);
+}
+
+@media (max-width: 768px) {
+  .panel {
+    position: fixed;
+    top: var(--header-height);
+    inset-inline: 0;
+    width: auto;
+    max-width: none;
+    max-height: calc(100vh - var(--header-height));
+    border-radius: 0;
+    border-inline: none;
+    box-shadow: var(--shadow-md);
+  }
+
+  .item {
+    min-height: 44px;
+  }
 }

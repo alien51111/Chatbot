@@ -618,6 +618,13 @@ export default function AIResponsesPage() {
     setDatasetContextMenu({ datasetId, x: e.clientX, y: e.clientY });
   };
 
+  const openDatasetContextMenuFromButton = (e: React.MouseEvent<HTMLButtonElement>, datasetId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    setDatasetContextMenu({ datasetId, x: rect.left, y: rect.bottom + 4 });
+  };
+
   const contextMenuDataset = useMemo(() => {
     if (!datasetContextMenu) return undefined;
     return datasets.find((d) => d.id === datasetContextMenu.datasetId);
@@ -1072,7 +1079,17 @@ export default function AIResponsesPage() {
                       }
                     }}
                   >
-                    <div className={styles.kbColTitle}>{item.name}</div>
+                    <div className={styles.kbColTitle}>
+                      <span>{item.name}</span>
+                      <button
+                        type="button"
+                        className={styles.kbRowOverflowBtn}
+                        aria-label={t("chat.moreActions")}
+                        onClick={(e) => openDatasetContextMenuFromButton(e, item.id)}
+                      >
+                        <MoreIcon size={16} />
+                      </button>
+                    </div>
                     <div className={styles.kbColType}>
                       <FileIcon size={12} /> {item.contentType}
                     </div>

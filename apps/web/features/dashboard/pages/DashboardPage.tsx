@@ -136,11 +136,31 @@ export default function DashboardPage() {
     };
   }, [m.areaDaySamples]);
 
-  const handleMouseMove = (e: React.MouseEvent, content: React.ReactNode) => {
-    setTooltip({ x: e.clientX, y: e.clientY, content });
+  const [tooltipDayIndex, setTooltipDayIndex] = useState<number | null>(null);
+
+  const showTooltip = (x: number, y: number, content: React.ReactNode, dayIndex?: number) => {
+    setTooltip({ x, y, content });
+    setTooltipDayIndex(dayIndex ?? null);
   };
+
+  const handleMouseMove = (e: React.MouseEvent, content: React.ReactNode, dayIndex?: number) => {
+    showTooltip(e.clientX, e.clientY, content, dayIndex);
+  };
+
+  const handleChartTap = (e: React.MouseEvent, content: React.ReactNode, dayIndex?: number) => {
+    e.stopPropagation();
+    if (tooltipDayIndex === dayIndex) {
+      setTooltip(null);
+      setTooltipDayIndex(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    showTooltip(rect.left + rect.width / 2, rect.top, content, dayIndex);
+  };
+
   const handleMouseLeave = () => {
     setTooltip(null);
+    setTooltipDayIndex(null);
   };
 
   const onDocClick = useCallback((e: MouseEvent) => {
@@ -156,9 +176,9 @@ export default function DashboardPage() {
   }, [filterOpen, onDocClick]);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2xl)", paddingBottom: "var(--space-2xl)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h1 style={{ fontSize: "var(--font-size-3xl)", fontWeight: "bold", color: "var(--text-primary)", margin: 0 }}>
+    <div className={styles.pageShell}>
+      <div className={styles.pageHeader}>
+        <h1 className={styles.pageTitle}>
           {t("dashboard.title")}
         </h1>
         <div className={styles.headerActions}>
@@ -460,24 +480,28 @@ export default function DashboardPage() {
                 <path d={volumeChart.lines.wa} fill="none" stroke="var(--brand-primary-dark)" strokeWidth="1.5" />
               </svg>
               <div style={{ position: "absolute", inset: 0, display: "flex" }}>
-                {m.areaDaySamples.map((d, idx) => (
-                  <div
-                    key={`${d.day}-${idx}`}
-                    style={{ flex: 1, cursor: "crosshair" }}
-                    onMouseMove={(e) => handleMouseMove(e, (
-                      <div>
-                        <strong>{d.day}</strong>
-                        <br />
-                        {channelLabel("Whatsapp")}: {formatInt(d.wa)}
-                        <br />
-                        {channelLabel("Facebook")}: {formatInt(d.fb)}
-                        <br />
-                        {channelLabel("Instagram")}: {formatInt(d.insta)}
-                      </div>
-                    ))}
-                    onMouseLeave={handleMouseLeave}
-                  />
-                ))}
+                {m.areaDaySamples.map((d, idx) => {
+                  const tooltipContent = (
+                    <div>
+                      <strong>{d.day}</strong>
+                      <br />
+                      {channelLabel("Whatsapp")}: {formatInt(d.wa)}
+                      <br />
+                      {channelLabel("Facebook")}: {formatInt(d.fb)}
+                      <br />
+                      {channelLabel("Instagram")}: {formatInt(d.insta)}
+                    </div>
+                  );
+                  return (
+                    <div
+                      key={`${d.day}-${idx}`}
+                      style={{ flex: 1, cursor: "crosshair" }}
+                      onMouseMove={(e) => handleMouseMove(e, tooltipContent, idx)}
+                      onClick={(e) => handleChartTap(e, tooltipContent, idx)}
+                      onMouseLeave={handleMouseLeave}
+                    />
+                  );
+                })}
               </div>
             </div>
           </div>

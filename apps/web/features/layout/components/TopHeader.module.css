@@ -15,6 +15,38 @@
   box-shadow: none;
 }
 
+.headerMobile {
+  inset-inline-start: 0;
+  padding: 0 var(--space-md);
+  gap: var(--space-sm);
+}
+
+.menuBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  color: #4d4d4f;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.menuBtn:hover,
+.menuBtn:focus-visible {
+  background: rgba(0, 0, 0, 0.06);
+  color: #1a1a1a;
+}
+
+.headerSpacer {
+  flex: 1;
+  min-width: 0;
+}
+
 /* ── Search ── */
 .searchArea {
   flex: 0 1 340px;
@@ -44,10 +76,36 @@
   outline: none;
   color: #1a1a1a;
   font-size: var(--font-size-base);
+  min-width: 0;
 }
 
 .searchInput::placeholder {
   color: #9a9a9a;
+}
+
+.mobileSearchOverlay {
+  position: fixed;
+  top: var(--header-height);
+  inset-inline: 0;
+  z-index: var(--z-dropdown);
+  background: #ffffff;
+  border-bottom: 1px solid #e8e8e8;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - var(--header-height));
+}
+
+.mobileSearchBar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border-bottom: 1px solid #e8e8e8;
+}
+
+.mobileSearchBar .searchInput {
+  font-size: var(--font-size-md);
 }
 
 /* ── Actions ── */
@@ -55,6 +113,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-xs);
+  flex-shrink: 0;
 }
 
 .iconBtn {
@@ -138,6 +197,14 @@
   background: rgba(0, 0, 0, 0.04);
 }
 
+.userProfileCompact {
+  margin-inline-start: 0;
+  padding: var(--space-xs);
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+}
+
 .avatar {
   width: 30px;
   height: 30px;
@@ -173,4 +240,31 @@
 .userHandle {
   font-size: var(--font-size-xs);
   color: #888888;
+}
+
+@media (max-width: 768px) {
+  .iconBtn {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+[data-theme="dark"] .header,
+[data-theme="dark"] .mobileSearchOverlay {
+  background: var(--content-bg-elevated);
+  border-bottom-color: var(--content-border);
+}
+
+[data-theme="dark"] .searchBox,
+[data-theme="dark"] .mobileSearchBar {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: transparent;
+}
+
+[data-theme="dark"] .searchInput {
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] .userName {
+  color: var(--text-primary);
 }

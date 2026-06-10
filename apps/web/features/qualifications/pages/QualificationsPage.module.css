@@ -1557,6 +1557,17 @@
   }
 }
 
+@media (max-width: 640px) {
+  .statsRow {
+    grid-template-columns: 1fr;
+  }
+
+  .listCard {
+    height: min(60vh, 36rem);
+    max-height: min(60vh, 36rem);
+  }
+}
+
 @media (max-width: 900px) {
   .statsRow {
     grid-template-columns: repeat(2, minmax(0, 1fr));
