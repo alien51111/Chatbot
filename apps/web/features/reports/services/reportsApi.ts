@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
+import { useApiQueriesEnabled } from "@/lib/hooks/useApiQueriesEnabled";
 import { getMockReportsSnapshot, isMockDataEnabled } from "@/lib/mockData";
 import type { ReportFilters } from "./reportPanelData";
 
@@ -143,10 +144,12 @@ export async function fetchReportsSnapshot(
 }
 
 export function useReportsSnapshotQuery(filters: ReportFilters) {
+  const apiEnabled = useApiQueriesEnabled();
+
   return useQuery({
     queryKey: queryKeys.reports.snapshot(filters as unknown as Record<string, unknown>),
     queryFn: () => fetchReportsSnapshot(filters),
-    enabled: isApiEnabled(),
+    enabled: apiEnabled,
   });
 }
 

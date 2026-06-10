@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
+import { useApiQueriesEnabled } from "@/lib/hooks/useApiQueriesEnabled";
 import {
   assertMockWritesAllowed,
   findMockUser,
@@ -155,21 +156,25 @@ export async function deactivateUser(userId: string): Promise<UserResponse> {
 }
 
 export function useUsersQuery(params?: UsersListParams) {
+  const apiEnabled = useApiQueriesEnabled();
+
   return useQuery({
     queryKey: queryKeys.users.list({
       limit: String(params?.limit ?? 50),
       offset: String(params?.offset ?? 0),
     }),
     queryFn: () => fetchUsers(params),
-    enabled: isApiEnabled(),
+    enabled: apiEnabled,
   });
 }
 
 export function useUserQuery(userId: string | null | undefined) {
+  const apiEnabled = useApiQueriesEnabled();
+
   return useQuery({
     queryKey: queryKeys.users.detail(userId ?? ""),
     queryFn: () => fetchUser(userId!),
-    enabled: isApiEnabled() && Boolean(userId),
+    enabled: apiEnabled && Boolean(userId),
   });
 }
 

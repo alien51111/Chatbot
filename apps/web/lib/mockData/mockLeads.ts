@@ -133,7 +133,7 @@ export const MOCK_LEADS: ApiLead[] = [
     loanOfferAccepted: false,
     criteria: {},
     metadata: {
-      internalNote: "Did not qualify: answered No to income above 500,000 IQD (part-time, ~300,000 IQD). Suggested to re-apply later.",
+      internalNote: "Did not qualify at condition check: 4 of 6 Yes answers (failed guarantee and income threshold).",
     },
     createdAt: hoursAgo(6),
     updatedAt: hoursAgo(6),

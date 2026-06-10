@@ -766,23 +766,6 @@ export default function AIResponsesPage() {
     [],
   );
 
-  // Escalate with auto-assignment to a random support agent (chosen by the API).
-  const handleEscalateAuto = useCallback(() => {
-    if (!selectedId) return;
-    setEscalateMenuOpen(false);
-    void (async () => {
-      try {
-        const res = await escalateMutation.mutateAsync({ conversationId: selectedId });
-        const agentId = res?.conversation?.assignedAgentId ?? undefined;
-        const agentName = teamMembers.find((m) => m.id === agentId)?.fullName;
-        flashEscalation(agentName ?? t("support.unassigned"));
-        setMenuFilter("escalated");
-      } catch (error) {
-        setPageError(getApiErrorMessage(error, t("support.error.updateFailed")));
-      }
-    })();
-  }, [selectedId, escalateMutation, teamMembers, flashEscalation, t]);
-
   // Escalate (or reassign, if already escalated) to a specific support agent.
   const handleEscalateToAgent = (agent: TeamMemberOption) => {
     if (!selectedId) return;
@@ -1164,29 +1147,18 @@ export default function AIResponsesPage() {
         </p>
       ) : null}
       <div className={styles.escalateActionsRow}>
-        {!isEscalatedToSupport ? (
-          <button
-            type="button"
-            className={styles.primaryBtn}
-            onClick={handleEscalateAuto}
-            disabled={escalateMutation.isPending}
-          >
-            {t("ai.escalateToSupport")}
-          </button>
-        ) : null}
         <button
           ref={escalateTriggerRef}
           type="button"
-          className={styles.secondaryBtn}
+          className={styles.primaryBtn}
           aria-expanded={escalateMenuOpen}
           aria-haspopup="listbox"
           onClick={() => setEscalateMenuOpen((v) => !v)}
+          disabled={escalateMutation.isPending || assignMutation.isPending}
         >
-          {isEscalatedToSupport
-            ? assignedAgentId
-              ? t("support.reassign")
-              : t("ai.assignToAgent")
-            : t("ai.assignToAgent")}
+          {isEscalatedToSupport && assignedAgentId
+            ? t("support.reassign")
+            : t("ai.escalateToSupport")}
         </button>
         {!replyEnabled ? (
           <button type="button" className={styles.secondaryBtn} onClick={handleReplyMyself}>

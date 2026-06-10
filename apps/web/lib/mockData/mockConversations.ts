@@ -276,7 +276,7 @@ export const MOCK_CONVERSATIONS: ApiConversation[] = [
     needsAiReview: false,
     metadata: {
       aiSummary:
-        "Zahra Hadi completed the Loan Application flow on Facebook but did not qualify: answered No to income above 500,000 IQD (part-time, ~300,000 IQD). Bot suggested re-applying once income changes.",
+        "Zahra Hadi completed the Loan Application flow on Facebook — answered all questions but failed the condition check (4 of 6 Yes answers). Not qualified.",
     },
     createdAt: hoursAgo(7),
     updatedAt: hoursAgo(6),

@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
+import { useApiQueriesEnabled } from "@/lib/hooks/useApiQueriesEnabled";
 import { getMockDashboardMetrics, isMockDataEnabled } from "@/lib/mockData";
 
 export type DashboardPeriod = "today" | "lastWeek" | "lastMonth" | "lastThreeMonths";
@@ -65,10 +66,12 @@ export async function fetchDashboardMetrics(
 }
 
 export function useDashboardMetricsQuery(period: DashboardPeriod = "lastMonth") {
+  const apiEnabled = useApiQueriesEnabled();
+
   return useQuery({
     queryKey: queryKeys.dashboard.metrics(period),
     queryFn: () => fetchDashboardMetrics(period),
-    enabled: isApiEnabled(),
+    enabled: apiEnabled,
   });
 }
 

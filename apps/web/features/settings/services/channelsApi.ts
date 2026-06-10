@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
+import { useApiQueriesEnabled } from "@/lib/hooks/useApiQueriesEnabled";
 import { assertMockWritesAllowed, getMockChannels, isMockDataEnabled } from "@/lib/mockData";
 
 export type ChannelConnection = {
@@ -77,10 +78,12 @@ export async function disconnectChannel(channelId: string): Promise<ChannelRespo
 }
 
 export function useChannelsQuery() {
+  const apiEnabled = useApiQueriesEnabled();
+
   return useQuery({
     queryKey: queryKeys.channels.list(),
     queryFn: fetchChannels,
-    enabled: isApiEnabled(),
+    enabled: apiEnabled,
   });
 }
 

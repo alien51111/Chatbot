@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
+import { useApiQueriesEnabled } from "@/lib/hooks/useApiQueriesEnabled";
 import { queryKeys } from "@/services/api/queryKeys";
 import { assertMockWritesAllowed, getMockFlows, isMockDataEnabled } from "@/lib/mockData";
 import type {
@@ -172,10 +173,12 @@ export function apiFlowToDocument(flow: ApiFlowRecord, greeting: GreetingMessage
 }
 
 export function useFlowsQuery() {
+  const apiEnabled = useApiQueriesEnabled();
+
   return useQuery({
     queryKey: queryKeys.flows.list(),
     queryFn: fetchFlows,
-    enabled: isApiEnabled(),
+    enabled: apiEnabled,
   });
 }
 

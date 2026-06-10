@@ -1,17 +1,18 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { isTenantApiReady } from "@/services/api/client";
-import { isMockDataEnabled } from "@/lib/mockData";
+import { useApiQueriesEnabled } from "@/lib/hooks/useApiQueriesEnabled";
 import { queryKeys } from "@/services/api/queryKeys";
 import { fetchGeneralSettings, updateGeneralSettings } from "../services/settingsApi";
 import type { UpdateGeneralSettingsPayload } from "../types/settingsTypes";
 
 export function useGeneralSettingsQuery() {
+  const apiEnabled = useApiQueriesEnabled();
+
   return useQuery({
     queryKey: queryKeys.settings.general,
     queryFn: fetchGeneralSettings,
-    enabled: isMockDataEnabled() || isTenantApiReady(),
+    enabled: apiEnabled,
   });
 }
 

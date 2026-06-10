@@ -102,6 +102,8 @@ export default function FlowTestPanel({
   const [, setActiveNodeId] = useState<string | null>(null);
 
   const answersRef = useRef<Record<string, unknown>>({});
+  /** When a Yes/No side branch ends without a link, resume the Continue path. */
+  const pendingContinueRef = useRef<FlowGraphNode | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   const appendBot = useCallback((text: string) => {
@@ -167,6 +169,12 @@ export default function FlowTestPanel({
   const enterNode = useCallback(
     (node: FlowGraphNode | null | undefined) => {
       if (!node) {
+        const resume = pendingContinueRef.current;
+        if (resume) {
+          pendingContinueRef.current = null;
+          enterNode(resume);
+          return;
+        }
         appendSystem("— End of flow (no further path connected) —");
         setAwaiting({ kind: "none" });
         setActiveNodeId(null);
@@ -183,7 +191,11 @@ export default function FlowTestPanel({
         case "sendMessage": {
           const d = node.data as SendMessageNodeData;
           appendBot(d.message ?? "");
-          enterNode(nextNode(flowNorm, node.id, "out"));
+          const next = nextNode(flowNorm, node.id, "out");
+          if (next && pendingContinueRef.current?.id === next.id) {
+            pendingContinueRef.current = null;
+          }
+          enterNode(next);
           break;
         }
 
@@ -222,6 +234,7 @@ export default function FlowTestPanel({
         }
 
         case "endQualified": {
+          pendingContinueRef.current = null;
           const endMsg = readClosingMessage(node.data as Record<string, unknown>);
           if (endMsg) appendBot(endMsg);
           else appendSystem("Qualified ✓");
@@ -245,6 +258,7 @@ export default function FlowTestPanel({
         }
 
         case "endNotQualified": {
+          pendingContinueRef.current = null;
           const endMsg = readClosingMessage(node.data as Record<string, unknown>);
           if (endMsg) appendBot(endMsg);
           else appendSystem("Not qualified");
@@ -348,6 +362,7 @@ export default function FlowTestPanel({
   const restart = useCallback(() => {
     setTextDraft("");
     answersRef.current = {};
+    pendingContinueRef.current = null;
     if (onBackToMenu) {
       onBackToMenu();
       return;
@@ -358,6 +373,7 @@ export default function FlowTestPanel({
   useEffect(() => {
     setTextDraft("");
     answersRef.current = {};
+    pendingContinueRef.current = null;
     if (autoStartFromMenu) {
       startFromMenuPick();
     } else {
@@ -379,9 +395,17 @@ export default function FlowTestPanel({
     }
     appendUser(yes ? "Yes" : "No");
     setAwaiting({ kind: "none" });
+
     const branch = nextNode(flowNorm, nodeId, yes ? "yes" : "no");
     const cont = nextNode(flowNorm, nodeId, "continue");
-    enterNode(branch ?? cont);
+
+    if (branch && cont) {
+      pendingContinueRef.current = cont;
+      enterNode(branch);
+    } else {
+      pendingContinueRef.current = null;
+      enterNode(branch ?? cont);
+    }
   };
 
   const onTextSend = () => {

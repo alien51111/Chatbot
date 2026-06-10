@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
+import { useApiQueriesEnabled } from "@/lib/hooks/useApiQueriesEnabled";
 import { assertMockWritesAllowed, getMockNotifications, isMockDataEnabled } from "@/lib/mockData";
 import type { NotificationNewPayload } from "@/services/socket/types";
 
@@ -52,18 +53,22 @@ export async function markAllNotificationsRead(): Promise<void> {
 }
 
 export function useNotificationsQuery(limit = 50, enabled = true) {
+  const apiEnabled = useApiQueriesEnabled();
+
   return useQuery({
     queryKey: queryKeys.notifications.list({ limit: String(limit) }),
     queryFn: () => fetchNotifications(limit),
-    enabled: isApiEnabled() && enabled,
+    enabled: apiEnabled && enabled,
   });
 }
 
 export function useNotificationsPanelQuery(enabled: boolean, limit = 50) {
+  const apiEnabled = useApiQueriesEnabled();
+
   return useQuery({
     queryKey: queryKeys.notifications.list({ limit: String(limit), panel: "1" }),
     queryFn: () => fetchNotifications(limit),
-    enabled: isApiEnabled() && enabled,
+    enabled: apiEnabled && enabled,
   });
 }
 

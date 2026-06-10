@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
+import { useApiQueriesEnabled } from "@/lib/hooks/useApiQueriesEnabled";
 import {
   assertMockWritesAllowed,
   findMockKnowledgeDataset,
@@ -169,18 +170,22 @@ export async function previewKnowledgeReply(
 }
 
 export function useKnowledgeDatasetsQuery() {
+  const apiEnabled = useApiQueriesEnabled();
+
   return useQuery({
     queryKey: queryKeys.knowledge.datasets(),
     queryFn: fetchKnowledgeDatasets,
-    enabled: isApiEnabled(),
+    enabled: apiEnabled,
   });
 }
 
 export function useKnowledgeDatasetQuery(datasetId: string | null | undefined) {
+  const apiEnabled = useApiQueriesEnabled();
+
   return useQuery({
     queryKey: queryKeys.knowledge.dataset(datasetId ?? ""),
     queryFn: () => fetchKnowledgeDataset(datasetId!),
-    enabled: isApiEnabled() && Boolean(datasetId),
+    enabled: apiEnabled && Boolean(datasetId),
   });
 }
 

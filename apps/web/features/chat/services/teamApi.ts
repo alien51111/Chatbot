@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
+import { useApiQueriesEnabled } from "@/lib/hooks/useApiQueriesEnabled";
 import { memberInitials } from "@/lib/roleLabels";
 import { getMockTeamMemberOptions, isMockDataEnabled } from "@/lib/mockData";
 
@@ -37,9 +38,11 @@ export async function fetchTeamMembers(): Promise<TeamMemberOption[]> {
 }
 
 export function useTeamMembersQuery(enabled = true) {
+  const apiEnabled = useApiQueriesEnabled();
+
   return useQuery({
     queryKey: queryKeys.settings.team({ limit: "100" }),
     queryFn: fetchTeamMembers,
-    enabled: enabled && isApiEnabled(),
+    enabled: enabled && apiEnabled,
   });
 }

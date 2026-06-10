@@ -3,12 +3,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
-import {
-  assertMockWritesAllowed,
-  filterMockLeads,
-  getMockFlowAnswers,
-  isMockDataEnabled,
-} from "@/lib/mockData";
+import { useApiQueriesEnabled } from "@/lib/hooks/useApiQueriesEnabled";
+import { getMockFlowAnswers } from "@/lib/mockData/mockFlowAnswers";
+import { filterMockLeads } from "@/lib/mockData/mockLeads";
+import { assertMockWritesAllowed, isMockDataEnabled } from "@/lib/mockData/mockMode";
 import type { FlowAnswerRecord } from "@/lib/flowAnswersStore";
 import type { QualificationPayload } from "@/features/automated-flows/types/flowTypes";
 import type { Applicant, Channel, Status } from "./qualificationApplicants";
@@ -127,6 +125,8 @@ export function mapFlowAnswerRows(rows: FlowAnswerRow[]): FlowAnswerRecord[] {
 }
 
 export function useLeadsQuery(params?: LeadsListParams) {
+  const apiEnabled = useApiQueriesEnabled();
+
   return useQuery({
     queryKey: queryKeys.qualifications.applicants({
       limit: String(params?.limit ?? 100),
@@ -135,15 +135,17 @@ export function useLeadsQuery(params?: LeadsListParams) {
       search: params?.search ?? "",
     }),
     queryFn: () => fetchLeads(params),
-    enabled: isApiEnabled(),
+    enabled: apiEnabled,
   });
 }
 
 export function useLeadFlowAnswersQuery(leadId: string | null | undefined) {
+  const apiEnabled = useApiQueriesEnabled();
+
   return useQuery({
     queryKey: queryKeys.qualifications.flowAnswers(leadId ?? ""),
     queryFn: () => fetchLeadFlowAnswers(leadId!),
-    enabled: isApiEnabled() && Boolean(leadId),
+    enabled: apiEnabled && Boolean(leadId),
   });
 }
 

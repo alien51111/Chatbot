@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
+import { useApiQueriesEnabled } from "@/lib/hooks/useApiQueriesEnabled";
 import {
   assertMockWritesAllowed,
   filterMockConversations,
@@ -187,10 +188,12 @@ export function useConversationsQuery(
   params?: ConversationsListParams,
   options?: { enabled?: boolean },
 ) {
+  const apiEnabled = useApiQueriesEnabled();
+
   return useQuery({
     queryKey: queryKeys.conversations.list(listParamsKey(params)),
     queryFn: () => fetchConversations(params),
-    enabled: isApiEnabled() && (options?.enabled ?? true),
+    enabled: apiEnabled && (options?.enabled ?? true),
   });
 }
 

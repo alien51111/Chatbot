@@ -2,7 +2,7 @@
  * Frontend demo (mock) data mode.
  *
  * - `NEXT_PUBLIC_USE_MOCK_DATA="true"`  → always serve the in-app mock dataset
- * - `NEXT_PUBLIC_USE_MOCK_DATA="false"` → never serve mock data
+ * - `NEXT_PUBLIC_USE_MOCK_DATA="false"` → live API reads only (DB may be empty in dev)
  * - unset → serve mock data only when no API base URL is configured
  *
  * When mock mode is on, read queries return the dataset in `lib/mockData/`

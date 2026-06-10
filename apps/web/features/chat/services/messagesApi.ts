@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, isTenantApiReady } from "@/services/api/client";
 import { queryKeys } from "@/services/api/queryKeys";
+import { useApiQueriesEnabled } from "@/lib/hooks/useApiQueriesEnabled";
 import { assertMockWritesAllowed, getMockMessages, isMockDataEnabled } from "@/lib/mockData";
 
 export type MessageContentType = "text" | "image" | "audio" | "document" | "video" | "template";
@@ -106,13 +107,15 @@ export function useMessagesQuery(
   conversationId: string | null | undefined,
   params?: FetchMessagesParams,
 ) {
+  const apiEnabled = useApiQueriesEnabled();
+
   return useQuery({
     queryKey: queryKeys.messages.byConversation(conversationId ?? "", {
       limit: String(params?.limit ?? 50),
       offset: String(params?.offset ?? 0),
     }),
     queryFn: () => fetchMessages(conversationId!, params),
-    enabled: isApiEnabled() && Boolean(conversationId),
+    enabled: apiEnabled && Boolean(conversationId),
   });
 }
 
