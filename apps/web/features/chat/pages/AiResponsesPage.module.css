@@ -135,6 +135,7 @@
 
   .reviewCardsScroll {
     padding: var(--space-md);
+    padding-bottom: calc(var(--space-lg) + env(safe-area-inset-bottom, 0px));
     gap: var(--space-md);
   }
 
@@ -345,6 +346,7 @@
 .ticketHeader {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   border-bottom: 1px solid var(--content-border);
 }
 
@@ -461,7 +463,9 @@
 .reviewLayout {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .reviewCardsScroll {
@@ -478,6 +482,7 @@
 }
 
 .reviewCard {
+  flex-shrink: 0;
   background: var(--content-bg); /* light grey (#f5f5f5) from project palette */
   border: 1px solid var(--content-border);
   border-radius: var(--radius-lg);
