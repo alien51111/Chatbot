@@ -538,13 +538,6 @@ export function ConversationCard({
             </>
           ) : null}
 
-          <button
-            type="button"
-            className={styles.ctxMenuRow}
-            onClick={() => (onSupportContextAction && !isAiReview ? runSupportAction({ type: "escalate" }) : closeMenu())}
-          >
-            Escalate
-          </button>
           {(supportMenu || aiTrashMenu) && onSupportContextAction ? (
             <button
               type="button"

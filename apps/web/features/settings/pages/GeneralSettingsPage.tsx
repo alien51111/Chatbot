@@ -7,6 +7,8 @@ import { ChevronDownIcon, UploadCloudIcon } from "@/components/icons";
 import { firstGraphicLetter, useCompanySettings } from "@/lib/context/CompanySettingsContext";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import { useTransientMessage } from "@/lib/hooks/useTransientMessage";
+import { isMockDataEnabled } from "@/lib/mockData";
+import PageToast from "@/features/layout/components/PageToast";
 import { DAY_KEYS, type AppLocale } from "@/lib/i18n/translations";
 import {
   useGeneralSettingsQuery,
@@ -62,7 +64,7 @@ export default function GeneralSettingsPage() {
   const [hours, setHours] = useState<DayState[]>(() => hoursFromApi(DEFAULT_BUSINESS_HOURS));
   const [timezone, setTimezone] = useState("Asia/Baghdad");
   const [saveError, setSaveError] = useState<string | null>(null);
-  const { message: saveMessage, show: showSaveMessage, clear: clearSaveMessage } = useTransientMessage();
+  const { message: saveMessage, show: showSaveMessage, clear: clearSaveMessage } = useTransientMessage(4000);
   const {
     companyName,
     companyLogo,
@@ -113,7 +115,7 @@ export default function GeneralSettingsPage() {
         language: locale,
         businessHours: hoursToApi(hours),
       });
-      showSaveMessage(t("general.saved"));
+      showSaveMessage(isMockDataEnabled() ? t("general.savedDemo") : t("general.saved"));
     } catch {
       setSaveError(t("general.saveError"));
     }
@@ -291,8 +293,6 @@ export default function GeneralSettingsPage() {
       </div>
 
       <div className={styles.footerActions}>
-        {saveMessage ? <p className={styles.saveMessage}>{saveMessage}</p> : null}
-        {saveError ? <p className={styles.saveError}>{saveError}</p> : null}
         <button
           type="button"
           className={styles.saveBtn}
@@ -302,6 +302,23 @@ export default function GeneralSettingsPage() {
           {updateMutation.isPending ? t("general.saving") : t("general.saveChanges")}
         </button>
       </div>
+
+      {saveMessage ? (
+        <PageToast
+          message={saveMessage}
+          variant="success"
+          onDismiss={clearSaveMessage}
+          autoHideMs={4000}
+        />
+      ) : null}
+      {saveError ? (
+        <PageToast
+          message={saveError}
+          variant="error"
+          onDismiss={() => setSaveError(null)}
+          autoHideMs={5000}
+        />
+      ) : null}
     </div>
   );
 }

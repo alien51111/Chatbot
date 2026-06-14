@@ -275,16 +275,6 @@
   gap: var(--space-sm);
 }
 
-.saveMessage {
-  font-size: var(--font-size-sm);
-  color: #146c35;
-}
-
-.saveError {
-  font-size: var(--font-size-sm);
-  color: #c0392b;
-}
-
 .saveBtn:disabled {
   opacity: 0.6;
   cursor: not-allowed;

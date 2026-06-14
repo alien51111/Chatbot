@@ -132,6 +132,24 @@
     top: calc(100% + 6px);
     transform: none;
   }
+
+  .reviewCardsScroll {
+    padding: var(--space-md);
+    gap: var(--space-md);
+  }
+
+  .reviewCard {
+    padding: var(--space-md);
+  }
+
+  .reviewCardHeader {
+    font-size: var(--font-size-sm);
+    margin-bottom: var(--space-sm);
+  }
+
+  .reviewCardBody p {
+    font-size: var(--font-size-sm);
+  }
 }
 
 .confirmBackdrop {
@@ -448,7 +466,10 @@
 
 .reviewCardsScroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   padding: var(--space-2xl);
   display: flex;
   flex-direction: column;

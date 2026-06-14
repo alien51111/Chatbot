@@ -971,3 +971,35 @@
   background: var(--brand-primary);
   transition: width 1s linear;
 }
+
+/* ── Phone layout (≤768px): stack header rows, give list + canvas usable heights ── */
+@media (max-width: 768px) {
+  .flowsPane {
+    max-height: min(46vh, 320px);
+  }
+
+  .flowsPaneHead {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-sm);
+  }
+
+  .flowsPaneActions {
+    width: 100%;
+  }
+
+  .flowsPaneActions > .testFlowsBtn,
+  .flowsPaneActions > .newFlowBtn {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .builderHeader {
+    padding: var(--space-md) var(--space-lg);
+    gap: var(--space-md);
+  }
+
+  .canvasStage {
+    min-height: min(56vh, 440px);
+  }
+}

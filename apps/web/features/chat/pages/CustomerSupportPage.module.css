@@ -92,6 +92,26 @@
     top: calc(100% + 6px);
     transform: none;
   }
+
+  .agentPickerPanel {
+    left: var(--space-sm);
+    right: var(--space-sm);
+  }
+
+  .agentPickerList {
+    max-height: min(42vh, 220px);
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .agentPickerRow {
+    padding: 8px 12px;
+  }
+
+  .agentPickerAvatar {
+    width: 28px;
+    height: 28px;
+  }
 }
 
 /* ── Empty trash confirmation (matches platform modals e.g. Roles settings) ── */

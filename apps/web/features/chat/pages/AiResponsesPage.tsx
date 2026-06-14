@@ -1359,6 +1359,7 @@ export default function AIResponsesPage() {
                 phone={thread.phone}
                 avatarUrl={thread.avatarUrl}
                 assigneeLine={headerAssigneeLine}
+                onBack={isMobile ? () => setMobilePanel("list") : undefined}
               />
             </div>
             <div className={styles.reviewCardsScroll}>

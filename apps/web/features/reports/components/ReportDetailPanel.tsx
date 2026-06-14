@@ -123,7 +123,7 @@ function SectionTitleWithHint({ title, hintKey }: { title: string; hintKey: Tran
   return (
     <div className={styles.sectionHeader}>
       <h3 className={styles.sectionTitle}>{title}</h3>
-      <InfoHint hint={t(hintKey)} label={title} placement="bottom" />
+      <InfoHint hint={t(hintKey)} label={title} placement="bottom" size={12} />
     </div>
   );
 }

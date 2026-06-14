@@ -19,7 +19,7 @@ export function isMockDataEnabled(): boolean {
 export function assertMockWritesAllowed(): void {
   if (isMockDataEnabled()) {
     throw new Error(
-      "Demo data mode is on — changes are disabled. Set NEXT_PUBLIC_USE_MOCK_DATA=false in apps/web/.env.local to use live data.",
+      "Demo data mode is on - you can not edit or interact in the mode",
     );
   }
 }

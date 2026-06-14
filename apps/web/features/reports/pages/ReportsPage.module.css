@@ -202,6 +202,13 @@
   .exportControls {
     flex-direction: column;
     align-items: stretch;
+    gap: var(--space-md);
+  }
+
+  .dateInput,
+  .selectInput {
+    flex: 1;
+    min-width: 0;
   }
 
   .exportBtns {
@@ -217,5 +224,11 @@
 
   .reportsGrid {
     grid-template-columns: 1fr;
+  }
+
+  .reportIcon {
+    font-size: 22px;
+    width: 36px;
+    height: 36px;
   }
 }

@@ -39,8 +39,8 @@ export default function AssignConversationPopover({
     const el = anchorRef.current;
     const measure = () => {
       const rect = el.getBoundingClientRect();
-      const width = 280;
       const pad = 8;
+      const width = Math.min(240, window.innerWidth - pad * 2);
       let left = rect.left;
       if (left + width > window.innerWidth - pad) {
         left = window.innerWidth - width - pad;
@@ -48,7 +48,7 @@ export default function AssignConversationPopover({
       left = Math.max(pad, left);
 
       let top = rect.bottom + 6;
-      const estimatedHeight = 320;
+      const estimatedHeight = 300;
       if (top + estimatedHeight > window.innerHeight - pad) {
         top = Math.max(pad, rect.top - estimatedHeight - 6);
       }

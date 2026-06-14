@@ -145,6 +145,7 @@ export const en = {
   "general.saveChanges": "Save Changes",
   "general.saving": "Saving...",
   "general.saved": "Changes saved",
+  "general.savedDemo": "Saved in demo mode — changes are not stored on the server.",
   "general.saveError": "Could not save changes. Please try again.",
 
   "day.sunday": "Sunday",
@@ -760,6 +761,7 @@ export const ar: Record<keyof typeof en, string> = {
   "general.saveChanges": "حفظ التغييرات",
   "general.saving": "جاري الحفظ...",
   "general.saved": "تم حفظ التغييرات",
+  "general.savedDemo": "تم الحفظ في الوضع التجريبي — لن يتم تخزين التغييرات على الخادم.",
   "general.saveError": "تعذر حفظ التغييرات. حاول مرة أخرى.",
 
   "day.sunday": "الأحد",

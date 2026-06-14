@@ -23,7 +23,7 @@
   flex-direction: column;
   height: auto;
   min-height: calc(100vh - var(--header-height) - var(--space-2xl) * 2);
-  max-height: calc(100vh - var(--header-height) - var(--space-2xl) * 1);
+  max-height: calc(100vh - var(--header-height) - var(--space-2xl) * 2);
 }
 
 .chatLayoutMobile .panel1,
@@ -35,8 +35,9 @@
 
 .chatLayoutMobile .chatPanel:not(.chatPanelHiddenMobile) {
   flex: 1 1 auto;
-  min-height: min(420px, 52vh);
+  min-height: 0;
   max-height: none;
+  overflow: hidden;
 }
 
 .chatLayoutMobile.chatLayoutHidePanel1 .panel2 {
@@ -1498,6 +1499,13 @@
 }
 
 @media (hover: none) {
+  .ctxMenuContainer {
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
   .ctxMenuItemWrap > .ctxMenuItem {
     display: none;
   }
@@ -1513,7 +1521,23 @@
   }
 
   .ctxSubMenuItem {
-    padding: 10px 14px;
+    padding: 9px 12px;
+  }
+}
+
+@media (max-width: 768px) {
+  .ctxMenuContainer {
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    max-height: min(70vh, 460px);
+  }
+
+  .ctxMenuRow,
+  .ctxMenuRowPrimary,
+  .ctxAccordionHeader {
+    padding: 9px 12px;
   }
 }
 
@@ -1554,6 +1578,13 @@
 }
 
 @media (hover: none) {
+  .convOverflowBtn,
+  .msgOverflowBtn {
+    display: flex;
+  }
+}
+
+@media (max-width: 768px) {
   .convOverflowBtn,
   .msgOverflowBtn {
     display: flex;
