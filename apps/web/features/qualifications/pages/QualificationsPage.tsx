@@ -142,7 +142,6 @@ export default function QualificationsPage() {
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedLeadIds, setSelectedLeadIds] = useState<Set<string>>(() => new Set());
   const [contextMenu, setContextMenu] = useState<ApplicantContextMenuState | null>(null);
-  const [deleteToast, setDeleteToast] = useState<string | null>(null);
   const [deleteErrorToast, setDeleteErrorToast] = useState<string | null>(null);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<string[] | null>(null);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
@@ -486,11 +485,6 @@ export default function QualificationsPage() {
           return next;
         });
 
-        setDeleteToast(
-          uniqueIds.length === 1
-            ? t("qual.deleteSuccess", { count: 1 })
-            : t("qual.deleteSuccessPlural", { count: uniqueIds.length }),
-        );
         setPendingDeleteIds(null);
       } catch {
         setDeleteErrorToast(t("qual.deleteFailed"));
@@ -1082,12 +1076,6 @@ export default function QualificationsPage() {
         </div>
       ) : null}
 
-      <PageToast
-        message={deleteToast}
-        variant="success"
-        autoHideMs={DELETE_TOAST_MS}
-        onDismiss={() => setDeleteToast(null)}
-      />
       <PageToast
         message={deleteErrorToast}
         variant="error"
