@@ -144,6 +144,7 @@ export default function QualificationsPage() {
   const [contextMenu, setContextMenu] = useState<ApplicantContextMenuState | null>(null);
   const [deleteToast, setDeleteToast] = useState<string | null>(null);
   const [deleteErrorToast, setDeleteErrorToast] = useState<string | null>(null);
+  const [pendingDeleteIds, setPendingDeleteIds] = useState<string[] | null>(null);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
 
   const applicants = useMemo(() => {
@@ -237,6 +238,17 @@ export default function QualificationsPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selectionMode]);
+
+  useEffect(() => {
+    if (!pendingDeleteIds) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !deleteLeadsMutation.isPending) {
+        setPendingDeleteIds(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pendingDeleteIds, deleteLeadsMutation.isPending]);
 
   const allTimeTotals = useMemo(() => getQualificationAllTimeTotals(applicants), [applicants]);
 
@@ -479,6 +491,7 @@ export default function QualificationsPage() {
             ? t("qual.deleteSuccess", { count: 1 })
             : t("qual.deleteSuccessPlural", { count: uniqueIds.length }),
         );
+        setPendingDeleteIds(null);
       } catch {
         setDeleteErrorToast(t("qual.deleteFailed"));
       }
@@ -486,17 +499,30 @@ export default function QualificationsPage() {
     [deleteLeadsMutation, selectedApplicant, t],
   );
 
+  const requestDelete = useCallback((leadIds: string[]) => {
+    const uniqueIds = [...new Set(leadIds.filter(Boolean))];
+    if (uniqueIds.length === 0) return;
+    setPendingDeleteIds(uniqueIds);
+  }, []);
+
   const handleDeleteSelected = useCallback(() => {
-    void performDelete([...selectedLeadIds]);
-  }, [performDelete, selectedLeadIds]);
+    requestDelete([...selectedLeadIds]);
+  }, [requestDelete, selectedLeadIds]);
 
   const handleContextDelete = useCallback(() => {
     if (!contextMenu) return;
     const ids =
       selectionMode && selectedLeadIds.size > 0 ? [...selectedLeadIds] : [contextMenu.leadId];
     setContextMenu(null);
-    void performDelete(ids);
-  }, [contextMenu, performDelete, selectedLeadIds, selectionMode]);
+    requestDelete(ids);
+  }, [contextMenu, requestDelete, selectedLeadIds, selectionMode]);
+
+  const confirmPendingDelete = useCallback(() => {
+    if (!pendingDeleteIds?.length) return;
+    void performDelete(pendingDeleteIds);
+  }, [pendingDeleteIds, performDelete]);
+
+  const pendingDeleteCount = pendingDeleteIds?.length ?? 0;
 
   const contextMenuCanDelete =
     contextMenu &&
@@ -1005,6 +1031,54 @@ export default function QualificationsPage() {
           >
             {t("qual.contextDelete")}
           </button>
+        </div>
+      ) : null}
+
+      {pendingDeleteIds && pendingDeleteCount > 0 ? (
+        <div
+          className={styles.confirmBackdrop}
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !deleteLeadsMutation.isPending) {
+              setPendingDeleteIds(null);
+            }
+          }}
+        >
+          <div
+            className={styles.confirmModal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="qual-delete-confirm-title"
+          >
+            <h2 className={styles.confirmModalTitle} id="qual-delete-confirm-title">
+              {pendingDeleteCount === 1
+                ? t("qual.deleteConfirmTitle")
+                : t("qual.deleteConfirmTitlePlural")}
+            </h2>
+            <p className={styles.confirmModalHint}>
+              {pendingDeleteCount === 1
+                ? t("qual.deleteConfirmBody", { count: 1 })
+                : t("qual.deleteConfirmBodyPlural", { count: pendingDeleteCount })}
+            </p>
+            <div className={styles.confirmModalActions}>
+              <button
+                type="button"
+                className={styles.confirmBtnSecondary}
+                disabled={deleteLeadsMutation.isPending}
+                onClick={() => setPendingDeleteIds(null)}
+              >
+                {t("flows.cancel")}
+              </button>
+              <button
+                type="button"
+                className={styles.confirmBtnDanger}
+                disabled={deleteLeadsMutation.isPending}
+                onClick={confirmPendingDelete}
+              >
+                {deleteLeadsMutation.isPending ? t("qual.deleteConfirmPending") : t("qual.deleteConfirm")}
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
 

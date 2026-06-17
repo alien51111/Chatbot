@@ -428,6 +428,12 @@ export const en = {
   "qual.deleteSuccess": "{count} profile deleted",
   "qual.deleteSuccessPlural": "{count} profiles deleted",
   "qual.deleteFailed": "Could not delete profile(s)",
+  "qual.deleteConfirmTitle": "Delete profile?",
+  "qual.deleteConfirmTitlePlural": "Delete profiles?",
+  "qual.deleteConfirmBody": "Are you sure you want to delete {count} profile? This action cannot be undone.",
+  "qual.deleteConfirmBodyPlural": "Are you sure you want to delete {count} profiles? This action cannot be undone.",
+  "qual.deleteConfirm": "Delete",
+  "qual.deleteConfirmPending": "Deleting…",
 
   /* Reports */
   "reports.title": "Reports & Analytics",
@@ -1054,6 +1060,12 @@ export const ar: Record<keyof typeof en, string> = {
   "qual.deleteSuccess": "تم حذف ملف واحد",
   "qual.deleteSuccessPlural": "تم حذف {count} ملفات",
   "qual.deleteFailed": "تعذّر حذف الملف/الملفات",
+  "qual.deleteConfirmTitle": "حذف الملف؟",
+  "qual.deleteConfirmTitlePlural": "حذف الملفات؟",
+  "qual.deleteConfirmBody": "هل أنت متأكد أنك تريد حذف ملف واحد؟ لا يمكن التراجع عن هذا الإجراء.",
+  "qual.deleteConfirmBodyPlural": "هل أنت متأكد أنك تريد حذف {count} ملفات؟ لا يمكن التراجع عن هذا الإجراء.",
+  "qual.deleteConfirm": "حذف",
+  "qual.deleteConfirmPending": "جارٍ الحذف…",
 
   "reports.title": "التقارير والتحليلات",
   "reports.subtitle": "إنشاء التقارير وتتبع مؤشرات الأداء — الأرقام متزامنة مع صندوق الوارد والتأهيل في فيتاس",
