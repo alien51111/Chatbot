@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import styles from "./AiResponsesPage.module.css";
+import supportStyles from "./CustomerSupportPage.module.css";
 import ChatLayout, {
   FilterGroup,
   FilterItem,
@@ -64,7 +65,7 @@ import {
   previewKnowledgeReply,
   type UpdateKnowledgeDatasetPayload,
 } from "@/features/chat/services/knowledgeBaseApi";
-import { customerSupportEscalationHref } from "@/features/chat/services/escalationLinks";
+import { customerSupportEscalationHref, customerSupportThreadHref } from "@/features/chat/services/escalationLinks";
 import {
   useConversationsQuery,
   useAssignConversationMutation,
@@ -880,6 +881,10 @@ export default function AIResponsesPage() {
         internalOnly?: boolean;
       },
     ) => {
+      const wasAiConversation = selectedApiConversation?.source === "ai";
+      const isCustomerFacing = !payload.internalOnly;
+      const hasOutboundContent = Boolean(payload.text.trim() || payload.attachments.length > 0);
+
       try {
         if (payload.text.trim()) {
           await sendMessageMutation.mutateAsync({
@@ -897,11 +902,15 @@ export default function AIResponsesPage() {
             internalOnly: payload.internalOnly,
           });
         }
+
+        if (wasAiConversation && isCustomerFacing && hasOutboundContent) {
+          router.push(customerSupportThreadHref(threadId));
+        }
       } catch (error) {
         setPageError(getApiErrorMessage(error, t("support.error.sendFailed")));
       }
     },
-    [sendMessageMutation, t],
+    [sendMessageMutation, selectedApiConversation?.source, router, t],
   );
 
   const filterPanel =
@@ -1271,153 +1280,230 @@ export default function AIResponsesPage() {
     </>
   );
 
-  const renderTranscriptPanel = (showBackButton: boolean) => (
-    <div className={styles.transcriptPanel}>
-      <div className={styles.ticketHeader}>
-        <ChatHeader
-          name={activeRow!.name}
-          phone={selectedApiConversation?.customerRef?.trim() || (thread!.phone !== "—" ? thread!.phone : undefined)}
-          assigneeLine={headerAssigneeLine}
-          avatarUrl={thread!.avatarUrl}
-          onBack={isMobile ? () => setMobilePanel("list") : undefined}
-        >
-          {showBackButton ? (
-            <button type="button" className={styles.secondaryBtn} onClick={() => setViewMode("cards")}>
-              {t("ai.backToReview")}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className={`${styles.iconBtn} ${threadSearchOpen ? styles.iconBtnActive : ""}`}
-            aria-label={threadSearchOpen ? t("support.closeSearch") : t("support.searchInThread")}
-            aria-expanded={threadSearchOpen}
-            onClick={() => {
-              setThreadSearchOpen((open) => {
-                if (open) setThreadSearchQuery("");
-                return !open;
-              });
-            }}
-          >
-            <SearchIcon size={20} />
-          </button>
-          <div className={styles.headerMenuWrapper} onMouseDown={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              className={styles.iconBtn}
-              onClick={(e) => {
-                e.stopPropagation();
-                setHeaderMenuOpen((v) => !v);
-              }}
-              aria-expanded={headerMenuOpen}
-            >
-              <MoreIcon size={20} />
-            </button>
-            {headerMenuOpen ? (
-              <div className={styles.headerMenu} role="menu">
-                {selectedInTrash ? (
-                  <button
-                    type="button"
-                    className={styles.headerMenuItem}
-                    role="menuitem"
-                    onClick={() => {
-                      if (selectedId) handleAiContext(selectedId, { type: "restoreFromTrash" });
-                      setHeaderMenuOpen(false);
-                    }}
-                  >
-                    {t("support.restoreFromTrash")}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className={`${styles.headerMenuItem} ${styles.headerMenuItemDanger}`}
-                    role="menuitem"
-                    onClick={() => {
-                      if (selectedId) handleAiContext(selectedId, { type: "moveToTrash" });
-                      setHeaderMenuOpen(false);
-                    }}
-                  >
-                    {t("support.moveToTrash")}
-                  </button>
-                )}
-              </div>
-            ) : null}
-          </div>
-        </ChatHeader>
-      </div>
-
-      {threadSearchOpen ? (
-        <div className={styles.threadSearchRow}>
-          <input
-            ref={threadSearchInputRef}
-            type="search"
-            className={styles.threadSearchInput}
-            placeholder={t("support.searchMessagesPlaceholder")}
-            value={threadSearchQuery}
-            onChange={(e) => setThreadSearchQuery(e.target.value)}
-            aria-label={t("support.searchInThread")}
+  const renderMessageThread = (
+    threadClassName: string | undefined,
+    loadingClassName: string | undefined,
+  ) => (
+    <div className={threadClassName}>
+      {messagesPageQuery.isLoading ? (
+        <p className={loadingClassName}>{t("support.loadingInbox")}</p>
+      ) : messagesPageQuery.isError ? (
+        <p className={loadingClassName}>{messagesPageQuery.errorMessage}</p>
+      ) : visibleThreadMessages.length === 0 ? (
+        <p className={loadingClassName}>{t("ai.noMessages")}</p>
+      ) : (
+        visibleThreadMessages.map((m, i) => (
+          <MessageBubble
+            key={i}
+            sender={m.sender}
+            text={m.text}
+            time={m.time}
+            isAgent={m.isAgent}
+            agentLabel={"agentLabel" in m ? m.agentLabel : undefined}
+            avatarUrl={m.avatarUrl}
+            attachmentUrl={"attachmentUrl" in m ? m.attachmentUrl : undefined}
+            attachmentKind={"attachmentKind" in m ? m.attachmentKind : undefined}
+            attachmentName={"attachmentName" in m ? m.attachmentName : undefined}
+            internalOnly={"internalOnly" in m ? m.internalOnly : undefined}
+            enableMessageContextMenu
           />
-        </div>
-      ) : null}
+        ))
+      )}
+    </div>
+  );
 
-      {!canReplyInThread && !selectedInTrash ? (
-        <div className={styles.readOnlyNotice}>
-          <WarningIcon size={16} /> <span>{t("ai.readOnlyNotice")}</span>
-        </div>
-      ) : null}
-
-      <div className={styles.messageThread}>
-        {messagesPageQuery.isLoading ? (
-          <p className={styles.messagesLoading}>{t("support.loadingInbox")}</p>
-        ) : messagesPageQuery.isError ? (
-          <p className={styles.messagesLoading}>{messagesPageQuery.errorMessage}</p>
-        ) : visibleThreadMessages.length === 0 ? (
-          <p className={styles.messagesLoading}>{t("ai.noMessages")}</p>
-        ) : (
-          visibleThreadMessages.map((m, i) => (
-            <MessageBubble
-              key={i}
-              sender={m.sender}
-              text={m.text}
-              time={m.time}
-              isAgent={m.isAgent}
-              agentLabel={"agentLabel" in m ? m.agentLabel : undefined}
-              avatarUrl={m.avatarUrl}
-              attachmentUrl={"attachmentUrl" in m ? m.attachmentUrl : undefined}
-              attachmentKind={"attachmentKind" in m ? m.attachmentKind : undefined}
-              attachmentName={"attachmentName" in m ? m.attachmentName : undefined}
-              internalOnly={"internalOnly" in m ? m.internalOnly : undefined}
-              enableMessageContextMenu
-            />
-          ))
-        )}
+  const renderTranscriptHeaderMenu = (variant: "support" | "ai") => {
+    const s = variant === "support" ? supportStyles : styles;
+    return (
+      <div className={s.headerMenuWrapper} onMouseDown={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          className={s.iconBtn}
+          onClick={(e) => {
+            e.stopPropagation();
+            setHeaderMenuOpen((v) => !v);
+          }}
+          aria-expanded={headerMenuOpen}
+        >
+          <MoreIcon size={20} />
+        </button>
+        {headerMenuOpen ? (
+          <div className={s.headerMenu} role="menu">
+            {selectedInTrash ? (
+              <button
+                type="button"
+                className={s.headerMenuItem}
+                role="menuitem"
+                onClick={() => {
+                  if (selectedId) handleAiContext(selectedId, { type: "restoreFromTrash" });
+                  setHeaderMenuOpen(false);
+                }}
+              >
+                {t("support.restoreFromTrash")}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={`${s.headerMenuItem} ${s.headerMenuItemDanger}`}
+                role="menuitem"
+                onClick={() => {
+                  if (selectedId) handleAiContext(selectedId, { type: "moveToTrash" });
+                  setHeaderMenuOpen(false);
+                }}
+              >
+                {t("support.moveToTrash")}
+              </button>
+            )}
+          </div>
+        ) : null}
       </div>
+    );
+  };
 
-      <div className={styles.transcriptActionsFooter}>
-        {renderActionButtonRow()}
-        <AssignConversationPopover
-          open={escalateMenuOpen}
-          anchorRef={escalateTriggerRef}
-          placement="bottom-start"
-          members={supportAgents}
-          assignedMemberId={assignedAgentId}
-          searchPlaceholder={t("support.searchTeamMembers")}
-          unassignLabel={t("support.unassign")}
-          onClose={() => setEscalateMenuOpen(false)}
-          onSelect={handleEscalateToAgent}
-          onUnassign={handleUnassignEscalation}
-        />
-        {qualFlash ? <p className={styles.escalateFlash}>{qualFlash}</p> : null}
-        {canReplyInThread ? (
+  const renderTranscriptPanel = (showBackButton: boolean) => {
+    if (canReplyInThread) {
+      const ticketId = "ticketId" in thread! ? thread!.ticketId : undefined;
+
+      return (
+        <div className={styles.transcriptPanel}>
+          <div className={supportStyles.ticketHeader}>
+            <ChatHeader
+              name={activeRow!.name}
+              phone={
+                selectedApiConversation?.customerRef?.trim() ||
+                (thread!.phone !== "—" ? thread!.phone : undefined)
+              }
+              phoneLabel={activeRow!.channel === "WhatsApp" ? t("channel.whatsapp") : undefined}
+              assigneeLine={headerAssigneeLine}
+              avatarUrl={thread!.avatarUrl}
+              ticketId={ticketId}
+              onBack={isMobile ? () => setMobilePanel("list") : undefined}
+            >
+              <button
+                type="button"
+                className={`${supportStyles.iconBtn} ${threadSearchOpen ? supportStyles.iconBtnActive : ""}`}
+                aria-label={threadSearchOpen ? t("support.closeSearch") : t("support.searchInThread")}
+                aria-expanded={threadSearchOpen}
+                onClick={() => {
+                  setThreadSearchOpen((open) => {
+                    if (open) setThreadSearchQuery("");
+                    return !open;
+                  });
+                }}
+              >
+                <SearchIcon size={20} />
+              </button>
+              {renderTranscriptHeaderMenu("support")}
+            </ChatHeader>
+          </div>
+
+          {threadSearchOpen ? (
+            <div className={supportStyles.threadSearchRow}>
+              <input
+                ref={threadSearchInputRef}
+                type="search"
+                className={supportStyles.threadSearchInput}
+                placeholder={t("support.searchMessagesPlaceholder")}
+                value={threadSearchQuery}
+                onChange={(e) => setThreadSearchQuery(e.target.value)}
+                aria-label={t("support.searchInThread")}
+              />
+            </div>
+          ) : null}
+
+          {qualFlash ? <p className={supportStyles.qualFlash}>{qualFlash}</p> : null}
+
+          {renderMessageThread(supportStyles.messageThread, styles.messagesLoading)}
+
           <ReplyBox
             onSend={(payload) => selectedId && sendReply(selectedId, payload)}
             disabled={!selectedId}
             showAdminInternalToggle={isAdminView}
             showAdminHoverHints={isAdminView}
+            showQualificationActions={canViewQualifications}
+            qualificationCurrentStatus={currentQualificationStatus}
+            onMarkQualified={() => markQualification("qualified")}
+            onMarkNotQualified={() => markQualification("not_qualified")}
+            qualificationBusy={upsertQualificationMutation.isPending}
           />
+        </div>
+      );
+    }
+
+    return (
+      <div className={styles.transcriptPanel}>
+        <div className={styles.ticketHeader}>
+          <ChatHeader
+            name={activeRow!.name}
+            phone={selectedApiConversation?.customerRef?.trim() || (thread!.phone !== "—" ? thread!.phone : undefined)}
+            assigneeLine={headerAssigneeLine}
+            avatarUrl={thread!.avatarUrl}
+            onBack={isMobile ? () => setMobilePanel("list") : undefined}
+          >
+            {showBackButton ? (
+              <button type="button" className={styles.secondaryBtn} onClick={() => setViewMode("cards")}>
+                {t("ai.backToReview")}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={`${styles.iconBtn} ${threadSearchOpen ? styles.iconBtnActive : ""}`}
+              aria-label={threadSearchOpen ? t("support.closeSearch") : t("support.searchInThread")}
+              aria-expanded={threadSearchOpen}
+              onClick={() => {
+                setThreadSearchOpen((open) => {
+                  if (open) setThreadSearchQuery("");
+                  return !open;
+                });
+              }}
+            >
+              <SearchIcon size={20} />
+            </button>
+            {renderTranscriptHeaderMenu("ai")}
+          </ChatHeader>
+        </div>
+
+        {threadSearchOpen ? (
+          <div className={styles.threadSearchRow}>
+            <input
+              ref={threadSearchInputRef}
+              type="search"
+              className={styles.threadSearchInput}
+              placeholder={t("support.searchMessagesPlaceholder")}
+              value={threadSearchQuery}
+              onChange={(e) => setThreadSearchQuery(e.target.value)}
+              aria-label={t("support.searchInThread")}
+            />
+          </div>
         ) : null}
+
+        {!selectedInTrash ? (
+          <div className={styles.readOnlyNotice}>
+            <WarningIcon size={16} /> <span>{t("ai.readOnlyNotice")}</span>
+          </div>
+        ) : null}
+
+        {renderMessageThread(styles.messageThread, styles.messagesLoading)}
+
+        <div className={styles.transcriptActionsFooter}>
+          {renderActionButtonRow()}
+          <AssignConversationPopover
+            open={escalateMenuOpen}
+            anchorRef={escalateTriggerRef}
+            placement="bottom-start"
+            members={supportAgents}
+            assignedMemberId={assignedAgentId}
+            searchPlaceholder={t("support.searchTeamMembers")}
+            unassignLabel={t("support.unassign")}
+            onClose={() => setEscalateMenuOpen(false)}
+            onSelect={handleEscalateToAgent}
+            onUnassign={handleUnassignEscalation}
+          />
+          {qualFlash ? <p className={styles.escalateFlash}>{qualFlash}</p> : null}
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   const previewScrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
