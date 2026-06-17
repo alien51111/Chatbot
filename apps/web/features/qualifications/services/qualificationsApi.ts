@@ -216,6 +216,45 @@ export function useUpdateLeadMutation() {
   });
 }
 
+export async function deleteLeads(leadIds: string[]): Promise<{ deleted: number }> {
+  assertMockWritesAllowed();
+
+  const uniqueIds = [...new Set(leadIds.filter(Boolean))];
+  if (uniqueIds.length === 0) {
+    return { deleted: 0 };
+  }
+
+  if (isMockDataEnabled()) {
+    const { deleteMockLeads } = await import("@/lib/mockData/mockLeads");
+    return { deleted: deleteMockLeads(uniqueIds) };
+  }
+
+  if (!isApiEnabled()) {
+    throw new Error("API is not configured");
+  }
+
+  if (uniqueIds.length === 1) {
+    await apiFetch(`/leads/${uniqueIds[0]}`, { method: "DELETE" });
+    return { deleted: 1 };
+  }
+
+  return apiFetch("/leads/bulk-delete", {
+    method: "POST",
+    body: JSON.stringify({ ids: uniqueIds }),
+  });
+}
+
+export function useDeleteLeadsMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (leadIds: string[]) => deleteLeads(leadIds),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.qualifications.all });
+    },
+  });
+}
+
 export type UpsertQualificationFromConversationPayload = {
   qualificationStatus: "qualified" | "not_qualified";
   fullName?: string;

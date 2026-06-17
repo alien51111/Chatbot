@@ -372,4 +372,41 @@ export class LeadsService {
 
     return { lead: formatLead(leadRow) };
   }
+
+  async deleteLead(profile: Profile, leadId: string) {
+    await this.getLead(profile, leadId);
+
+    const { error } = await this.supabase.client.from('leads').delete().eq('id', leadId);
+
+    if (error) {
+      if (isMissingRelationError(error)) {
+        throw new NotFoundException('Lead storage is not configured');
+      }
+      throw error;
+    }
+
+    return { deleted: 1 };
+  }
+
+  async deleteLeads(profile: Profile, leadIds: string[]) {
+    const uniqueIds = [...new Set(leadIds.filter(Boolean))];
+    if (uniqueIds.length === 0) {
+      return { deleted: 0 };
+    }
+
+    for (const leadId of uniqueIds) {
+      await this.getLead(profile, leadId);
+    }
+
+    const { error } = await this.supabase.client.from('leads').delete().in('id', uniqueIds);
+
+    if (error) {
+      if (isMissingRelationError(error)) {
+        throw new NotFoundException('Lead storage is not configured');
+      }
+      throw error;
+    }
+
+    return { deleted: uniqueIds.length };
+  }
 }

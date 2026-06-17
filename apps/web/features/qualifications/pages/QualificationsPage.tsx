@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import styles from "./QualificationsPage.module.css";
-import { DownloadIcon, FilterIcon, SearchIcon } from "@/components/icons";
+import { DownloadIcon, FilterIcon, SearchIcon, TrashIcon } from "@/components/icons";
 import {
   type Applicant,
   type Status,
@@ -14,6 +14,7 @@ import {
   useLeadsQuery,
   useLeadFlowAnswersQuery,
   useUpdateLeadMutation,
+  useDeleteLeadsMutation,
   mapFlowAnswerRows,
   patchToApplicantPartial,
   type UpdateLeadPayload,
@@ -29,6 +30,7 @@ import {
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import { QUAL_PERIOD_KEYS } from "@/lib/i18n/translations";
 import { QueryBoundary } from "@/features/layout";
+import PageToast from "@/features/layout/components/PageToast";
 import { usePageQuery } from "@/lib/hooks/usePageQuery";
 
 const BRAND_GREEN = "#c2cd23";
@@ -116,6 +118,14 @@ function ringSegmentPath(
   ].join(" ");
 }
 
+const DELETE_TOAST_MS = 4000;
+
+type ApplicantContextMenuState = {
+  x: number;
+  y: number;
+  leadId: string;
+};
+
 export default function QualificationsPage() {
   const { t } = useLanguage();
   const searchParams = useSearchParams();
@@ -127,7 +137,14 @@ export default function QualificationsPage() {
   });
 
   const updateLeadMutation = useUpdateLeadMutation();
+  const deleteLeadsMutation = useDeleteLeadsMutation();
   const [applicantDrafts, setApplicantDrafts] = useState<Record<string, Partial<Applicant>>>({});
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedLeadIds, setSelectedLeadIds] = useState<Set<string>>(() => new Set());
+  const [contextMenu, setContextMenu] = useState<ApplicantContextMenuState | null>(null);
+  const [deleteToast, setDeleteToast] = useState<string | null>(null);
+  const [deleteErrorToast, setDeleteErrorToast] = useState<string | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement | null>(null);
 
   const applicants = useMemo(() => {
     const rows = leadsQuery.data?.leads.map((lead, index) => mapLeadToApplicant(lead, index)) ?? [];
@@ -191,6 +208,35 @@ export default function QualificationsPage() {
     document.addEventListener("mousedown", onApplicantFilterDocClick);
     return () => document.removeEventListener("mousedown", onApplicantFilterDocClick);
   }, [applicantFiltersOpen, onApplicantFilterDocClick]);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setContextMenu(null);
+    };
+    const onPointerDown = (event: MouseEvent) => {
+      if (contextMenuRef.current?.contains(event.target as Node)) return;
+      setContextMenu(null);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [contextMenu]);
+
+  useEffect(() => {
+    if (!selectionMode) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSelectionMode(false);
+        setSelectedLeadIds(new Set());
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectionMode]);
 
   const allTimeTotals = useMemo(() => getQualificationAllTimeTotals(applicants), [applicants]);
 
@@ -369,6 +415,92 @@ export default function QualificationsPage() {
     },
     [selectedApplicant, updateLeadMutation],
   );
+
+  const exitSelectionMode = useCallback(() => {
+    setSelectionMode(false);
+    setSelectedLeadIds(new Set());
+  }, []);
+
+  const toggleLeadSelection = useCallback((leadId: string) => {
+    setSelectedLeadIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(leadId)) next.delete(leadId);
+      else next.add(leadId);
+      return next;
+    });
+  }, []);
+
+  const openApplicantContextMenu = useCallback((event: React.MouseEvent, leadId: string) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setContextMenu({ x: event.clientX, y: event.clientY, leadId });
+  }, []);
+
+  const handleContextSelect = useCallback(() => {
+    if (!contextMenu) return;
+    setSelectionMode(true);
+    setSelectedLeadIds((prev) => {
+      const next = new Set(prev);
+      next.add(contextMenu.leadId);
+      return next;
+    });
+    setContextMenu(null);
+  }, [contextMenu]);
+
+  const performDelete = useCallback(
+    async (leadIds: string[]) => {
+      const uniqueIds = [...new Set(leadIds.filter(Boolean))];
+      if (uniqueIds.length === 0) return;
+
+      try {
+        await deleteLeadsMutation.mutateAsync(uniqueIds);
+
+        if (selectedApplicant && uniqueIds.includes(selectedApplicant.leadId)) {
+          setSelectedApplicantId(null);
+        }
+
+        setApplicantDrafts((prev) => {
+          const next = { ...prev };
+          uniqueIds.forEach((id) => {
+            delete next[id];
+          });
+          return next;
+        });
+
+        setSelectedLeadIds((prev) => {
+          const next = new Set(prev);
+          uniqueIds.forEach((id) => next.delete(id));
+          if (next.size === 0) setSelectionMode(false);
+          return next;
+        });
+
+        setDeleteToast(
+          uniqueIds.length === 1
+            ? t("qual.deleteSuccess", { count: 1 })
+            : t("qual.deleteSuccessPlural", { count: uniqueIds.length }),
+        );
+      } catch {
+        setDeleteErrorToast(t("qual.deleteFailed"));
+      }
+    },
+    [deleteLeadsMutation, selectedApplicant, t],
+  );
+
+  const handleDeleteSelected = useCallback(() => {
+    void performDelete([...selectedLeadIds]);
+  }, [performDelete, selectedLeadIds]);
+
+  const handleContextDelete = useCallback(() => {
+    if (!contextMenu) return;
+    const ids =
+      selectionMode && selectedLeadIds.size > 0 ? [...selectedLeadIds] : [contextMenu.leadId];
+    setContextMenu(null);
+    void performDelete(ids);
+  }, [contextMenu, performDelete, selectedLeadIds, selectionMode]);
+
+  const contextMenuCanDelete =
+    contextMenu &&
+    (selectionMode ? selectedLeadIds.has(contextMenu.leadId) || selectedLeadIds.size > 0 : true);
 
   return (
     <div className={styles.page}>
@@ -750,6 +882,22 @@ export default function QualificationsPage() {
                     aria-label="Search applicants"
                   />
                 </div>
+                {selectionMode ? (
+                  <div className={styles.applicantToolbarActions}>
+                    <button type="button" className={styles.applicantSelectionCancel} onClick={exitSelectionMode}>
+                      {t("qual.cancelSelection")}
+                    </button>
+                    <button
+                      type="button"
+                      className={`${styles.toolbarIconBtn} ${styles.toolbarIconBtnDanger}`}
+                      onClick={handleDeleteSelected}
+                      disabled={selectedLeadIds.size === 0 || deleteLeadsMutation.isPending}
+                      aria-label={t("qual.deleteProfiles")}
+                    >
+                      <TrashIcon size={20} color="currentColor" />
+                    </button>
+                  </div>
+                ) : null}
               </div>
             </div>
 
@@ -759,18 +907,41 @@ export default function QualificationsPage() {
               aria-label="Applicant list—scroll for more"
             >
               <div className={styles.applicantList}>
-              {filteredApplicants.map((applicant) => (
+              {filteredApplicants.map((applicant) => {
+                const isDetailOpen = selectedApplicantId === applicant.id;
+                const isMultiSelected = selectedLeadIds.has(applicant.leadId);
+                return (
                 <div
                   key={applicant.id}
-                  className={`${styles.applicantRowWrap} ${selectedApplicantId === applicant.id ? styles.applicantRowWrapSelected : ""}`}
+                  className={`${styles.applicantRowWrap} ${isDetailOpen ? styles.applicantRowWrapSelected : ""}`}
+                  onContextMenu={(event) => openApplicantContextMenu(event, applicant.leadId)}
                 >
                   <button
                     type="button"
                     className={styles.applicantRow}
-                    onClick={() => openApplicantDetails(applicant.id)}
-                    aria-expanded={selectedApplicantId === applicant.id}
+                    onClick={() => {
+                      if (selectionMode) {
+                        toggleLeadSelection(applicant.leadId);
+                        return;
+                      }
+                      openApplicantDetails(applicant.id);
+                    }}
+                    aria-expanded={isDetailOpen}
+                    aria-pressed={selectionMode ? isMultiSelected : undefined}
                   >
-                    <div className={styles.avatar}>{getInitials(applicant.name)}</div>
+                    <div className={styles.applicantRowLead}>
+                      {selectionMode ? (
+                        <input
+                          type="checkbox"
+                          className={styles.applicantRowCheckbox}
+                          checked={isMultiSelected}
+                          onChange={() => toggleLeadSelection(applicant.leadId)}
+                          onClick={(event) => event.stopPropagation()}
+                          aria-label={applicant.name}
+                        />
+                      ) : null}
+                      <div className={styles.avatar}>{getInitials(applicant.name)}</div>
+                    </div>
                     <div className={styles.applicantMain}>
                       <p className={styles.applicantName}>{applicant.name}</p>
                       <p className={styles.applicantMeta}>{applicant.location}</p>
@@ -791,7 +962,8 @@ export default function QualificationsPage() {
                     </div>
                   </button>
                 </div>
-              ))}
+                );
+              })}
 
               {filteredApplicants.length === 0 && (
                 <div className={styles.emptyState}>{t("qual.noMatches")}</div>
@@ -812,6 +984,42 @@ export default function QualificationsPage() {
           onPatch={handleApplicantPatch}
         />
       ) : null}
+
+      {contextMenu ? (
+        <div
+          ref={contextMenuRef}
+          className={styles.applicantContextMenu}
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          role="menu"
+          aria-label={t("qual.contextMenuAria")}
+        >
+          <button type="button" className={styles.applicantContextMenuItem} role="menuitem" onClick={handleContextSelect}>
+            {t("qual.contextSelect")}
+          </button>
+          <button
+            type="button"
+            className={`${styles.applicantContextMenuItem} ${styles.applicantContextMenuItemDanger}`}
+            role="menuitem"
+            onClick={handleContextDelete}
+            disabled={!contextMenuCanDelete || deleteLeadsMutation.isPending}
+          >
+            {t("qual.contextDelete")}
+          </button>
+        </div>
+      ) : null}
+
+      <PageToast
+        message={deleteToast}
+        variant="success"
+        autoHideMs={DELETE_TOAST_MS}
+        onDismiss={() => setDeleteToast(null)}
+      />
+      <PageToast
+        message={deleteErrorToast}
+        variant="error"
+        autoHideMs={DELETE_TOAST_MS}
+        onDismiss={() => setDeleteErrorToast(null)}
+      />
     </div>
   );
 }

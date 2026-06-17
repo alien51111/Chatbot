@@ -271,3 +271,13 @@ export function filterMockLeads(filters?: MockLeadFilters): ApiLead[] {
     return true;
   });
 }
+
+export function deleteMockLeads(leadIds: string[]): number {
+  const ids = new Set(leadIds.filter(Boolean));
+  if (ids.size === 0) return 0;
+
+  const leads = runtimeLeads();
+  const before = leads.length;
+  mockLeadsRuntime = leads.filter((lead) => !ids.has(lead.id));
+  return before - mockLeadsRuntime.length;
+}

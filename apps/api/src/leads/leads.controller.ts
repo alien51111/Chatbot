@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { LeadsService } from './leads.service';
 import { CurrentProfile } from '../common/decorators/current-profile.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -32,5 +32,15 @@ export class LeadsController {
     @Body() body: Record<string, unknown>,
   ) {
     return this.leadsService.updateLead(profile, id, body);
+  }
+
+  @Post('bulk-delete')
+  bulkDelete(@CurrentProfile() profile: Profile, @Body() body: { ids?: string[] }) {
+    return this.leadsService.deleteLeads(profile, body.ids ?? []);
+  }
+
+  @Delete(':id')
+  deleteOne(@CurrentProfile() profile: Profile, @Param('id') id: string) {
+    return this.leadsService.deleteLead(profile, id);
   }
 }
