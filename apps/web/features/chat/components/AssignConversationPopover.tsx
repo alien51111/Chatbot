@@ -16,7 +16,54 @@ type AssignConversationPopoverProps = {
   onClose: () => void;
   searchPlaceholder?: string;
   unassignLabel?: string;
+  /** Where to anchor the menu relative to the trigger. */
+  placement?: "auto" | "bottom-start";
 };
+
+function measurePopoverBox(
+  anchor: HTMLElement,
+  menuEl: HTMLDivElement | null,
+  placement: "auto" | "bottom-start",
+): { top: number; left: number; width: number; maxListHeight?: number } {
+  const rect = anchor.getBoundingClientRect();
+  const pad = 8;
+  const gap = 6;
+  const width = Math.min(Math.max(rect.width, 240), window.innerWidth - pad * 2);
+  let left = rect.left;
+  if (left + width > window.innerWidth - pad) {
+    left = window.innerWidth - width - pad;
+  }
+  left = Math.max(pad, left);
+
+  if (placement === "bottom-start") {
+    const top = rect.bottom + gap;
+    let maxListHeight: number | undefined;
+    if (menuEl) {
+      const menuHeight = menuEl.offsetHeight;
+      const overflow = top + menuHeight - (window.innerHeight - pad);
+      if (overflow > 0) {
+        const listEl = menuEl.querySelector("[data-member-list]") as HTMLElement | null;
+        const listHeight = listEl?.offsetHeight ?? 180;
+        maxListHeight = Math.max(120, listHeight - overflow);
+      }
+    } else {
+      const estimatedHeight = 280;
+      const overflow = top + estimatedHeight - (window.innerHeight - pad);
+      if (overflow > 0) {
+        maxListHeight = Math.max(120, 220 - overflow);
+      }
+    }
+    return { top, left, width, maxListHeight };
+  }
+
+  let top = rect.bottom + gap;
+  const estimatedHeight = menuEl?.offsetHeight ?? 300;
+  if (top + estimatedHeight > window.innerHeight - pad) {
+    top = Math.max(pad, rect.top - estimatedHeight - gap);
+  }
+
+  return { top, left, width };
+}
 
 export default function AssignConversationPopover({
   open,
@@ -28,42 +75,35 @@ export default function AssignConversationPopover({
   onClose,
   searchPlaceholder = "Search team members...",
   unassignLabel = "Unassign",
+  placement = "auto",
 }: AssignConversationPopoverProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState("");
-  const [box, setBox] = useState<{ top: number; left: number; width: number } | null>(null);
+  const [box, setBox] = useState<{ top: number; left: number; width: number; maxListHeight?: number } | null>(
+    null,
+  );
 
   useLayoutEffect(() => {
-    if (!open || !anchorRef.current) return;
+    if (!open || !anchorRef.current) {
+      setBox(null);
+      return;
+    }
 
     const el = anchorRef.current;
     const measure = () => {
-      const rect = el.getBoundingClientRect();
-      const pad = 8;
-      const width = Math.min(240, window.innerWidth - pad * 2);
-      let left = rect.left;
-      if (left + width > window.innerWidth - pad) {
-        left = window.innerWidth - width - pad;
-      }
-      left = Math.max(pad, left);
-
-      let top = rect.bottom + 6;
-      const estimatedHeight = 300;
-      if (top + estimatedHeight > window.innerHeight - pad) {
-        top = Math.max(pad, rect.top - estimatedHeight - 6);
-      }
-
-      setBox({ top, left, width });
+      setBox(measurePopoverBox(el, menuRef.current, placement));
     };
 
     measure();
+    const raf = requestAnimationFrame(measure);
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
     return () => {
+      cancelAnimationFrame(raf);
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
     };
-  }, [open, anchorRef]);
+  }, [open, anchorRef, placement, search, members.length, assignedMemberId]);
 
   useEffect(() => {
     if (!open) {
@@ -106,7 +146,7 @@ export default function AssignConversationPopover({
   return createPortal(
     <div
       ref={menuRef}
-      className={styles.popover}
+      className={`${styles.popover} ${placement === "bottom-start" ? styles.popoverBottom : ""}`}
       style={{ top: box.top, left: box.left, width: box.width }}
       role="listbox"
       aria-label="Assign conversation"
@@ -123,7 +163,11 @@ export default function AssignConversationPopover({
         />
       </div>
 
-      <div className={styles.memberList}>
+      <div
+        className={styles.memberList}
+        data-member-list
+        style={box.maxListHeight ? { maxHeight: box.maxListHeight } : undefined}
+      >
         {filtered.length === 0 ? (
           <p className={styles.emptyHint}>No team members match your search.</p>
         ) : (

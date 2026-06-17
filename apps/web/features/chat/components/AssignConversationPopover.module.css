@@ -20,6 +20,22 @@
   }
 }
 
+.popoverBottom {
+  transform-origin: top left;
+  animation: assignPopoverInBottom 0.15s ease-out;
+}
+
+@keyframes assignPopoverInBottom {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .searchWrap {
   padding: var(--space-xs) var(--space-sm);
   border-bottom: 1px solid var(--content-border);

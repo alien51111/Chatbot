@@ -127,3 +127,9 @@ export class UpdateConversationDto {
   @IsOptional()
   needsAiReview?: boolean;
 }
+
+export class MarkQualificationDto {
+  @ApiProperty({ enum: ['qualified', 'not_qualified'] })
+  @IsIn(['qualified', 'not_qualified'])
+  qualificationStatus!: 'qualified' | 'not_qualified';
+}

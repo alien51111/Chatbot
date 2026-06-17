@@ -769,23 +769,120 @@ export function MessageBubble({
   );
 }
 
+export type ConversationQualificationStatus = "qualified" | "not_qualified" | null;
+
+export function QualificationActions({
+  show = false,
+  busy = false,
+  currentStatus = null,
+  variant = "toolbar",
+  onMarkQualified,
+  onMarkNotQualified,
+  className,
+}: {
+  show?: boolean;
+  busy?: boolean;
+  currentStatus?: ConversationQualificationStatus;
+  variant?: "toolbar" | "icon";
+  onMarkQualified?: () => void;
+  onMarkNotQualified?: () => void;
+  className?: string;
+}) {
+  const { t } = useLanguage();
+  const [qualMenuOpen, setQualMenuOpen] = React.useState(false);
+  const qualWrapRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!qualMenuOpen) return;
+    const close = (e: MouseEvent) => {
+      if (qualWrapRef.current?.contains(e.target as Node)) return;
+      setQualMenuOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [qualMenuOpen]);
+
+  if (!show || (!onMarkQualified && !onMarkNotQualified)) return null;
+
+  const wrapperClass =
+    variant === "icon" ? styles.replyQualWrapper : styles.qualToolbarWrapper;
+  const menuClass = variant === "icon" ? `${styles.qualMenu} ${styles.qualMenuUp}` : styles.qualMenu;
+
+  return (
+    <div className={`${wrapperClass} ${className ?? ""}`} ref={qualWrapRef}>
+      <button
+        type="button"
+        className={variant === "icon" ? styles.replyIconBtn : styles.qualToolbarBtn}
+        aria-expanded={qualMenuOpen}
+        aria-haspopup="menu"
+        title={variant === "icon" ? t("nav.qualifications") : undefined}
+        disabled={busy}
+        onClick={() => setQualMenuOpen((open) => !open)}
+      >
+        {variant === "icon" ? <QualificationsIcon size={18} /> : t("qual.actionButton")}
+      </button>
+      {qualMenuOpen ? (
+        <div className={menuClass}>
+          <button
+            type="button"
+            className={`${styles.qualActionBtn} ${currentStatus === "qualified" ? styles.qualActionBtnSelected : ""}`}
+            disabled={busy}
+            onClick={() => {
+              onMarkQualified?.();
+              setQualMenuOpen(false);
+            }}
+          >
+            <span className={styles.qualActionCheck} aria-hidden>
+              {currentStatus === "qualified" ? "✓" : ""}
+            </span>
+            {t("qual.markQualified")}
+          </button>
+          <button
+            type="button"
+            className={`${styles.qualActionBtn} ${styles.qualActionBtnDanger} ${currentStatus === "not_qualified" ? styles.qualActionBtnSelectedDanger : ""}`}
+            disabled={busy}
+            onClick={() => {
+              onMarkNotQualified?.();
+              setQualMenuOpen(false);
+            }}
+          >
+            <span className={`${styles.qualActionCheck} ${styles.qualActionCheckDanger}`} aria-hidden>
+              {currentStatus === "not_qualified" ? "✓" : ""}
+            </span>
+            {t("qual.markNotQualified")}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function ReplyBox({
   onSend,
   disabled = false,
   placeholder = "Send your message…",
   showAdminInternalToggle = false,
   showAdminHoverHints = false,
+  showQualificationActions = false,
+  qualificationCurrentStatus = null,
+  onMarkQualified,
+  onMarkNotQualified,
+  qualificationBusy = false,
 }: {
   onSend?: (payload: { text: string; attachments: ReplyAttachmentPayload[]; internalOnly?: boolean }) => void;
   disabled?: boolean;
   placeholder?: string;
   showAdminInternalToggle?: boolean;
   showAdminHoverHints?: boolean;
+  showQualificationActions?: boolean;
+  qualificationCurrentStatus?: ConversationQualificationStatus;
+  onMarkQualified?: () => void;
+  onMarkNotQualified?: () => void;
+  qualificationBusy?: boolean;
 }) {
   const { t } = useLanguage();
   const [text, setText] = React.useState("");
   const [emojiOpen, setEmojiOpen] = React.useState(false);
-  const [qualMenuOpen, setQualMenuOpen] = React.useState(false);
   const [savedOpen, setSavedOpen] = React.useState(false);
   const [savedAddOpen, setSavedAddOpen] = React.useState(false);
   const [savedReplies, setSavedReplies] = React.useState<SavedReply[]>(DEFAULT_SAVED_REPLIES);
@@ -939,7 +1036,6 @@ export function ReplyBox({
       if (a.url.startsWith("blob:")) URL.revokeObjectURL(a.url);
     });
     setAttachments([]);
-    setQualMenuOpen(false);
     setEmojiOpen(false);
     setSavedOpen(false);
     setSavedAddOpen(false);
@@ -1035,7 +1131,6 @@ export function ReplyBox({
             aria-expanded={savedOpen}
             onClick={(e) => {
               e.stopPropagation();
-              setQualMenuOpen(false);
               setSavedOpen((o) => !o);
               setEmojiOpen(false);
               if (savedOpen) setSavedAddOpen(false);
@@ -1123,21 +1218,14 @@ export function ReplyBox({
         <button type="button" className={styles.replyIconBtn} title="Attach file" onClick={() => fileInputRef.current?.click()}>
           <AttachmentIcon size={18} />
         </button>
-        <div className={styles.replyQualWrapper}>
-          <button type="button" className={styles.replyIconBtn} title="Qualification" onClick={() => { setSavedOpen(false); setSavedAddOpen(false); setQualMenuOpen(!qualMenuOpen); }}>
-            <QualificationsIcon size={18} />
-          </button>
-          {qualMenuOpen ? (
-            <div className={styles.qualMenu}>
-              <button type="button" className={styles.qualActionBtn}>
-                Mark Qualified
-              </button>
-              <button type="button" className={`${styles.qualActionBtn} ${styles.qualActionBtnDanger}`}>
-                Mark Not Qualified
-              </button>
-            </div>
-          ) : null}
-        </div>
+        <QualificationActions
+          show={showQualificationActions}
+          variant="icon"
+          busy={qualificationBusy}
+          currentStatus={qualificationCurrentStatus}
+          onMarkQualified={onMarkQualified}
+          onMarkNotQualified={onMarkNotQualified}
+        />
       </div>
       </div>
     </div>

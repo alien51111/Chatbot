@@ -216,4 +216,53 @@ export function useUpdateLeadMutation() {
   });
 }
 
+export type UpsertQualificationFromConversationPayload = {
+  qualificationStatus: "qualified" | "not_qualified";
+  fullName?: string;
+  phone?: string | null;
+  channel?: string;
+};
+
+export async function upsertQualificationFromConversation(
+  conversationId: string,
+  payload: UpsertQualificationFromConversationPayload,
+): Promise<{ lead: ApiLead }> {
+  if (isMockDataEnabled()) {
+    const { upsertMockLeadFromConversation } = await import("@/lib/mockData/mockLeads");
+    return {
+      lead: upsertMockLeadFromConversation(conversationId, payload.qualificationStatus, {
+        fullName: payload.fullName,
+        phone: payload.phone,
+        channel: payload.channel,
+      }),
+    };
+  }
+
+  if (!isApiEnabled()) {
+    throw new Error("API is not configured");
+  }
+
+  return apiFetch(`/conversations/${conversationId}/qualification`, {
+    method: "POST",
+    body: JSON.stringify({ qualificationStatus: payload.qualificationStatus }),
+  });
+}
+
+export function useUpsertQualificationFromConversationMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      conversationId,
+      payload,
+    }: {
+      conversationId: string;
+      payload: UpsertQualificationFromConversationPayload;
+    }) => upsertQualificationFromConversation(conversationId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.qualifications.all });
+    },
+  });
+}
+
 export { isApiEnabled as isQualificationsApiEnabled };

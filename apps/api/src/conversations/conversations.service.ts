@@ -15,6 +15,7 @@ import { SocketEventsService } from '../socket/socket-events.service';
 import { IntegrationsService } from '../modules/v1/integrations/integrations.service';
 import { NOTIFICATION_TYPES } from '../common/constants/notification-types';
 import { NotificationsService } from '../modules/v1/notifications/notifications.service';
+import { LeadsService } from '../leads/leads.service';
 
 const CONVERSATION_SELECT = `
   id, channel, source, customer_name, customer_ref, status, priority, tags,
@@ -83,6 +84,7 @@ export class ConversationsService {
     private readonly config: ConfigService,
     private readonly integrations: IntegrationsService,
     private readonly notifications: NotificationsService,
+    private readonly leadsService: LeadsService,
     @InjectQueue(QUEUE_NAMES.OUTBOUND) private readonly outboundQueue: Queue,
   ) {}
 
@@ -813,5 +815,29 @@ export class ConversationsService {
     });
 
     return result;
+  }
+
+  async markQualification(
+    profile: Profile,
+    conversationId: string,
+    qualificationStatus: 'qualified' | 'not_qualified',
+  ) {
+    await this.access.assertAccess(profile, conversationId);
+
+    const { data: conversation, error } = await this.supabase.client
+      .from('conversations')
+      .select('id, channel, customer_name, customer_ref, company_id')
+      .eq('id', conversationId)
+      .single();
+
+    if (error || !conversation) {
+      throw new NotFoundException('Conversation not found');
+    }
+
+    return this.leadsService.upsertQualificationFromConversation(
+      profile,
+      conversation,
+      qualificationStatus,
+    );
   }
 }

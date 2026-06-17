@@ -1312,12 +1312,40 @@
   display: flex;
 }
 
+.qualToolbarWrapper {
+  position: relative;
+  display: flex;
+}
+
+.qualToolbarBtn {
+  padding: 8px 16px;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--content-border);
+  background: var(--content-bg-card);
+  color: var(--text-primary);
+  transition: all var(--transition-fast);
+  font-family: var(--font-family);
+  white-space: nowrap;
+}
+
+.qualToolbarBtn:hover:not(:disabled) {
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+}
+
+.qualToolbarBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .qualMenu {
   position: absolute;
-  bottom: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  margin-bottom: var(--space-sm);
+  top: 100%;
+  left: 0;
+  margin-top: var(--space-xs);
   background: var(--content-bg-card);
   border: 1px solid var(--content-border);
   border-radius: var(--radius-md);
@@ -1325,15 +1353,27 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
-  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
-  z-index: 10;
-  min-width: 140px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  z-index: 20;
+  min-width: 180px;
+}
+
+.qualMenuUp {
+  top: auto;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 0;
+  margin-bottom: var(--space-sm);
 }
 
 .qualActionBtn {
-  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 8px 12px;
   border-radius: var(--radius-sm);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   font-weight: 500;
   cursor: pointer;
   border: 1px solid transparent;
@@ -1343,13 +1383,35 @@
   text-align: left;
 }
 
+.qualActionCheck {
+  width: 14px;
+  flex-shrink: 0;
+  color: var(--brand-primary);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.qualActionCheckDanger {
+  color: var(--status-not-qualified, #ef5350);
+}
+
+.qualActionBtnSelected {
+  background: rgba(194, 205, 35, 0.1);
+  color: var(--brand-primary);
+}
+
+.qualActionBtnSelectedDanger {
+  background: rgba(239, 83, 80, 0.08);
+  color: var(--status-not-qualified, #ef5350);
+}
+
 .qualActionBtn:hover {
   background: rgba(194, 205, 35, 0.08);
   color: var(--brand-primary);
 }
 
 .qualActionBtnDanger:hover {
-  background: rgba(239, 83, 80, 0.08); /* fallback hex for not-qualified */
+  background: rgba(239, 83, 80, 0.08);
   color: var(--status-not-qualified, #EF5350);
 }
 

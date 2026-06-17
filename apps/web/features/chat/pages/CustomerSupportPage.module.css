@@ -657,6 +657,14 @@
 }
 
 /* ── Message Thread ── */
+.qualFlash {
+  margin: 0 var(--space-lg);
+  padding-top: var(--space-sm);
+  font-size: var(--font-size-xs);
+  color: var(--status-qualified, #4caf50);
+  font-weight: 600;
+}
+
 .messageThread {
   flex: 1;
   min-height: 0;

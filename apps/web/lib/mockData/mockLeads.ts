@@ -1,5 +1,5 @@
 import type { ApiLead } from "@/features/qualifications/services/qualificationsApi";
-import { MOCK_CONVERSATION_IDS } from "./mockConversations";
+import { MOCK_CONVERSATION_IDS, MOCK_CONVERSATIONS } from "./mockConversations";
 import { daysAgo, hoursAgo, minutesAgo } from "./shared";
 
 /**
@@ -185,13 +185,81 @@ export const MOCK_LEADS: ApiLead[] = [
   },
 ];
 
+let mockLeadsRuntime: ApiLead[] | null = null;
+
+function runtimeLeads(): ApiLead[] {
+  if (!mockLeadsRuntime) mockLeadsRuntime = [...MOCK_LEADS];
+  return mockLeadsRuntime;
+}
+
+export type UpsertMockLeadInput = {
+  fullName?: string;
+  phone?: string | null;
+  channel?: string;
+};
+
+export function upsertMockLeadFromConversation(
+  conversationId: string,
+  qualificationStatus: "qualified" | "not_qualified",
+  overrides?: UpsertMockLeadInput,
+): ApiLead {
+  const leads = runtimeLeads();
+  const conv = MOCK_CONVERSATIONS.find((c) => c.id === conversationId);
+  const fullName = overrides?.fullName?.trim() || conv?.customerName?.trim() || "Unknown";
+  const phone = overrides?.phone ?? conv?.customerRef ?? null;
+  const channel = (overrides?.channel ?? conv?.channel ?? "whatsapp").toLowerCase();
+  const now = new Date().toISOString();
+
+  const existingIdx = leads.findIndex((lead) => lead.conversationId === conversationId);
+  if (existingIdx >= 0) {
+    const updated: ApiLead = {
+      ...leads[existingIdx]!,
+      fullName,
+      phone,
+      channel,
+      qualificationStatus,
+      updatedAt: now,
+      metadata: {
+        ...(leads[existingIdx]!.metadata ?? {}),
+        markedFromInbox: true,
+      },
+    };
+    leads[existingIdx] = updated;
+    return updated;
+  }
+
+  const newLead: ApiLead = {
+    id: `mock-lead-${Date.now()}`,
+    conversationId,
+    referenceCode: `VT-${Date.now().toString(36).toUpperCase()}`,
+    fullName,
+    phone,
+    email: null,
+    location: null,
+    branch: null,
+    region: null,
+    channel,
+    qualificationStatus,
+    loanType: null,
+    loanAmountIqd: null,
+    loanOfferAccepted: false,
+    criteria: {},
+    metadata: { markedFromInbox: true },
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  leads.unshift(newLead);
+  return newLead;
+}
+
 export type MockLeadFilters = {
   qualificationStatus?: string;
   search?: string;
 };
 
 export function filterMockLeads(filters?: MockLeadFilters): ApiLead[] {
-  return MOCK_LEADS.filter((lead) => {
+  return runtimeLeads().filter((lead) => {
     if (filters?.qualificationStatus && lead.qualificationStatus !== filters.qualificationStatus) {
       return false;
     }

@@ -5,12 +5,27 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { SupabaseService } from '../config/supabase.service';
+import { NOTIFICATION_TYPES } from '../common/constants/notification-types';
 import { ROLES } from '../common/constants/roles';
 import { isMissingRelationError } from '../common/helpers/supabase-errors';
 import { Profile } from '../common/types/profile.types';
+import { NotificationsService } from '../modules/v1/notifications/notifications.service';
 
 const QUALIFICATION_STATUSES = new Set(['qualified', 'not_qualified', 'pending']);
 const CHANNEL_TYPES = new Set(['whatsapp', 'facebook', 'instagram', 'website', 'app']);
+
+function referenceCode(): string {
+  return `VIT-${Date.now().toString(36).toUpperCase()}`;
+}
+
+function mapConversationChannel(channel: string): string {
+  const normalized = channel.trim().toLowerCase();
+  if (CHANNEL_TYPES.has(normalized)) return normalized;
+  if (normalized.includes('whatsapp')) return 'whatsapp';
+  if (normalized.includes('facebook') || normalized.includes('messenger')) return 'facebook';
+  if (normalized.includes('instagram')) return 'instagram';
+  return 'app';
+}
 
 function parsePagination(query: Record<string, string>) {
   const limit = Math.min(Math.max(Number(query.limit ?? 50), 1), 100);
@@ -47,7 +62,10 @@ function formatLead(row: Record<string, any>) {
 export class LeadsService {
   private readonly logger = new Logger(LeadsService.name);
 
-  constructor(private readonly supabase: SupabaseService) {}
+  constructor(
+    private readonly supabase: SupabaseService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   async listLeads(profile: Profile, query: Record<string, string>) {
     const { limit, offset } = parsePagination(query);
@@ -233,5 +251,125 @@ export class LeadsService {
     }
 
     return { lead: formatLead(data), previous: existing.lead };
+  }
+
+  async upsertQualificationFromConversation(
+    profile: Profile,
+    conversation: {
+      id: string;
+      channel: string;
+      customer_name?: string | null;
+      customer_ref?: string | null;
+      company_id?: string | null;
+    },
+    qualificationStatus: 'qualified' | 'not_qualified',
+  ) {
+    if (!QUALIFICATION_STATUSES.has(qualificationStatus)) {
+      throw new ForbiddenException('Invalid qualification status');
+    }
+
+    const fullName = conversation.customer_name?.trim() || 'Unknown';
+    const phone = conversation.customer_ref?.trim() || null;
+    const channel = mapConversationChannel(conversation.channel);
+    const now = new Date().toISOString();
+    const companyId = conversation.company_id ?? null;
+
+    const { data: existing, error: existingError } = await this.supabase.client
+      .from('leads')
+      .select('id, reference_code, region, qualification_status')
+      .eq('conversation_id', conversation.id)
+      .maybeSingle();
+
+    if (existingError && !isMissingRelationError(existingError)) {
+      throw existingError;
+    }
+
+    const leadPatch: Record<string, unknown> = {
+      conversation_id: conversation.id,
+      full_name: fullName,
+      phone,
+      channel,
+      qualification_status: qualificationStatus,
+      qualified_by: profile.id,
+      qualified_at: now,
+      metadata: { markedFromInbox: true },
+    };
+
+    if (companyId) {
+      leadPatch.company_id = companyId;
+    }
+
+    let leadId: string;
+    let region: string | null = null;
+    let isNew = false;
+
+    if (existing?.id) {
+      const { data, error } = await this.supabase.client
+        .from('leads')
+        .update(leadPatch)
+        .eq('id', existing.id)
+        .select('id, region')
+        .single();
+
+      if (error || !data) {
+        if (isMissingRelationError(error)) {
+          throw new NotFoundException('Lead storage is not configured');
+        }
+        throw error ?? new NotFoundException('Failed to update lead');
+      }
+
+      leadId = String(data.id);
+      region = (data.region as string | null) ?? null;
+    } else {
+      isNew = true;
+      const { data, error } = await this.supabase.client
+        .from('leads')
+        .insert({
+          ...leadPatch,
+          reference_code: referenceCode(),
+        })
+        .select('id, region')
+        .single();
+
+      if (error || !data) {
+        if (isMissingRelationError(error)) {
+          throw new NotFoundException('Lead storage is not configured');
+        }
+        throw error ?? new NotFoundException('Failed to create lead');
+      }
+
+      leadId = String(data.id);
+      region = (data.region as string | null) ?? null;
+    }
+
+    if (companyId) {
+      const notificationType = isNew
+        ? NOTIFICATION_TYPES.LEAD_NEW
+        : qualificationStatus === 'qualified'
+          ? NOTIFICATION_TYPES.LEAD_QUALIFIED
+          : NOTIFICATION_TYPES.LEAD_NOT_QUALIFIED;
+
+      await this.notifications.notifyLoanOfficersForLead(companyId, {
+        type: notificationType,
+        fullName,
+        leadId,
+        conversationId: conversation.id,
+        channel,
+        region,
+        qualificationStatus,
+      });
+    }
+
+    const { data: leadRow, error: leadError } = await this.supabase.client
+      .from('leads')
+      .select('*')
+      .eq('id', leadId)
+      .single();
+
+    if (leadError || !leadRow) {
+      throw leadError ?? new NotFoundException('Lead not found after upsert');
+    }
+
+    return { lead: formatLead(leadRow) };
   }
 }

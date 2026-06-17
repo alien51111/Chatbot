@@ -14,7 +14,7 @@ import ChatLayout, {
   type SupportConversationMenuAction,
 } from "@/features/chat/components/ChatLayout";
 import AssignConversationPopover from "@/features/chat/components/AssignConversationPopover";
-import { useCanAssignConversations } from "@/features/auth/hooks/useFeatureAccess";
+import { useCanAssignConversations, useHasFeature } from "@/features/auth/hooks/useFeatureAccess";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { useCompanySettings } from "@/lib/context/CompanySettingsContext";
 import { formatRoleLabel, memberInitials } from "@/lib/roleLabels";
@@ -33,6 +33,8 @@ import { useMessagesQuery, useSendMessageMutation } from "@/features/chat/servic
 import { mapConversationToPlatform, supportStatusToApiStatus } from "@/features/chat/services/mapConversationToPlatform";
 import { buildSupportThread } from "@/features/chat/services/mapMessagesToThread";
 import { buildTeamByProfileId } from "@/features/chat/services/resolveAgentMessageLabel";
+import { useUpsertQualificationFromConversationMutation, useLeadsQuery } from "@/features/qualifications/services/qualificationsApi";
+import type { ConversationQualificationStatus } from "@/features/chat/components/ChatLayout";
 import {
   MoreIcon,
   UsersIcon,
@@ -168,6 +170,9 @@ function CustomerSupportPageContent() {
   const { workspaceTimezone } = useCompanySettings();
   const queryClient = useQueryClient();
   const canAssignConversations = useCanAssignConversations();
+  const canViewQualifications = useHasFeature("viewQualifications");
+  const upsertQualificationMutation = useUpsertQualificationFromConversationMutation();
+  const leadsQuery = useLeadsQuery({ limit: 200 });
   const currentUser = useAuthStore((state) => state.user);
   const currentUserId = currentUser?.id;
   const currentUserRole = currentUser?.role;
@@ -537,6 +542,7 @@ function CustomerSupportPageContent() {
   );
 
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+  const [qualFlash, setQualFlash] = useState<string | null>(null);
   const [emptyTrashModalOpen, setEmptyTrashModalOpen] = useState(false);
 
   useEffect(() => {
@@ -562,6 +568,43 @@ function CustomerSupportPageContent() {
     return undefined;
   }, [selectedId, activeListQuery.data?.conversations, inboxQuery.data?.conversations, trashQuery.data?.conversations]);
 
+  const markQualification = useCallback(
+    (qualificationStatus: "qualified" | "not_qualified") => {
+      if (!selectedId || !selectedApiConversation) return;
+      upsertQualificationMutation.mutate(
+        {
+          conversationId: selectedId,
+          payload: {
+            qualificationStatus,
+            fullName: selectedApiConversation.customerName,
+            phone: selectedApiConversation.customerRef,
+            channel: selectedApiConversation.channel,
+          },
+        },
+        {
+          onSuccess: () => {
+            setQualFlash(
+              qualificationStatus === "qualified" ? t("qual.markedQualified") : t("qual.markedNotQualified"),
+            );
+            window.setTimeout(() => setQualFlash(null), 2200);
+          },
+          onError: (error) => {
+            setPageError(getApiErrorMessage(error, t("qual.markFailed")));
+          },
+        },
+      );
+    },
+    [selectedId, selectedApiConversation, upsertQualificationMutation, t],
+  );
+
+  const currentQualificationStatus = useMemo((): ConversationQualificationStatus => {
+    if (!selectedId || !canViewQualifications) return null;
+    const lead = leadsQuery.data?.leads.find((row) => row.conversationId === selectedId);
+    if (lead?.qualificationStatus === "qualified") return "qualified";
+    if (lead?.qualificationStatus === "not_qualified") return "not_qualified";
+    return null;
+  }, [selectedId, canViewQualifications, leadsQuery.data?.leads]);
+
   const teamByProfileId = useMemo(
     () => buildTeamByProfileId(teamMembers, currentUser),
     [teamMembers, currentUser],
@@ -576,6 +619,7 @@ function CustomerSupportPageContent() {
       {
         teamByProfileId,
         notAssignedLabel: t("support.agentNotAssigned"),
+        aiAgentLabel: t("support.aiAgentLabel"),
       },
     );
   }, [selectedId, selectedApiConversation, messagesQuery.data?.messages, workspaceTimezone, teamByProfileId, t]);
@@ -1098,6 +1142,8 @@ function CustomerSupportPageContent() {
           </div>
         ) : null}
 
+        {qualFlash ? <p className={styles.qualFlash}>{qualFlash}</p> : null}
+
         <div className={styles.messageThread}>
           {visibleThreadMessages.map((m, i) => (
             <MessageBubble
@@ -1122,6 +1168,11 @@ function CustomerSupportPageContent() {
           disabled={!selectedId}
           showAdminInternalToggle={isAdminView}
           showAdminHoverHints={isAdminView}
+          showQualificationActions={canViewQualifications}
+          qualificationCurrentStatus={currentQualificationStatus}
+          onMarkQualified={() => markQualification("qualified")}
+          onMarkNotQualified={() => markQualification("not_qualified")}
+          qualificationBusy={upsertQualificationMutation.isPending}
         />
       </>
     ) : (

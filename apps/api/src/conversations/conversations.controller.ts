@@ -23,6 +23,7 @@ import {
   EscalateConversationDto,
   TransferConversationDto,
   UpdateConversationDto,
+  MarkQualificationDto,
 } from './dto/conversation.dto';
 
 @ApiTags('Conversations')
@@ -160,5 +161,16 @@ export class ConversationsController {
       body.agentId,
       body.note,
     );
+  }
+
+  @Post(':id/qualification')
+  @Permissions(PERMISSIONS.CONVERSATIONS_WRITE)
+  @ApiOperation({ summary: 'Mark conversation client as qualified or not qualified' })
+  markQualification(
+    @CurrentProfile() profile: Profile,
+    @Param('id') id: string,
+    @Body() body: MarkQualificationDto,
+  ) {
+    return this.conversationsService.markQualification(profile, id, body.qualificationStatus);
   }
 }

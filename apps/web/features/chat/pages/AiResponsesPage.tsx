@@ -11,11 +11,14 @@ import ChatLayout, {
   ChatHeader,
   MessageBubble,
   ReplyBox,
+  QualificationActions,
   type ChatMobilePanel,
   type SupportConversationMenuAction,
+  type ConversationQualificationStatus,
 } from "@/features/chat/components/ChatLayout";
 import AssignConversationPopover from "@/features/chat/components/AssignConversationPopover";
 import PageToast from "@/features/layout/components/PageToast";
+import { useHasFeature } from "@/features/auth/hooks/useFeatureAccess";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { memberInitials } from "@/lib/roleLabels";
 import {
@@ -85,6 +88,7 @@ import { useIsNarrowMobile } from "@/hooks/useIsNarrowMobile";
 import { QueryBoundary } from "@/features/layout";
 import { usePageQuery } from "@/lib/hooks/usePageQuery";
 import { getApiErrorMessage } from "@/services/api/client";
+import { useUpsertQualificationFromConversationMutation, useLeadsQuery } from "@/features/qualifications/services/qualificationsApi";
 
 const CONTENT_TYPE_OPTIONS: KnowledgeContentType[] = ["FAQ", "Company Profile", "Workflow", "Other"];
 const DATA_FORMAT_OPTIONS: KnowledgeDataFormat[] = ["JSON", "Plain Text", "Structured Form", "Free Text"];
@@ -255,7 +259,11 @@ export default function AIResponsesPage() {
   const [pendingDeleteDatasetId, setPendingDeleteDatasetId] = useState<string | null>(null);
   const datasetContextMenuRef = useRef<HTMLDivElement | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [qualFlash, setQualFlash] = useState<string | null>(null);
   const [replyEnabled, setReplyEnabled] = useState(false);
+  const canViewQualifications = useHasFeature("viewQualifications");
+  const upsertQualificationMutation = useUpsertQualificationFromConversationMutation();
+  const leadsQuery = useLeadsQuery({ limit: 200 });
 
   const [menuFilter, setMenuFilter] = useState<AiMenuFilter>("all");
   const [channelFilter, setChannelFilter] = useState<InboxChannelFilter>("all");
@@ -503,6 +511,52 @@ export default function AIResponsesPage() {
     trashQuery.data?.conversations,
   ]);
 
+  const markQualification = useCallback(
+    (qualificationStatus: "qualified" | "not_qualified") => {
+      if (!selectedId || !selectedApiConversation) return;
+      upsertQualificationMutation.mutate(
+        {
+          conversationId: selectedId,
+          payload: {
+            qualificationStatus,
+            fullName: selectedApiConversation.customerName,
+            phone: selectedApiConversation.customerRef,
+            channel: selectedApiConversation.channel,
+          },
+        },
+        {
+          onSuccess: () => {
+            setQualFlash(
+              qualificationStatus === "qualified" ? t("qual.markedQualified") : t("qual.markedNotQualified"),
+            );
+            window.setTimeout(() => setQualFlash(null), 2200);
+          },
+          onError: (error) => {
+            setPageError(getApiErrorMessage(error, t("qual.markFailed")));
+          },
+        },
+      );
+    },
+    [selectedId, selectedApiConversation, upsertQualificationMutation, t],
+  );
+
+  const currentQualificationStatus = useMemo((): ConversationQualificationStatus => {
+    if (!selectedId || !canViewQualifications) return null;
+    const lead = leadsQuery.data?.leads.find((row) => row.conversationId === selectedId);
+    if (lead?.qualificationStatus === "qualified") return "qualified";
+    if (lead?.qualificationStatus === "not_qualified") return "not_qualified";
+    return null;
+  }, [selectedId, canViewQualifications, leadsQuery.data?.leads]);
+
+  const qualificationActionProps = {
+    show: canViewQualifications,
+    busy: upsertQualificationMutation.isPending,
+    currentStatus: currentQualificationStatus,
+    variant: "toolbar" as const,
+    onMarkQualified: () => markQualification("qualified"),
+    onMarkNotQualified: () => markQualification("not_qualified"),
+  };
+
   const isEscalatedToSupport =
     Boolean(selectedApiConversation?.source === "support" || selectedApiConversation?.isEscalated);
 
@@ -513,9 +567,10 @@ export default function AIResponsesPage() {
       return buildSupportThread(selectedApiConversation, messages, workspaceTimezone, {
         teamByProfileId,
         notAssignedLabel: t("support.agentNotAssigned"),
+        aiAgentLabel: t("support.aiAgentLabel"),
       });
     }
-    return buildAiReviewThread(selectedApiConversation, messages, workspaceTimezone);
+    return buildAiReviewThread(selectedApiConversation, messages, workspaceTimezone, t("support.aiAgentLabel"));
   }, [
     selectedId,
     selectedApiConversation,
@@ -1156,6 +1211,30 @@ export default function AIResponsesPage() {
   const canReplyInThread = replyEnabled && !selectedInTrash;
   const assignedAgentId = selectedApiConversation?.assignedAgentId ?? activeRow?.assignedAgentId;
 
+  const renderActionButtonRow = () => (
+    <div className={styles.escalateActionsRow}>
+      <button
+        ref={escalateTriggerRef}
+        type="button"
+        className={styles.primaryBtn}
+        aria-expanded={escalateMenuOpen}
+        aria-haspopup="listbox"
+        onClick={() => setEscalateMenuOpen((v) => !v)}
+        disabled={escalateMutation.isPending || assignMutation.isPending}
+      >
+        {isEscalatedToSupport && assignedAgentId
+          ? t("support.reassign")
+          : t("ai.escalateToSupport")}
+      </button>
+      {!replyEnabled ? (
+        <button type="button" className={styles.secondaryBtn} onClick={handleReplyMyself}>
+          {t("ai.replyMyself")}
+        </button>
+      ) : null}
+      <QualificationActions {...qualificationActionProps} />
+    </div>
+  );
+
   const renderEscalateActions = () => (
     <>
       {isEscalatedToSupport ? (
@@ -1170,29 +1249,11 @@ export default function AIResponsesPage() {
           </button>
         </p>
       ) : null}
-      <div className={styles.escalateActionsRow}>
-        <button
-          ref={escalateTriggerRef}
-          type="button"
-          className={styles.primaryBtn}
-          aria-expanded={escalateMenuOpen}
-          aria-haspopup="listbox"
-          onClick={() => setEscalateMenuOpen((v) => !v)}
-          disabled={escalateMutation.isPending || assignMutation.isPending}
-        >
-          {isEscalatedToSupport && assignedAgentId
-            ? t("support.reassign")
-            : t("ai.escalateToSupport")}
-        </button>
-        {!replyEnabled ? (
-          <button type="button" className={styles.secondaryBtn} onClick={handleReplyMyself}>
-            {t("ai.replyMyself")}
-          </button>
-        ) : null}
-      </div>
+      {renderActionButtonRow()}
       <AssignConversationPopover
         open={escalateMenuOpen}
         anchorRef={escalateTriggerRef}
+        placement="bottom-start"
         members={supportAgents}
         assignedMemberId={assignedAgentId}
         searchPlaceholder={t("support.searchTeamMembers")}
@@ -1206,6 +1267,7 @@ export default function AIResponsesPage() {
           {t("ai.openingSupport", { agent: escalateFlash })}
         </p>
       ) : null}
+      {qualFlash ? <p className={styles.escalateFlash}>{qualFlash}</p> : null}
     </>
   );
 
@@ -1318,7 +1380,7 @@ export default function AIResponsesPage() {
               text={m.text}
               time={m.time}
               isAgent={m.isAgent}
-              agentLabel={"agentLabel" in m ? m.agentLabel : m.isAgent ? "AI" : undefined}
+              agentLabel={"agentLabel" in m ? m.agentLabel : undefined}
               avatarUrl={m.avatarUrl}
               attachmentUrl={"attachmentUrl" in m ? m.attachmentUrl : undefined}
               attachmentKind={"attachmentKind" in m ? m.attachmentKind : undefined}
@@ -1330,14 +1392,30 @@ export default function AIResponsesPage() {
         )}
       </div>
 
-      {canReplyInThread ? (
-        <ReplyBox
-          onSend={(payload) => selectedId && sendReply(selectedId, payload)}
-          disabled={!selectedId}
-          showAdminInternalToggle={isAdminView}
-          showAdminHoverHints={isAdminView}
+      <div className={styles.transcriptActionsFooter}>
+        {renderActionButtonRow()}
+        <AssignConversationPopover
+          open={escalateMenuOpen}
+          anchorRef={escalateTriggerRef}
+          placement="bottom-start"
+          members={supportAgents}
+          assignedMemberId={assignedAgentId}
+          searchPlaceholder={t("support.searchTeamMembers")}
+          unassignLabel={t("support.unassign")}
+          onClose={() => setEscalateMenuOpen(false)}
+          onSelect={handleEscalateToAgent}
+          onUnassign={handleUnassignEscalation}
         />
-      ) : null}
+        {qualFlash ? <p className={styles.escalateFlash}>{qualFlash}</p> : null}
+        {canReplyInThread ? (
+          <ReplyBox
+            onSend={(payload) => selectedId && sendReply(selectedId, payload)}
+            disabled={!selectedId}
+            showAdminInternalToggle={isAdminView}
+            showAdminHoverHints={isAdminView}
+          />
+        ) : null}
+      </div>
     </div>
   );
 

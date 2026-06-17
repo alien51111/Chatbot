@@ -7,16 +7,21 @@ import { resolveAgentMessageLabel, type TeamProfileLookup } from "./resolveAgent
 export type BuildSupportThreadOptions = {
   teamByProfileId: Map<string, TeamProfileLookup>;
   notAssignedLabel: string;
+  aiAgentLabel: string;
 };
 
 function mapMessageToThreadMessage(
   msg: ApiMessage,
   customerName: string,
   conversationAssignedAgentId: string | null | undefined,
+  conversationAvatarUrl: string,
   labelContext: BuildSupportThreadOptions | undefined,
   timeZone?: string,
 ): ThreadMessage {
-  const isAgent = msg.senderType === "agent" || msg.senderType === "system";
+  const isAi = msg.senderType === "ai";
+  const isHumanAgent = msg.senderType === "agent";
+  const isSystem = msg.senderType === "system";
+  const isAgent = isAi || isHumanAgent || isSystem;
   const attachmentKind =
     msg.contentType === "image"
       ? "image"
@@ -24,15 +29,17 @@ function mapMessageToThreadMessage(
         ? "file"
         : undefined;
 
-  const agentLabel =
-    isAgent && msg.senderType === "agent" && labelContext
-      ? resolveAgentMessageLabel(
-          msg,
-          conversationAssignedAgentId,
-          labelContext.teamByProfileId,
-          labelContext.notAssignedLabel,
-        )
-      : undefined;
+  let agentLabel: string | undefined;
+  if (isAi && labelContext) {
+    agentLabel = labelContext.aiAgentLabel;
+  } else if (isHumanAgent && labelContext) {
+    agentLabel = resolveAgentMessageLabel(
+      msg,
+      conversationAssignedAgentId,
+      labelContext.teamByProfileId,
+      labelContext.notAssignedLabel,
+    );
+  }
 
   return {
     sender: isAgent ? "You" : customerName,
@@ -40,6 +47,7 @@ function mapMessageToThreadMessage(
     time: formatTimeInTimeZone(msg.sentAt ?? msg.receivedAt ?? msg.createdAt, timeZone),
     isAgent,
     agentLabel,
+    avatarUrl: isAgent ? undefined : conversationAvatarUrl,
     internalOnly: msg.metadata?.internalOnly === true,
     attachmentUrl: msg.mediaUrl ?? undefined,
     attachmentKind,
@@ -57,14 +65,22 @@ export function buildSupportThread(
   labelContext?: BuildSupportThreadOptions,
 ): SupportThread {
   const customerName = conversation.customerName?.trim() || "Customer";
+  const avatarUrl = `https://i.pravatar.cc/150?u=${encodeURIComponent(conversation.id)}`;
 
   return {
     phone: conversation.customerRef ?? "—",
     ticketId: conversation.customerRef ?? conversation.id.slice(0, 8).toUpperCase(),
-    avatarUrl: `https://i.pravatar.cc/150?u=${encodeURIComponent(conversation.id)}`,
+    avatarUrl,
     issueLabel: conversation.issueType ?? undefined,
     messages: messages.map((msg) =>
-      mapMessageToThreadMessage(msg, customerName, conversation.assignedAgentId, labelContext, timeZone),
+      mapMessageToThreadMessage(
+        msg,
+        customerName,
+        conversation.assignedAgentId,
+        avatarUrl,
+        labelContext,
+        timeZone,
+      ),
     ),
   };
 }
@@ -77,6 +93,7 @@ export function buildAiReviewThread(
   conversation: ApiConversation,
   messages: ApiMessage[],
   timeZone?: string,
+  aiAgentLabel = "AI agent",
 ): AiReviewThread {
   const customerName = conversation.customerName?.trim() || "Customer";
   const avatarUrl = `https://i.pravatar.cc/150?u=${encodeURIComponent(conversation.id)}`;
@@ -93,10 +110,11 @@ export function buildAiReviewThread(
     messages: messages.map((msg) => {
       const ai = isAiSender(msg);
       return {
-        sender: ai ? "AI Assistant" : customerName,
+        sender: ai ? "You" : customerName,
         text: msg.body ?? "",
         time: formatTimeInTimeZone(msg.sentAt ?? msg.receivedAt ?? msg.createdAt, timeZone),
         isAgent: ai,
+        agentLabel: ai ? aiAgentLabel : undefined,
         avatarUrl: ai ? undefined : avatarUrl,
       };
     }),

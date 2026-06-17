@@ -638,6 +638,21 @@
   font-weight: 600;
 }
 
+.reviewQualActions {
+  margin-top: var(--space-sm);
+  display: flex;
+  justify-content: flex-start;
+}
+
+.transcriptActionsFooter {
+  border-top: 1px solid var(--content-border);
+  background: var(--content-bg-card);
+  padding: var(--space-sm) var(--space-lg) var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
 .reviewActionsFooter {
   padding: var(--space-lg);
   border-top: 1px solid var(--content-border);
