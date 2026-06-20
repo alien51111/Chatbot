@@ -114,3 +114,17 @@ CREATE INDEX IF NOT EXISTS idx_flow_sessions_company_status
 -- Step 4.3 — legacy builder column (replaced by draft_graph)
 ALTER TABLE automation_flows
   DROP COLUMN IF EXISTS definition;
+
+-- Optimistic locking for concurrent inbound message processing
+ALTER TABLE flow_sessions
+  ADD COLUMN IF NOT EXISTS version int NOT NULL DEFAULT 0;
+
+-- Atomic unread_count increment for inbound message processing
+CREATE OR REPLACE FUNCTION increment_conversation_unread(p_conversation_id uuid)
+RETURNS void
+LANGUAGE sql
+AS $$
+  UPDATE conversations
+  SET unread_count = unread_count + 1
+  WHERE id = p_conversation_id;
+$$;

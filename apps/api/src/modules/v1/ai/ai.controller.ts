@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AiService } from './ai.service';
+import { Throttle } from '../../../common/decorators/throttle.decorator';
 import { ApiAuth } from '../../../common/decorators/api-auth.decorator';
 import { CurrentCompany } from '../../../common/decorators/current-company.decorator';
 import { CurrentProfile } from '../../../common/decorators/current-profile.decorator';
@@ -83,6 +84,7 @@ export class AiController {
   }
 
   @Post('knowledge/preview')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Permissions(PERMISSIONS.AI_READ)
   @ApiOperation({ summary: 'Preview an AI reply using the same engine as live channel responses' })
   previewKnowledgeReply(

@@ -17,6 +17,10 @@ import {
   NotificationsService,
 } from '../modules/v1/notifications/notifications.service';
 import { RedisLockService } from './redis-lock.service';
+import { RedisRateLimitService } from './redis-rate-limit.service';
+import { AlertsService } from '../common/alerts/alerts.service';
+import { IntegrationsService } from '../modules/v1/integrations/integrations.service';
+import { conversationLockTtlSeconds, INBOUND_WORKER_CONCURRENCY } from './worker-config.util';
 
 type InboundJob = Job<{
   messageId: string;
@@ -25,9 +29,13 @@ type InboundJob = Job<{
 }>;
 
 const LOCK_DELAY_MS = 1500;
-const LOCK_TTL_SECONDS = 30;
 
-@Processor(QUEUE_NAMES.INBOUND)
+const AI_RATE_LIMIT_REPLY =
+  'عذراً، الرجاء الانتظار لحظة قبل إرسال رسالة أخرى. / Sorry, please wait a moment before sending another message.';
+
+// Higher concurrency is safe here because the per-conversation Redis mutex
+// (inbound:conversation:*) still serializes jobs for the same thread.
+@Processor(QUEUE_NAMES.INBOUND, { concurrency: INBOUND_WORKER_CONCURRENCY })
 export class InboundProcessor extends WorkerHost {
   private readonly logger = new Logger(InboundProcessor.name);
 
@@ -38,7 +46,11 @@ export class InboundProcessor extends WorkerHost {
     private readonly flowRouter: FlowRouterService,
     private readonly notifications: NotificationsService,
     private readonly lock: RedisLockService,
+    private readonly aiRateLimit: RedisRateLimitService,
+    private readonly alerts: AlertsService,
+    private readonly integrations: IntegrationsService,
     @InjectQueue(QUEUE_NAMES.AI) private readonly aiQueue: Queue,
+    @InjectQueue(QUEUE_NAMES.OUTBOUND) private readonly outboundQueue: Queue,
   ) {
     super();
   }
@@ -66,7 +78,7 @@ export class InboundProcessor extends WorkerHost {
     const conversationId = String(messageRow.conversation_id);
     const lockKey = `inbound:conversation:${conversationId}`;
     const lockToken = String(job.id ?? randomUUID());
-    const acquired = await this.lock.acquire(lockKey, lockToken, LOCK_TTL_SECONDS);
+    const acquired = await this.lock.acquire(lockKey, lockToken, conversationLockTtlSeconds());
 
     if (!acquired) {
       this.logger.debug(
@@ -221,10 +233,34 @@ export class InboundProcessor extends WorkerHost {
     const hasContent = (messageRow.body ?? '').trim().length > 0;
 
     if (!flowHandled && hasContent) {
-      await this.aiQueue.add('process', {
-        conversationId: conversation.id,
-        messageId,
-      });
+      const conversationId = String(conversation.id);
+      const rateLimit = await this.aiRateLimit.tryConsumeConversationAiSlot(conversationId);
+
+      if (!rateLimit.allowed) {
+        this.logger.warn(
+          {
+            conversationId,
+            messageId,
+            count: rateLimit.count,
+            max: rateLimit.max,
+            windowSeconds: rateLimit.windowSeconds,
+          },
+          'Per-conversation AI rate limit exceeded — skipping AI enqueue',
+        );
+
+        await this.alerts.notifyFailure({
+          source: 'AI rate limit',
+          conversationId,
+          detail: `conversation ${conversationId} exceeded ${rateLimit.max} AI-bound messages in ${rateLimit.windowSeconds}s (count=${rateLimit.count})`,
+        });
+
+        await this.sendAiRateLimitReply(conversation, messageId);
+      } else {
+        await this.aiQueue.add('process', {
+          conversationId: conversation.id,
+          messageId,
+        });
+      }
     } else if (!flowHandled) {
       this.logger.debug(
         { conversationId: conversation.id, messageId },
@@ -291,5 +327,71 @@ export class InboundProcessor extends WorkerHost {
       fullName: agent.full_name,
       role: agent.role,
     };
+  }
+
+  private async sendAiRateLimitReply(
+    conversation: Record<string, unknown>,
+    sourceMessageId: string,
+  ): Promise<void> {
+    const conversationId = String(conversation.id);
+    const channel = String(conversation.channel);
+    const companyId = (conversation.company_id as string | null) ?? null;
+    const idempotencyKey = randomUUID();
+
+    const { data: row, error } = await this.supabase.client
+      .from('messages')
+      .insert({
+        conversation_id: conversationId,
+        idempotency_key: idempotencyKey,
+        channel,
+        sender_type: 'ai',
+        content_type: 'text',
+        body: AI_RATE_LIMIT_REPLY,
+        status: 'queued',
+        sent_at: new Date().toISOString(),
+        metadata: {
+          sourceMessageId,
+          rateLimited: true,
+        },
+      })
+      .select('*')
+      .single();
+
+    if (error || !row) {
+      this.logger.error({ conversationId, err: error }, 'Failed to persist AI rate-limit reply');
+      return;
+    }
+
+    await this.supabase.client
+      .from('conversations')
+      .update({
+        last_message_at: row.created_at,
+        last_message_snippet: AI_RATE_LIMIT_REPLY.slice(0, 120),
+        unread_count: 0,
+      })
+      .eq('id', conversationId);
+
+    const credentials = await this.integrations.resolveOutboundCredentials(companyId, channel);
+
+    await this.outboundQueue.add('send', {
+      messageId: row.id,
+      conversationId,
+      idempotencyKey,
+      channel,
+      recipientRef: conversation.customer_ref,
+      text: AI_RATE_LIMIT_REPLY,
+      phoneNumberId: credentials.phoneNumberId,
+      accessToken: credentials.accessToken,
+    });
+
+    this.socketEvents.emitToConversation(conversationId, 'message:new', {
+      id: row.id,
+      conversationId,
+      body: AI_RATE_LIMIT_REPLY,
+      senderType: row.sender_type,
+      contentType: row.content_type,
+      status: row.status,
+      createdAt: row.created_at,
+    });
   }
 }

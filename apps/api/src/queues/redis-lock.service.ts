@@ -1,6 +1,6 @@
-import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import Redis from 'ioredis';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import type Redis from 'ioredis';
+import { REDIS_CLIENT } from '../config/redis.constants';
 
 /**
  * Lightweight Redis mutex used to serialize queue processing per conversation.
@@ -10,9 +10,8 @@ import Redis from 'ioredis';
  * a lock that a later worker re-acquired after the TTL expired.
  */
 @Injectable()
-export class RedisLockService implements OnModuleDestroy {
+export class RedisLockService {
   private readonly logger = new Logger(RedisLockService.name);
-  private readonly client: Redis;
 
   private static readonly RELEASE_SCRIPT = `
     if redis.call('get', KEYS[1]) == ARGV[1] then
@@ -21,10 +20,7 @@ export class RedisLockService implements OnModuleDestroy {
       return 0
     end`;
 
-  constructor(config: ConfigService) {
-    const url = config.get<string>('REDIS_URL', 'redis://127.0.0.1:6379');
-    this.client = new Redis(url, { maxRetriesPerRequest: null });
-  }
+  constructor(@Inject(REDIS_CLIENT) private readonly client: Redis) {}
 
   /** Attempt to acquire `lock:{key}`. Returns true only if newly acquired. */
   async acquire(key: string, token: string, ttlSeconds = 30): Promise<boolean> {
@@ -48,7 +44,4 @@ export class RedisLockService implements OnModuleDestroy {
     }
   }
 
-  async onModuleDestroy(): Promise<void> {
-    await this.client.quit().catch(() => undefined);
-  }
 }

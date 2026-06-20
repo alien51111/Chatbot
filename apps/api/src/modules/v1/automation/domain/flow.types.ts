@@ -112,8 +112,9 @@ export type FlowSessionRecord = {
   variables: Record<string, unknown>;
   answers: Record<string, unknown>;
   awaiting_input: boolean;
-  status: 'active' | 'completed' | 'abandoned' | 'handed_off';
+  status: 'active' | 'paused' | 'completed' | 'abandoned' | 'handed_off';
   visit_counts: Record<string, number>;
+  version: number;
 };
 
 export type ClientMessage = {
@@ -155,4 +156,8 @@ export type FlowEngineResult = {
   sessionId: string | null;
   completed: boolean;
   messages: ClientMessage[];
+  /** Session row was updated concurrently; caller should retry once then defer to AI. */
+  deferToAi?: boolean;
+  /** Customer was escalated to human support (e.g. repeated unrecognized Yes/No). */
+  handover?: boolean;
 };

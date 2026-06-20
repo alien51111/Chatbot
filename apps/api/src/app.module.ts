@@ -9,6 +9,8 @@ import { PermissionsGuard } from './common/guards/permissions.guard';
 import { CommonModule } from './common/common.module';
 import { AuthModule } from './auth/auth.module';
 import { SupabaseModule } from './config/supabase.module';
+import { RedisModule } from './config/redis.module';
+import { RedisThrottlerStorageService } from './config/redis-throttler-storage.service';
 import { PlatformConfigModule } from './config/platform-config.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
 import { QueuesModule } from './queues/queues.module';
@@ -19,14 +21,22 @@ import { V1Module } from './modules/v1/v1.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    ThrottlerModule.forRoot([
-      {
-        name: 'default',
-        ttl: 60000,
-        limit: 120,
-      },
-    ]),
+    ThrottlerModule.forRootAsync({
+      imports: [RedisModule],
+      inject: [RedisThrottlerStorageService],
+      useFactory: (storage: RedisThrottlerStorageService) => ({
+        throttlers: [
+          {
+            name: 'default',
+            ttl: 60000,
+            limit: 120,
+          },
+        ],
+        storage,
+      }),
+    }),
     SupabaseModule,
+    RedisModule,
     PlatformConfigModule,
     AuthModule,
     CommonModule,

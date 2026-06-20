@@ -7,10 +7,23 @@ export class GeminiApiError extends Error {
   constructor(
     readonly status: number,
     readonly detail: string,
+    readonly retryable?: boolean,
   ) {
     super(detail);
     this.name = 'GeminiApiError';
   }
+}
+
+/** Whether BullMQ should retry the AI job (transient Gemini/network failures). */
+export function isRetryableGeminiError(error: GeminiApiError): boolean {
+  if (error.retryable === false) return false;
+  if (error.retryable === true) return true;
+
+  if (error.status === 429) return true;
+  if (error.status === 408 || error.status === 504 || error.status === 503) return true;
+  if (error.status >= 500) return true;
+
+  return false;
 }
 
 export function resolveGeminiApiModel(modelId: string): string {

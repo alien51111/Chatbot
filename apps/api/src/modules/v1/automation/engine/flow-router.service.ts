@@ -9,6 +9,7 @@ import { FlowGraphBuilder } from '../builder/flow-graph.builder';
 import { FlowEngineService } from './flow-engine.service';
 import { FlowOutboundService } from './flow-outbound.service';
 import { FlowSessionService } from './flow-session.service';
+import { FlowSessionRecord } from '../domain/flow.types';
 
 export type FlowRouterResult = {
   handled: boolean;
@@ -75,15 +76,58 @@ export class FlowRouterService {
   }
 
   private async continueSession(params: {
-    session: Awaited<ReturnType<FlowSessionService['findActive']>>;
+    session: FlowSessionRecord;
     conversation: Record<string, unknown>;
     input: { text?: string; buttonId?: string; choiceId?: string };
   }): Promise<FlowRouterResult> {
-    const session = params.session!;
+    const conversationId = String(params.conversation.id);
+    let session = params.session;
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const outcome = await this.runContinueSessionAttempt({
+        session,
+        conversation: params.conversation,
+        input: params.input,
+      });
+
+      if (outcome.kind === 'ok') {
+        return outcome.result;
+      }
+
+      if (outcome.kind === 'defer') {
+        const refetched = await this.sessions.findActive(conversationId);
+        if (!refetched) {
+          this.logger.warn(
+            { conversationId, sessionId: session.id },
+            'Flow session update conflict; no active session on retry — deferring to AI',
+          );
+          return { handled: false };
+        }
+        session = refetched;
+        continue;
+      }
+    }
+
+    this.logger.warn(
+      { conversationId, sessionId: session.id },
+      'Flow session update conflict after retry — deferring to AI',
+    );
+    return { handled: false };
+  }
+
+  private async runContinueSessionAttempt(params: {
+    session: FlowSessionRecord;
+    conversation: Record<string, unknown>;
+    input: { text?: string; buttonId?: string; choiceId?: string };
+  }): Promise<
+    | { kind: 'ok'; result: FlowRouterResult }
+    | { kind: 'defer' }
+  > {
+    const session = params.session;
     const graph = await this.loadExecutionGraph(session.flow_version_id);
     if (!graph) {
-      await this.sessions.complete(session.id, 'abandoned');
-      return { handled: false };
+      await this.sessions.complete(session.id, session.version, 'abandoned');
+      return { kind: 'ok', result: { handled: false } };
     }
 
     const result = await this.engine.processInput({
@@ -93,17 +137,36 @@ export class FlowRouterService {
       input: params.input,
     });
 
+    if (result.deferToAi) {
+      return { kind: 'defer' };
+    }
+
     await this.outbound.deliver(params.conversation, result.messages);
 
+    if (result.handover) {
+      return {
+        kind: 'ok',
+        result: {
+          handled: true,
+          skipAi: true,
+          sessionId: session.id,
+          completed: true,
+        },
+      };
+    }
+
     if (result.completed) {
-      await this.sessions.complete(session.id);
+      await this.sessions.complete(session.id, session.version);
     }
 
     return {
-      handled: true,
-      skipAi: true,
-      sessionId: session.id,
-      completed: result.completed,
+      kind: 'ok',
+      result: {
+        handled: true,
+        skipAi: true,
+        sessionId: session.id,
+        completed: result.completed,
+      },
     };
   }
 
@@ -139,10 +202,14 @@ export class FlowRouterService {
       conversation: params.conversation,
     });
 
+    if (result.deferToAi) {
+      return { handled: false };
+    }
+
     await this.outbound.deliver(params.conversation, result.messages);
 
     if (result.completed) {
-      await this.sessions.complete(session.id);
+      await this.sessions.complete(session.id, session.version);
     }
 
     return {
@@ -178,16 +245,32 @@ export class FlowRouterService {
     const matches: Array<{ flow: Record<string, unknown>; version: Record<string, unknown> }> =
       [];
 
-    for (const flow of flows ?? []) {
+    const flowList = flows ?? [];
+    const publishedVersionIds = flowList
+      .map((flow) => flow.published_version_id as string | null | undefined)
+      .filter((id): id is string => Boolean(id));
+
+    if (publishedVersionIds.length === 0) return null;
+
+    const { data: versions, error: versionsError } = await this.supabase.client
+      .from('automation_flow_versions')
+      .select('*')
+      .in('id', publishedVersionIds);
+
+    if (versionsError) {
+      this.logger.warn({ err: versionsError.message }, 'Failed to query published flow versions');
+      return null;
+    }
+
+    const versionById = new Map(
+      (versions ?? []).map((version) => [String(version.id), version]),
+    );
+
+    for (const flow of flowList) {
       if (!flow.published_version_id) continue;
 
-      const { data: version, error: versionError } = await this.supabase.client
-        .from('automation_flow_versions')
-        .select('*')
-        .eq('id', flow.published_version_id)
-        .single();
-
-      if (versionError || !version?.execution_graph) continue;
+      const version = versionById.get(String(flow.published_version_id));
+      if (!version?.execution_graph) continue;
 
       const uiGraph = version.ui_graph as SerializedFlowGraph | undefined;
       const trigger = uiGraph?.nodes?.find((n) => n.type === 'trigger');

@@ -18,6 +18,7 @@ import {
   throwMissingGeminiApiKey,
   throwGeminiHttpException,
 } from './gemini.util';
+import { RedisRateLimitService } from '../../../queues/redis-rate-limit.service';
 
 const DEFAULT_MAX_INBOUND_MESSAGE_CHARS = 4000;
 const DEFAULT_GEMINI_REQUEST_TIMEOUT_MS = 15000;
@@ -104,6 +105,7 @@ export class AiGenerationService {
     private readonly supabase: SupabaseService,
     private readonly platformConfig: PlatformConfigService,
     private readonly config: ConfigService,
+    private readonly rateLimit: RedisRateLimitService,
   ) {}
 
   private get maxInboundMessageChars(): number {
@@ -289,6 +291,8 @@ export class AiGenerationService {
     const geminiModel = resolveGeminiApiModel(aiConfig.model);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.geminiRequestTimeoutMs);
+
+    await this.rateLimit.acquireGeminiCallSlot();
 
     let response: Response;
     try {

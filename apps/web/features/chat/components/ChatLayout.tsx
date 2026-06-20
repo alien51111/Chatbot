@@ -25,7 +25,6 @@ export type SupportConversationMenuAction =
   | { type: "setConversationStatus"; status: "unread" | "in_progress" | "resolved" | "escalated" }
   | { type: "setConversationIssue"; issue: SupportIssueType }
   | { type: "markImportant" }
-  | { type: "escalate" }
   | { type: "moveToTrash" }
   | { type: "restoreFromTrash" }
   | { type: "applyRowFilters" };

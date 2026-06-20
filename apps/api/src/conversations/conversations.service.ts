@@ -248,6 +248,16 @@ export class ConversationsService {
       conversationPatch.activity_status = 'pending';
       conversationPatch.needs_ai_review = false;
       conversationPatch.is_escalated = false;
+
+      await this.supabase.client
+        .from('flow_sessions')
+        .update({
+          status: 'paused',
+          awaiting_input: false,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('conversation_id', conversationId)
+        .eq('status', 'active');
     }
 
     await this.supabase.client

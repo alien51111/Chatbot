@@ -1,5 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { randomUUID } from 'crypto';
@@ -16,6 +15,18 @@ import {
 
 type ChannelPayload = WhatsAppPayload | MessengerPayload;
 
+type OutboundChannelCredentials = {
+  phoneNumberId?: string;
+  accessToken?: string;
+};
+
+type PersistedFlowMessage = {
+  row: Record<string, unknown>;
+  displayText: string;
+  channelPayload: ChannelPayload | null;
+  idempotencyKey: string;
+};
+
 @Injectable()
 export class FlowOutboundService {
   private readonly logger = new Logger(FlowOutboundService.name);
@@ -23,18 +34,87 @@ export class FlowOutboundService {
   constructor(
     private readonly supabase: SupabaseService,
     private readonly socketEvents: SocketEventsService,
-    private readonly config: ConfigService,
     private readonly integrations: IntegrationsService,
     @InjectQueue(QUEUE_NAMES.OUTBOUND) private readonly outboundQueue: Queue,
   ) {}
 
+  /**
+   * Persists flow replies and enqueues outbound delivery.
+   *
+   * DB inserts run in parallel; outbound jobs are enqueued sequentially so Redis
+   * job order matches the flow message array. OutboundProcessor serializes Meta
+   * sends per conversation via outbound:conversation:* (see outbound.processor.ts).
+   */
   async deliver(
     conversation: Record<string, unknown>,
     messages: ClientMessage[],
   ): Promise<void> {
-    for (const message of messages) {
-      await this.sendClientMessage(conversation, message);
+    const channel = String(conversation.channel ?? 'whatsapp');
+    const conversationId = String(conversation.id);
+    const companyId = (conversation.company_id as string | null | undefined) ?? null;
+
+    const deliverable = messages
+      .map((message) => this.prepareMessage(message, channel))
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    if (deliverable.length === 0) return;
+
+    const outboundCredentials = await this.integrations.resolveOutboundCredentials(
+      companyId,
+      channel,
+    );
+
+    const persistedResults = await Promise.all(
+      deliverable.map((item) => this.insertFlowMessage(conversationId, channel, conversation, item)),
+    );
+
+    const persisted = persistedResults.filter(
+      (item): item is PersistedFlowMessage => item !== null,
+    );
+    if (persisted.length === 0) return;
+
+    const last = persisted[persisted.length - 1]!;
+    await this.supabase.client
+      .from('conversations')
+      .update({
+        last_message_at: last.row.created_at,
+        last_message_snippet: String(last.row.body ?? last.displayText).slice(0, 120),
+        unread_count: 0,
+      })
+      .eq('id', conversationId);
+
+    for (const item of persisted) {
+      await this.enqueueOutboundJob(
+        conversation,
+        conversationId,
+        channel,
+        item,
+        outboundCredentials,
+      );
+
+      this.socketEvents.emitToConversation(conversationId, 'message:new', {
+        id: item.row.id,
+        conversationId,
+        body: item.row.body,
+        senderType: item.row.sender_type,
+        contentType: item.row.content_type,
+        status: item.row.status,
+        createdAt: item.row.created_at,
+      });
     }
+  }
+
+  private prepareMessage(
+    message: ClientMessage,
+    channel: string,
+  ): {
+    displayText: string;
+    channelPayload: ChannelPayload | null;
+  } | null {
+    const displayText = message.body?.trim() ?? '';
+    const channelPayload = this.pickChannelPayload(message.platformPayload, channel);
+    if (!displayText && !channelPayload) return null;
+    return { displayText, channelPayload };
   }
 
   private pickChannelPayload(
@@ -48,18 +128,14 @@ export class FlowOutboundService {
     return platformPayload.messenger ?? platformPayload.instagram;
   }
 
-  private async sendClientMessage(
+  private async insertFlowMessage(
+    conversationId: string,
+    channel: string,
     conversation: Record<string, unknown>,
-    message: ClientMessage,
-  ): Promise<void> {
-    const channel = String(conversation.channel ?? 'whatsapp');
-    const displayText = message.body?.trim() ?? '';
-    const channelPayload = this.pickChannelPayload(message.platformPayload, channel);
-
-    if (!displayText && !channelPayload) return;
-
-    const conversationId = String(conversation.id);
+    item: { displayText: string; channelPayload: ChannelPayload | null },
+  ): Promise<PersistedFlowMessage | null> {
     const idempotencyKey = randomUUID();
+    const body = item.displayText || this.fallbackBodyFromPayload(item.channelPayload);
 
     const { data: row, error } = await this.supabase.client
       .from('messages')
@@ -69,54 +145,44 @@ export class FlowOutboundService {
         channel: conversation.channel,
         sender_type: 'system',
         content_type: 'text',
-        body: displayText || this.fallbackBodyFromPayload(channelPayload),
+        body,
         status: 'queued',
         sent_at: new Date().toISOString(),
-        metadata: channelPayload ? { flowChannelPayload: channelPayload } : {},
+        metadata: item.channelPayload ? { flowChannelPayload: item.channelPayload } : {},
       })
       .select('*')
       .single();
 
     if (error || !row) {
       this.logger.error({ conversationId, err: error }, 'Failed to persist flow message');
-      return;
+      return null;
     }
 
-    const snippet = (row.body ?? displayText).slice(0, 120);
-    await this.supabase.client
-      .from('conversations')
-      .update({
-        last_message_at: row.created_at,
-        last_message_snippet: snippet,
-        unread_count: 0,
-      })
-      .eq('id', conversationId);
-
-    const outboundCredentials = await this.integrations.resolveOutboundCredentials(
-      (conversation.company_id as string | null | undefined) ?? null,
-      channel,
-    );
-
-    await this.outboundQueue.add('send', {
-      messageId: row.id,
-      conversationId,
+    return {
+      row,
+      displayText: item.displayText,
+      channelPayload: item.channelPayload,
       idempotencyKey,
+    };
+  }
+
+  private async enqueueOutboundJob(
+    conversation: Record<string, unknown>,
+    conversationId: string,
+    channel: string,
+    item: PersistedFlowMessage,
+    outboundCredentials: OutboundChannelCredentials,
+  ): Promise<void> {
+    await this.outboundQueue.add('send', {
+      messageId: item.row.id,
+      conversationId,
+      idempotencyKey: item.idempotencyKey,
       channel,
       recipientRef: conversation.customer_ref,
-      text: displayText || this.fallbackBodyFromPayload(channelPayload),
-      channelPayload: channelPayload ?? undefined,
+      text: item.displayText || this.fallbackBodyFromPayload(item.channelPayload),
+      channelPayload: item.channelPayload ?? undefined,
       phoneNumberId: outboundCredentials.phoneNumberId,
       accessToken: outboundCredentials.accessToken,
-    });
-
-    this.socketEvents.emitToConversation(conversationId, 'message:new', {
-      id: row.id,
-      conversationId,
-      body: row.body,
-      senderType: row.sender_type,
-      contentType: row.content_type,
-      status: row.status,
-      createdAt: row.created_at,
     });
   }
 

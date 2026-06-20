@@ -329,6 +329,7 @@ export class AutomationService extends TenantAwareService {
       awaiting_input: Boolean(prior?.awaiting_input),
       status: prior?.status ?? 'active',
       visit_counts: prior?.visit_counts ?? {},
+      version: prior?.version ?? 0,
     };
 
     const result = this.engine.simulateStep({

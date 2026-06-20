@@ -12,18 +12,21 @@ import {
   AiGenerationService,
   ESCALATION_SUGGESTION,
 } from '../modules/v1/ai/ai-generation.service';
-import { GeminiApiError } from '../modules/v1/ai/gemini.util';
+import { GeminiApiError, isRetryableGeminiError } from '../modules/v1/ai/gemini.util';
 import { NOTIFICATION_TYPES } from '../common/constants/notification-types';
 import { IntegrationsService } from '../modules/v1/integrations/integrations.service';
 import { NotificationsService } from '../modules/v1/notifications/notifications.service';
 import { loadWorkspaceContext } from '../common/helpers/workspace-context';
 import { RedisLockService } from './redis-lock.service';
 import { AlertsService } from '../common/alerts/alerts.service';
+import {
+  AI_WORKER_CONCURRENCY,
+  conversationLockTtlSeconds,
+} from './worker-config.util';
 
 type AiJob = Job<{ conversationId: string; messageId: string }>;
 
 const AI_LOCK_DELAY_MS = 1500;
-const AI_LOCK_TTL_SECONDS = 30;
 
 const GEMINI_FALLBACK_MESSAGE =
   'عذراً، أواجه مشكلة في الرد الآن — سيتابع معك أحد أفراد فريقنا قريباً. / Sorry, I’m having trouble responding right now — someone from our team will follow up shortly.';
@@ -66,7 +69,9 @@ function containsKeyword(text: string, keywords: string[]): boolean {
   });
 }
 
-@Processor(QUEUE_NAMES.AI)
+// Higher concurrency is safe here because the per-conversation Redis mutex
+// (ai:conversation:*) still serializes Gemini work for the same thread.
+@Processor(QUEUE_NAMES.AI, { concurrency: AI_WORKER_CONCURRENCY })
 export class AiProcessor extends WorkerHost {
   private readonly logger = new Logger(AiProcessor.name);
 
@@ -96,7 +101,7 @@ export class AiProcessor extends WorkerHost {
     const { conversationId } = job.data;
     const lockKey = `ai:conversation:${conversationId}`;
     const lockToken = String(job.id ?? randomUUID());
-    const acquired = await this.lock.acquire(lockKey, lockToken, AI_LOCK_TTL_SECONDS);
+    const acquired = await this.lock.acquire(lockKey, lockToken, conversationLockTtlSeconds());
 
     if (!acquired) {
       this.logger.debug({ conversationId }, 'Conversation busy — delaying AI job');
@@ -242,6 +247,13 @@ export class AiProcessor extends WorkerHost {
         );
       }
       if (error instanceof GeminiApiError) {
+        if (isRetryableGeminiError(error)) {
+          this.logger.warn(
+            { conversationId, status: error.status, err: error.detail },
+            'Transient Gemini error — rethrowing for BullMQ retry',
+          );
+          throw error;
+        }
         return this.handleGeminiFailure(
           conversation,
           conversationId,
@@ -274,13 +286,10 @@ export class AiProcessor extends WorkerHost {
   }
 
   /**
-   * On any Gemini failure (rate limit, downtime, timeout, or config error):
-   * send a customer-facing fallback, escalate to support via the existing
-   * handoff path, log at error level with structured fields, and fire a
-   * (rate-limited) alert. We intentionally resolve the job rather than throw —
-   * the fallback + escalation are definitive actions and retrying would
-   * re-send/re-escalate. Transient-vs-permanent retry policy can be layered on
-   * later by branching on `status` if desired.
+   * On non-retryable Gemini failures (config errors, global budget cap, 4xx):
+   * send a customer-facing fallback, escalate to support, log, and alert.
+   * Transient errors (429 from Google, 5xx, timeouts) are rethrown so BullMQ
+   * retry/backoff applies.
    */
   private async handleGeminiFailure(
     conversation: Record<string, unknown>,

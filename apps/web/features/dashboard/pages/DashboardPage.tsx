@@ -10,6 +10,9 @@ import {
   useDashboardMetricsQuery,
   type DashboardPeriod,
 } from "@/features/dashboard/services/dashboardApi";
+import { fetchReportsSnapshot } from "@/features/reports/services/reportsApi";
+import type { ReportFilters } from "@/features/reports/services/reportPanelData";
+import { downloadVitasMonthlySummaryPdf } from "@/features/reports/services/vitasMonthlyReportPdf";
 import { QueryBoundary } from "@/features/layout";
 import { usePageQuery } from "@/lib/hooks/usePageQuery";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
@@ -38,11 +41,35 @@ function FilterChevron({ open }: { open: boolean }) {
 const DONUT_R = 48;
 const DONUT_C = 2 * Math.PI * DONUT_R;
 
+function dashboardPeriodToReportFilters(period: DashboardPeriod): ReportFilters {
+  const end = new Date();
+  const start = new Date(end);
+  switch (period) {
+    case "today":
+      break;
+    case "lastWeek":
+      start.setUTCDate(start.getUTCDate() - 6);
+      break;
+    case "lastMonth":
+      start.setUTCDate(start.getUTCDate() - 29);
+      break;
+    case "lastThreeMonths":
+      start.setUTCDate(start.getUTCDate() - 89);
+      break;
+  }
+  return {
+    startISO: start.toISOString().slice(0, 10),
+    endISO: end.toISOString().slice(0, 10),
+    channel: "All",
+  };
+}
+
 export default function DashboardPage() {
-  const { t, formatNumber } = useLanguage();
+  const { t, formatNumber, locale } = useLanguage();
   const [tooltip, setTooltip] = useState<{ x: number; y: number; content: React.ReactNode } | null>(null);
   const [period, setPeriod] = useState<DashboardPeriod>("lastMonth");
   const [filterOpen, setFilterOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const filterRef = useRef<HTMLDivElement>(null);
 
   const metricsQuery = useDashboardMetricsQuery(period);
@@ -63,6 +90,17 @@ export default function DashboardPage() {
     };
     return map[key] ? t(map[key]!) : key;
   };
+
+  const handleExportReport = useCallback(async () => {
+    setExporting(true);
+    try {
+      const filters = dashboardPeriodToReportFilters(period);
+      const { report } = await fetchReportsSnapshot(filters);
+      downloadVitasMonthlySummaryPdf(report, locale);
+    } finally {
+      setExporting(false);
+    }
+  }, [period, locale]);
 
   const { channelBars, barYTicks } = useMemo(() => {
     const maxVal = Math.max(...m.channels.map((c) => c.val), 1);
@@ -217,7 +255,12 @@ export default function DashboardPage() {
               </div>
             ) : null}
           </div>
-          <button type="button" className={styles.exportBtn}>
+          <button
+            type="button"
+            className={styles.exportBtn}
+            onClick={() => void handleExportReport()}
+            disabled={exporting}
+          >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="7 10 12 15 17 10" />
