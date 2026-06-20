@@ -1,9 +1,10 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Job } from 'bullmq';
+import { DelayedError, Job } from 'bullmq';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
+import { randomUUID } from 'crypto';
 import { SupabaseService } from '../config/supabase.service';
 import { NOTIFICATION_TYPES } from '../common/constants/notification-types';
 import { QUEUE_NAMES, ROLES } from '../common/constants/roles';
@@ -15,6 +16,16 @@ import {
   ConversationNotificationContext,
   NotificationsService,
 } from '../modules/v1/notifications/notifications.service';
+import { RedisLockService } from './redis-lock.service';
+
+type InboundJob = Job<{
+  messageId: string;
+  customerName?: string;
+  isNewConversation?: boolean;
+}>;
+
+const LOCK_DELAY_MS = 1500;
+const LOCK_TTL_SECONDS = 30;
 
 @Processor(QUEUE_NAMES.INBOUND)
 export class InboundProcessor extends WorkerHost {
@@ -26,21 +37,20 @@ export class InboundProcessor extends WorkerHost {
     private readonly config: ConfigService,
     private readonly flowRouter: FlowRouterService,
     private readonly notifications: NotificationsService,
+    private readonly lock: RedisLockService,
     @InjectQueue(QUEUE_NAMES.AI) private readonly aiQueue: Queue,
   ) {
     super();
   }
 
-  async process(
-    job: Job<{ messageId: string; customerName?: string; isNewConversation?: boolean }>,
-  ) {
+  async process(job: InboundJob, token?: string) {
     const workersEnabled = this.config.get('WORKERS_ENABLED', 'true') !== 'false';
     if (!workersEnabled) {
       this.logger.warn('Workers disabled — skipping inbound job');
       return { skipped: true };
     }
 
-    const { messageId, isNewConversation = false } = job.data;
+    const { messageId } = job.data;
     const { data: messageRow, error } = await this.supabase.client
       .from('messages')
       .select('*, conversations(*)')
@@ -50,6 +60,32 @@ export class InboundProcessor extends WorkerHost {
     if (error || !messageRow) {
       throw new Error(`Inbound message not found: ${messageId}`);
     }
+
+    // Serialize inbound processing per conversation so a burst of messages
+    // from one customer can't race (answer bleed, double session creation).
+    const conversationId = String(messageRow.conversation_id);
+    const lockKey = `inbound:conversation:${conversationId}`;
+    const lockToken = String(job.id ?? randomUUID());
+    const acquired = await this.lock.acquire(lockKey, lockToken, LOCK_TTL_SECONDS);
+
+    if (!acquired) {
+      this.logger.debug(
+        { conversationId, messageId },
+        'Conversation busy — delaying inbound job',
+      );
+      await job.moveToDelayed(Date.now() + LOCK_DELAY_MS, token);
+      throw new DelayedError();
+    }
+
+    try {
+      return await this.handleInboundMessage(job, messageRow);
+    } finally {
+      await this.lock.release(lockKey, lockToken);
+    }
+  }
+
+  private async handleInboundMessage(job: InboundJob, messageRow: Record<string, any>) {
+    const { messageId, isNewConversation = false } = job.data;
 
     if (messageRow.status !== 'raw' && messageRow.status !== 'processing') {
       return { skipped: true, reason: 'already_processed' };

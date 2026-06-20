@@ -2,7 +2,7 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { BadRequestException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bullmq';
-import { Job, Queue } from 'bullmq';
+import { DelayedError, Job, Queue } from 'bullmq';
 import { randomUUID } from 'crypto';
 import { SupabaseService } from '../config/supabase.service';
 import { QUEUE_NAMES } from '../common/constants/roles';
@@ -17,6 +17,12 @@ import { NOTIFICATION_TYPES } from '../common/constants/notification-types';
 import { IntegrationsService } from '../modules/v1/integrations/integrations.service';
 import { NotificationsService } from '../modules/v1/notifications/notifications.service';
 import { loadWorkspaceContext } from '../common/helpers/workspace-context';
+import { RedisLockService } from './redis-lock.service';
+
+type AiJob = Job<{ conversationId: string; messageId: string }>;
+
+const AI_LOCK_DELAY_MS = 1500;
+const AI_LOCK_TTL_SECONDS = 30;
 
 const ESCALATION_KEYWORDS = [
   'talk to someone',
@@ -68,17 +74,39 @@ export class AiProcessor extends WorkerHost {
     private readonly aiGeneration: AiGenerationService,
     private readonly integrations: IntegrationsService,
     private readonly notifications: NotificationsService,
+    private readonly lock: RedisLockService,
     @InjectQueue(QUEUE_NAMES.OUTBOUND) private readonly outboundQueue: Queue,
   ) {
     super();
   }
 
-  async process(job: Job<{ conversationId: string; messageId: string }>) {
+  async process(job: AiJob, token?: string) {
     const workersEnabled = this.config.get('WORKERS_ENABLED', 'true') !== 'false';
     if (!workersEnabled) {
       return { skipped: true };
     }
 
+    // Serialize AI generation per conversation so a burst can't trigger
+    // duplicate/conflicting Gemini calls and replies for the same thread.
+    const { conversationId } = job.data;
+    const lockKey = `ai:conversation:${conversationId}`;
+    const lockToken = String(job.id ?? randomUUID());
+    const acquired = await this.lock.acquire(lockKey, lockToken, AI_LOCK_TTL_SECONDS);
+
+    if (!acquired) {
+      this.logger.debug({ conversationId }, 'Conversation busy — delaying AI job');
+      await job.moveToDelayed(Date.now() + AI_LOCK_DELAY_MS, token);
+      throw new DelayedError();
+    }
+
+    try {
+      return await this.handleAiJob(job);
+    } finally {
+      await this.lock.release(lockKey, lockToken);
+    }
+  }
+
+  private async handleAiJob(job: AiJob) {
     const { conversationId, messageId } = job.data;
 
     const { data: conversation, error: convError } = await this.supabase.client

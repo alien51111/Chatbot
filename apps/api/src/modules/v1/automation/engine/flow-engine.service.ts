@@ -19,11 +19,20 @@ import {
 import { edgeKey } from '../domain/node-visibility';
 import { ChatPresenterService } from '../presentation/chat-presenter.service';
 import { ConditionEvaluatorService } from './condition-evaluator.service';
-import { FlowSessionService } from './flow-session.service';
+import { FlowSessionService, FlowSessionVersionConflictError } from './flow-session.service';
 import { QualificationWriterService } from '../qualifications/qualification-writer.service';
 import { ConversationsService } from '../../../../conversations/conversations.service';
+import { HANDOFF_MESSAGE } from '../../../../queues/ai.processor';
 
 const MAX_VISITS_PER_NODE = 50;
+const YES_NO_CLARIFY_PREFIX =
+  "Sorry, I didn't catch that — please reply Yes or No.";
+const MAX_YES_NO_CLARIFICATION_ATTEMPTS = 2;
+const MC_CLARIFY_PREFIX =
+  "Sorry, I didn't catch that — please choose one of the options below.";
+const MAX_MC_CLARIFICATION_ATTEMPTS = 2;
+
+type YesNoParseResult = 'yes' | 'no' | 'unrecognized';
 
 type EngineContext = {
   graph: ExecutionGraph;
@@ -77,6 +86,7 @@ export class FlowEngineService {
       sessionId: params.session.id,
       completed: result.completed,
       messages: result.messages,
+      deferToAi: result.deferToAi,
     };
   }
 
@@ -106,6 +116,29 @@ export class FlowEngineService {
       return { sessionId: session.id, completed: false, messages };
     }
 
+    if (node.type === 'questionYesNo') {
+      const parsed = this.parseYesNo(params.input);
+      if (parsed === 'unrecognized') {
+        return this.handleUnrecognizedInput(
+          params,
+          node,
+          messages,
+          YES_NO_CLARIFY_PREFIX,
+          MAX_YES_NO_CLARIFICATION_ATTEMPTS,
+        );
+      }
+    }
+
+    if (node.type === 'questionMultipleChoice' && !this.matchChoice(node, params.input)) {
+      return this.handleUnrecognizedInput(
+        params,
+        node,
+        messages,
+        MC_CLARIFY_PREFIX,
+        MAX_MC_CLARIFICATION_ATTEMPTS,
+      );
+    }
+
     const { answers, nextNodeId } = this.captureAnswer(
       graph,
       node,
@@ -114,6 +147,9 @@ export class FlowEngineService {
     );
     session.answers = answers;
     session.awaiting_input = false;
+    if (node.type === 'questionYesNo' || node.type === 'questionMultipleChoice') {
+      this.clearClarificationAttempts(session, node.id);
+    }
 
     const result = await this.advance(
       {
@@ -125,6 +161,15 @@ export class FlowEngineService {
       nextNodeId,
       messages,
     );
+
+    if (result.deferToAi) {
+      return {
+        sessionId: session.id,
+        completed: false,
+        messages: result.messages,
+        deferToAi: true,
+      };
+    }
 
     return {
       sessionId: session.id,
@@ -155,6 +200,21 @@ export class FlowEngineService {
             completed: false,
             messages: rejection,
           };
+        }
+
+        if (node.type === 'questionYesNo') {
+          const parsed = this.parseYesNo(params.input);
+          if (parsed === 'unrecognized') {
+            const clarificationMessages: ClientMessage[] = [
+              this.buildTextMessage(YES_NO_CLARIFY_PREFIX, params.session.channel),
+              this.renderNode(node, params.session.channel),
+            ];
+            return {
+              sessionId: params.session.id,
+              completed: false,
+              messages: clarificationMessages,
+            };
+          }
         }
 
         const { answers, nextNodeId } = this.captureAnswer(
@@ -210,17 +270,26 @@ export class FlowEngineService {
     ctx: EngineContext,
     startNodeId: string | null,
     seedMessages: ClientMessage[],
-  ): Promise<{ messages: ClientMessage[]; completed: boolean }> {
-    const result = await this.advanceLoop(ctx, startNodeId, seedMessages);
+  ): Promise<{ messages: ClientMessage[]; completed: boolean; deferToAi?: boolean }> {
+    const result = this.advanceLoop(ctx, startNodeId, seedMessages);
 
     if (ctx.persist !== false) {
-      await this.sessions.update(ctx.session.id, {
-        current_node_id: ctx.session.current_node_id,
-        answers: ctx.session.answers,
-        awaiting_input: ctx.session.awaiting_input,
-        visit_counts: ctx.session.visit_counts,
-        status: ctx.session.status,
-      });
+      try {
+        const updated = await this.sessions.update(ctx.session.id, ctx.session.version, {
+          current_node_id: ctx.session.current_node_id,
+          answers: ctx.session.answers,
+          awaiting_input: ctx.session.awaiting_input,
+          visit_counts: ctx.session.visit_counts,
+          status: ctx.session.status,
+          variables: ctx.session.variables,
+        });
+        ctx.session.version = updated.version;
+      } catch (error) {
+        if (error instanceof FlowSessionVersionConflictError) {
+          return { ...result, deferToAi: true };
+        }
+        throw error;
+      }
     }
 
     return result;
@@ -340,6 +409,121 @@ export class FlowEngineService {
     ];
   }
 
+  private async handleUnrecognizedInput(
+    params: {
+      graph: ExecutionGraph;
+      session: FlowSessionRecord;
+      conversation: Record<string, unknown>;
+      persist?: boolean;
+    },
+    node: ExecutionNode,
+    seedMessages: ClientMessage[],
+    clarifyPrefix: string,
+    maxAttempts: number,
+  ): Promise<FlowEngineResult> {
+    const { session } = params;
+    const nodeId = session.current_node_id;
+    const attempts = this.getClarificationAttempts(session, nodeId) + 1;
+    this.setClarificationAttempts(session, nodeId, attempts);
+
+    const messages = [...seedMessages];
+
+    if (attempts >= maxAttempts) {
+      const conversationId = String(params.conversation.id);
+      await this.conversations.escalateToAwaitingSupport(conversationId);
+      session.status = 'handed_off';
+      session.awaiting_input = false;
+      messages.push(this.buildTextMessage(HANDOFF_MESSAGE, session.channel));
+
+      if (params.persist !== false) {
+        try {
+          const updated = await this.sessions.update(session.id, session.version, {
+            status: session.status,
+            awaiting_input: false,
+            variables: session.variables,
+          });
+          session.version = updated.version;
+        } catch (error) {
+          if (error instanceof FlowSessionVersionConflictError) {
+            return {
+              sessionId: session.id,
+              completed: false,
+              messages,
+              deferToAi: true,
+            };
+          }
+          throw error;
+        }
+      }
+
+      return {
+        sessionId: session.id,
+        completed: true,
+        messages,
+        handover: true,
+      };
+    }
+
+    messages.push(this.buildTextMessage(clarifyPrefix, session.channel));
+    messages.push(this.renderNode(node, session.channel));
+    session.awaiting_input = true;
+
+    if (params.persist !== false) {
+      try {
+        const updated = await this.sessions.update(session.id, session.version, {
+          awaiting_input: true,
+          variables: session.variables,
+        });
+        session.version = updated.version;
+      } catch (error) {
+        if (error instanceof FlowSessionVersionConflictError) {
+          return {
+            sessionId: session.id,
+            completed: false,
+            messages,
+            deferToAi: true,
+          };
+        }
+        throw error;
+      }
+    }
+
+    return {
+      sessionId: session.id,
+      completed: false,
+      messages,
+    };
+  }
+
+  private getClarificationAttempts(session: FlowSessionRecord, nodeId: string): number {
+    const raw = session.variables.clarificationAttempts;
+    if (!raw || typeof raw !== 'object') return 0;
+    const count = (raw as Record<string, unknown>)[nodeId];
+    return typeof count === 'number' && Number.isFinite(count) ? count : 0;
+  }
+
+  private setClarificationAttempts(
+    session: FlowSessionRecord,
+    nodeId: string,
+    count: number,
+  ): void {
+    const existing =
+      session.variables.clarificationAttempts &&
+      typeof session.variables.clarificationAttempts === 'object'
+        ? { ...(session.variables.clarificationAttempts as Record<string, number>) }
+        : {};
+    existing[nodeId] = count;
+    session.variables = { ...session.variables, clarificationAttempts: existing };
+  }
+
+  private clearClarificationAttempts(session: FlowSessionRecord, nodeId: string): void {
+    const raw = session.variables.clarificationAttempts;
+    if (!raw || typeof raw !== 'object') return;
+    const existing = { ...(raw as Record<string, number>) };
+    delete existing[nodeId];
+    session.variables = { ...session.variables, clarificationAttempts: existing };
+  }
+
   private persistQualification(
     ctx: EngineContext,
     qualified: boolean,
@@ -404,7 +588,8 @@ export class FlowEngineService {
 
     switch (node.type) {
       case 'questionYesNo': {
-        const yes = this.parseYesNo(input);
+        const parsed = this.parseYesNo(input);
+        const yes = parsed === 'yes';
         nextAnswers[questionYesNoAnswerKey(node.data)] = yes;
         const branchNode = this.resolveNext(graph, node.id, yes ? 'yes' : 'no');
         const continueNode = this.resolveNext(graph, node.id, 'continue');
@@ -437,19 +622,32 @@ export class FlowEngineService {
     }
   }
 
-  private parseYesNo(input: InboundFlowInput): boolean {
-    if (input.buttonId === 'yes') return true;
-    if (input.buttonId === 'no') return false;
+  private parseYesNo(input: InboundFlowInput): YesNoParseResult {
+    if (input.buttonId === 'yes') return 'yes';
+    if (input.buttonId === 'no') return 'no';
     const text = (input.text ?? '').trim().toLowerCase();
-    if (['yes', 'y', 'نعم', 'aye', 'yeah'].includes(text)) return true;
-    if (['no', 'n', 'لا', 'nope'].includes(text)) return false;
-    return false;
+    if (['yes', 'y', 'نعم', 'aye', 'yeah', 'أيوه', 'إيه', 'ايه', 'تمام'].includes(text)) {
+      return 'yes';
+    }
+    if (['no', 'n', 'لا', 'nope'].includes(text)) return 'no';
+    return 'unrecognized';
   }
 
   private resolveChoice(
     node: ExecutionNode,
     input: InboundFlowInput,
   ): { label: string; value: string } {
+    const match = this.matchChoice(node, input);
+    if (match) return match;
+    const text = (input.text ?? '').trim();
+    return { label: text || 'Unknown', value: text || 'unknown' };
+  }
+
+  /** Resolve an MC answer to a defined choice, or null when nothing matches. */
+  private matchChoice(
+    node: ExecutionNode,
+    input: InboundFlowInput,
+  ): { label: string; value: string } | null {
     const choices = (Array.isArray(node.data.choices) ? node.data.choices : []) as {
       label?: string;
       value?: string;
@@ -470,12 +668,41 @@ export class FlowEngineService {
     }
 
     const text = (input.text ?? '').trim();
+    const normalizedInput = this.normalizeMcText(text);
+    if (normalizedInput) {
+      const byNormalizedLabel = choices.find(
+        (c) => this.normalizeMcText(String(c.label ?? '')) === normalizedInput,
+      );
+      if (byNormalizedLabel) {
+        const label = byNormalizedLabel.label ?? text;
+        return { label, value: byNormalizedLabel.value ?? label };
+      }
+
+      const looseMatches = choices.filter((c) => {
+        const normalizedLabel = this.normalizeMcText(String(c.label ?? ''));
+        if (!normalizedLabel) return false;
+        return (
+          normalizedLabel.includes(normalizedInput) ||
+          normalizedInput.includes(normalizedLabel)
+        );
+      });
+      if (looseMatches.length === 1) {
+        const match = looseMatches[0]!;
+        const label = match.label ?? text;
+        return { label, value: match.value ?? label };
+      }
+    }
+
     const byLabel = choices.find((c) => c.label?.trim() === text);
     if (byLabel) {
       return { label: byLabel.label ?? text, value: byLabel.value ?? text };
     }
 
-    return { label: text || 'Unknown', value: text || 'unknown' };
+    return null;
+  }
+
+  private normalizeMcText(value: string): string {
+    return value.trim().toLowerCase().replace(/[.!?,;:]+$/g, '');
   }
 
   private renderNode(node: ExecutionNode, channel: string): ClientMessage {
@@ -489,7 +716,7 @@ export class FlowEngineService {
 
   private async completeSession(ctx: EngineContext, sessionId: string) {
     if (ctx.persist !== false) {
-      await this.sessions.complete(sessionId);
+      await this.sessions.complete(sessionId, ctx.session.version);
     }
     ctx.session.status = 'completed';
   }
