@@ -23,7 +23,7 @@ async function bootstrap() {
   app.setGlobalPrefix('api/v1', {
     exclude: [
       { path: 'health', method: RequestMethod.GET },
-      { path: 'webhooks/(.*)', method: RequestMethod.ALL },
+      { path: 'webhooks/*path', method: RequestMethod.ALL },
     ],
   });
 

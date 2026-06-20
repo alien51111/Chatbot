@@ -16,6 +16,9 @@ Express backend for the Vitas omnichannel dashboard.
 # From repo root
 pnpm install
 
+# Start local Redis (recommended for dev)
+docker compose up redis -d
+
 # From apps/api (requires apps/api/.env)
 pnpm dev
 ```
@@ -45,7 +48,7 @@ Copy and fill `apps/api/.env`:
 | `REFRESH_TOKEN_EXPIRES_DAYS` | Optional | Refresh token lifetime in days (default `365`) |
 | `SUPABASE_URL` | Yes | Supabase project URL |
 | `SUPABASE_SERVICE_ROLE` | Yes | Service role key (backend only) |
-| `REDIS_URL` | Yes* | Redis connection URL (*unless `WORKERS_ENABLED=false`) |
+| `REDIS_URL` | Yes* | Redis connection URL (*unless `WORKERS_ENABLED=false`). For local dev, leave empty and run `docker compose up redis -d` from the repo root. Avoid pointing at Upstash free tier locally — BullMQ workers poll constantly and exhaust daily quotas. |
 | `META_APP_SECRET` | Yes | Meta webhook HMAC secret |
 | `META_VERIFY_TOKEN` | Yes | Meta webhook verify token |
 | `VITAS_COMPANY_ID` | Yes | Supabase `companies.id` for Vitas (set after `pnpm seed:admin`) |

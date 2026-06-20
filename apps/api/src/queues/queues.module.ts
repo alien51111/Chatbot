@@ -1,6 +1,7 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Global, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { resolveRedisUrl } from '../config/redis-config.util';
 import { QUEUE_NAMES } from '../common/constants/roles';
 
 const defaultJobOptions = {
@@ -18,7 +19,7 @@ const defaultJobOptions = {
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
         connection: {
-          url: config.get<string>('REDIS_URL', 'redis://127.0.0.1:6379'),
+          url: resolveRedisUrl(config),
         },
       }),
     }),
