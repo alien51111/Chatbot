@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { SupabaseService } from '../../../config/supabase.service';
 import { PlatformConfigService } from '../../../config/platform-config.service';
 import {
@@ -17,6 +18,10 @@ import {
   throwMissingGeminiApiKey,
   throwGeminiHttpException,
 } from './gemini.util';
+
+const DEFAULT_MAX_INBOUND_MESSAGE_CHARS = 4000;
+const DEFAULT_GEMINI_REQUEST_TIMEOUT_MS = 15000;
+const TRUNCATION_NOTE = ' [message truncated]';
 
 const ESCALATION_SUGGESTION =
   'هل تريد التحدث مع موظف دعم؟ / Would you like to speak with a support agent?';
@@ -98,7 +103,52 @@ export class AiGenerationService {
   constructor(
     private readonly supabase: SupabaseService,
     private readonly platformConfig: PlatformConfigService,
+    private readonly config: ConfigService,
   ) {}
+
+  private get maxInboundMessageChars(): number {
+    const raw = Number(this.config.get<string>('MAX_INBOUND_MESSAGE_CHARS'));
+    return Number.isFinite(raw) && raw > 0
+      ? raw
+      : DEFAULT_MAX_INBOUND_MESSAGE_CHARS;
+  }
+
+  private get geminiRequestTimeoutMs(): number {
+    const raw = Number(this.config.get<string>('GEMINI_REQUEST_TIMEOUT_MS'));
+    return Number.isFinite(raw) && raw > 0
+      ? raw
+      : DEFAULT_GEMINI_REQUEST_TIMEOUT_MS;
+  }
+
+  /** Cap a single message to the configured character budget, noting truncation. */
+  private capMessage(message: string): string {
+    const cap = this.maxInboundMessageChars;
+    if (message.length <= cap) return message;
+    return message.slice(0, Math.max(0, cap - TRUNCATION_NOTE.length)) + TRUNCATION_NOTE;
+  }
+
+  /**
+   * Drop oldest history items so the combined input stays within a generous
+   * multiple of the per-message cap. Keeps the most recent turns.
+   */
+  private capHistory(
+    history: KnowledgePreviewHistoryItem[],
+    reservedChars: number,
+  ): KnowledgePreviewHistoryItem[] {
+    const budget = this.maxInboundMessageChars * 3 - reservedChars;
+    if (budget <= 0) return [];
+
+    const kept: KnowledgePreviewHistoryItem[] = [];
+    let used = 0;
+    for (let i = history.length - 1; i >= 0; i--) {
+      const item = history[i]!;
+      const len = (item.text ?? '').length;
+      if (used + len > budget) break;
+      used += len;
+      kept.unshift(item);
+    }
+    return kept;
+  }
 
   async loadWorkspaceAiConfig(companyId: string | null): Promise<WorkspaceAiConfig> {
     const envConfig = this.platformConfig.getAiConfig();
@@ -231,27 +281,52 @@ export class AiGenerationService {
       input.workspaceInstruction,
     );
 
-    const history =
+    const customerMessage = this.capMessage(input.customerMessage);
+    const rawHistory =
       aiConfig.useCustomerHistory || input.history?.length ? (input.history ?? []) : [];
+    const history = this.capHistory(rawHistory, customerMessage.length);
 
     const geminiModel = resolveGeminiApiModel(aiConfig.model);
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${apiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: systemInstruction }],
-          },
-          contents: this.buildGeminiContents(input.customerMessage, history),
-          generationConfig: {
-            temperature: aiConfig.temperature,
-            maxOutputTokens: aiConfig.maxTokens,
-          },
-        }),
-      },
-    );
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), this.geminiRequestTimeoutMs);
+
+    let response: Response;
+    try {
+      response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: systemInstruction }],
+            },
+            contents: this.buildGeminiContents(customerMessage, history),
+            generationConfig: {
+              temperature: aiConfig.temperature,
+              maxOutputTokens: aiConfig.maxTokens,
+            },
+          }),
+          signal: controller.signal,
+        },
+      );
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        this.logger.error(
+          { timeoutMs: this.geminiRequestTimeoutMs },
+          'Gemini API request timed out',
+        );
+        throw new GeminiApiError(
+          504,
+          `Gemini API request timed out after ${this.geminiRequestTimeoutMs}ms`,
+        );
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error({ err: message }, 'Gemini API request failed');
+      throw new GeminiApiError(503, message);
+    } finally {
+      clearTimeout(timeout);
+    }
 
     if (!response.ok) {
       const errorBody = await response.text().catch(() => '');

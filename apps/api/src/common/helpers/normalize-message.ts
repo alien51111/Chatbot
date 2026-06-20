@@ -1,3 +1,7 @@
+import { Logger } from '@nestjs/common';
+
+const logger = new Logger('normalize-message');
+
 export interface NormalizedMessage {
   metaMessageId: string;
   senderPhone: string;
@@ -7,6 +11,42 @@ export interface NormalizedMessage {
   mediaUrl: string | null;
   timestamp: string;
   rawPayload: Record<string, unknown>;
+}
+
+/** Trim text content at ingest so DB-stored body is clean. Null stays null. */
+function normalizeText(value: unknown): string | null {
+  return typeof value === 'string' ? value.trim() : null;
+}
+
+/**
+ * Parse a Meta-supplied timestamp into an ISO string without throwing.
+ * Missing/non-numeric timestamps fall back to "now" so a malformed payload
+ * never 500s the webhook (which would make Meta mark the endpoint unhealthy).
+ *
+ * @param raw          the raw timestamp value from the payload
+ * @param multiplier   1000 for WhatsApp (seconds → ms), 1 for Meta (already ms)
+ * @param rawPayload   payload for diagnostic logging on fallback
+ */
+function parseTimestamp(
+  raw: unknown,
+  multiplier: number,
+  rawPayload: unknown,
+): string {
+  const numeric = Number(raw) * multiplier;
+  if (raw !== null && raw !== undefined && Number.isFinite(numeric)) {
+    const date = new Date(numeric);
+    if (!Number.isNaN(date.getTime())) {
+      return date.toISOString();
+    }
+  }
+
+  const snippet = JSON.stringify(rawPayload ?? {}).slice(0, 500);
+  logger.warn(
+    `Malformed or missing timestamp on inbound payload; falling back to now. raw=${String(
+      raw,
+    )} payload=${snippet}`,
+  );
+  return new Date().toISOString();
 }
 
 export function normalizeWhatsAppMessage(
@@ -19,7 +59,7 @@ export function normalizeWhatsAppMessage(
 
   switch (type) {
     case 'text':
-      content = message.text?.body ?? null;
+      content = normalizeText(message.text?.body);
       break;
     case 'image':
     case 'video':
@@ -27,7 +67,7 @@ export function normalizeWhatsAppMessage(
     case 'document':
     case 'sticker':
       mediaUrl = message[type]?.id ?? null;
-      content = message[type]?.caption ?? null;
+      content = normalizeText(message[type]?.caption);
       break;
     case 'location':
       content = JSON.stringify(message.location ?? {});
@@ -52,7 +92,7 @@ export function normalizeWhatsAppMessage(
     messageType: type,
     content,
     mediaUrl,
-    timestamp: new Date(Number(message.timestamp) * 1000).toISOString(),
+    timestamp: parseTimestamp(message.timestamp, 1000, message),
     rawPayload: message,
   };
 }
@@ -76,9 +116,9 @@ export function normalizeMetaMessage(
     senderPhone: sender.id,
     senderName: sender.name ?? null,
     messageType: msg.attachments?.length ? 'attachment' : 'text',
-    content: msg.text ?? null,
+    content: normalizeText(msg.text),
     mediaUrl: msg.attachments?.[0]?.payload?.url ?? null,
-    timestamp: new Date(Number(messaging.timestamp)).toISOString(),
+    timestamp: parseTimestamp(messaging.timestamp, 1, messaging),
     rawPayload: messaging,
   };
 }

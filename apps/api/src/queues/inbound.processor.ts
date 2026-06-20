@@ -182,11 +182,18 @@ export class InboundProcessor extends WorkerHost {
       });
     }
 
-    if (!flowHandled) {
+    const hasContent = (messageRow.body ?? '').trim().length > 0;
+
+    if (!flowHandled && hasContent) {
       await this.aiQueue.add('process', {
         conversationId: conversation.id,
         messageId,
       });
+    } else if (!flowHandled) {
+      this.logger.debug(
+        { conversationId: conversation.id, messageId },
+        'Empty inbound message — skipping AI enqueue',
+      );
     }
 
     return {
