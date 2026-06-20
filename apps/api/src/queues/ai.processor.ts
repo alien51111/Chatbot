@@ -18,11 +18,15 @@ import { IntegrationsService } from '../modules/v1/integrations/integrations.ser
 import { NotificationsService } from '../modules/v1/notifications/notifications.service';
 import { loadWorkspaceContext } from '../common/helpers/workspace-context';
 import { RedisLockService } from './redis-lock.service';
+import { AlertsService } from '../common/alerts/alerts.service';
 
 type AiJob = Job<{ conversationId: string; messageId: string }>;
 
 const AI_LOCK_DELAY_MS = 1500;
 const AI_LOCK_TTL_SECONDS = 30;
+
+const GEMINI_FALLBACK_MESSAGE =
+  'عذراً، أواجه مشكلة في الرد الآن — سيتابع معك أحد أفراد فريقنا قريباً. / Sorry, I’m having trouble responding right now — someone from our team will follow up shortly.';
 
 const ESCALATION_KEYWORDS = [
   'talk to someone',
@@ -75,6 +79,7 @@ export class AiProcessor extends WorkerHost {
     private readonly integrations: IntegrationsService,
     private readonly notifications: NotificationsService,
     private readonly lock: RedisLockService,
+    private readonly alerts: AlertsService,
     @InjectQueue(QUEUE_NAMES.OUTBOUND) private readonly outboundQueue: Queue,
   ) {
     super();
@@ -227,15 +232,24 @@ export class AiProcessor extends WorkerHost {
       needsAiReview = result.needsAiReview;
     } catch (error) {
       if (error instanceof BadRequestException) {
-        this.logger.warn({ conversationId, err: error.message }, 'AI generation skipped');
-        return { skipped: true, reason: 'configuration_error' };
+        return this.handleGeminiFailure(
+          conversation,
+          conversationId,
+          messageId,
+          'configuration_error',
+          undefined,
+          error.message,
+        );
       }
       if (error instanceof GeminiApiError) {
-        this.logger.error(
-          { conversationId, status: error.status, err: error.detail },
-          'Gemini API failed',
+        return this.handleGeminiFailure(
+          conversation,
+          conversationId,
+          messageId,
+          'gemini_error',
+          error.status,
+          error.detail,
         );
-        return { skipped: true, reason: 'gemini_error' };
       }
       throw error;
     }
@@ -257,6 +271,67 @@ export class AiProcessor extends WorkerHost {
     });
 
     return { conversationId, aiMessageId: aiMessage?.id, needsAiReview };
+  }
+
+  /**
+   * On any Gemini failure (rate limit, downtime, timeout, or config error):
+   * send a customer-facing fallback, escalate to support via the existing
+   * handoff path, log at error level with structured fields, and fire a
+   * (rate-limited) alert. We intentionally resolve the job rather than throw —
+   * the fallback + escalation are definitive actions and retrying would
+   * re-send/re-escalate. Transient-vs-permanent retry policy can be layered on
+   * later by branching on `status` if desired.
+   */
+  private async handleGeminiFailure(
+    conversation: Record<string, unknown>,
+    conversationId: string,
+    messageId: string,
+    reason: 'gemini_error' | 'configuration_error',
+    status: number | undefined,
+    detail: string,
+  ) {
+    this.logger.error(
+      { conversationId, status, reason, err: detail },
+      'Gemini API failed — sending fallback and escalating to support',
+    );
+
+    await this.alerts.notifyFailure({
+      source: 'Gemini',
+      conversationId,
+      detail: `${reason}${status ? ` (status ${status})` : ''}: ${detail}`,
+    });
+
+    const escalation = await this.conversations.escalateToAwaitingSupport(conversationId);
+    const escalatedConversation = {
+      ...conversation,
+      assigned_agent_id:
+        escalation.conversation.assignedAgentId ?? conversation.assigned_agent_id,
+      is_escalated: true,
+      source: 'ai',
+    };
+
+    const fallback = await this.persistAndDeliverAiReply({
+      conversation: escalatedConversation,
+      body: GEMINI_FALLBACK_MESSAGE,
+      sourceMessageId: messageId,
+      needsAiReview: false,
+      escalated: true,
+    });
+
+    if (!escalation.conversation.assignedAgentId) {
+      await this.notifyAssignee(
+        escalatedConversation,
+        NOTIFICATION_TYPES.CONVERSATION_ESCALATED,
+      );
+    }
+
+    return {
+      conversationId,
+      escalated: true,
+      geminiFailed: true,
+      reason,
+      aiMessageId: fallback?.id,
+    };
   }
 
   private async notifyAssignee(

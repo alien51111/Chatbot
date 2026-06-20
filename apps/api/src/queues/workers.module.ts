@@ -5,6 +5,7 @@ import { InboundProcessor } from './inbound.processor';
 import { OutboundProcessor } from './outbound.processor';
 import { AiProcessor } from './ai.processor';
 import { RedisLockService } from './redis-lock.service';
+import { AlertsService } from '../common/alerts/alerts.service';
 import { AutomationModule } from '../modules/v1/automation/automation.module';
 import { ConversationsModule } from '../conversations/conversations.module';
 import { AiModule } from '../modules/v1/ai/ai.module';
@@ -21,6 +22,12 @@ import { NotificationsModule } from '../modules/v1/notifications/notifications.m
     IntegrationsModule,
     NotificationsModule,
   ],
-  providers: [InboundProcessor, OutboundProcessor, AiProcessor, RedisLockService],
+  providers: [
+    InboundProcessor,
+    OutboundProcessor,
+    AiProcessor,
+    RedisLockService,
+    AlertsService,
+  ],
 })
 export class WorkersModule {}

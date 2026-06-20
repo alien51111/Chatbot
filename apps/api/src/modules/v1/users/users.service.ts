@@ -247,13 +247,14 @@ export class UsersService extends TenantAwareService {
       purpose: 'invite',
     });
 
-    await this.email.sendInviteEmail({
+    const emailSent = await this.email.sendInviteEmail({
       to: email,
       token: inviteToken.token,
       fullName,
     });
 
-    return this.get(profile, user.id, companyId);
+    const result = await this.get(profile, user.id, companyId);
+    return { ...result, emailSent };
   }
 
   async updateRole(

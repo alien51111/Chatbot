@@ -30,33 +30,48 @@ export class EmailService {
     );
   }
 
-  async sendInviteEmail(params: { to: string; token: string; fullName: string }) {
+  /** Whether email delivery is configured (RESEND_API_KEY present). */
+  isConfigured(): boolean {
+    return this.resend !== null;
+  }
+
+  /** @returns true if the email was dispatched, false if email is not configured. */
+  async sendInviteEmail(params: {
+    to: string;
+    token: string;
+    fullName: string;
+  }): Promise<boolean> {
     const inviteUrl = `${this.frontendUrl}/set-password?token=${params.token}`;
     const html = this.buildInviteHtml(params.fullName, inviteUrl);
-    await this.send({
+    return this.send({
       to: params.to,
       subject: "You've been invited to join Vitas",
       html,
     });
   }
 
-  async sendPasswordResetEmail(params: { to: string; token: string }) {
+  /** @returns true if the email was dispatched, false if email is not configured. */
+  async sendPasswordResetEmail(params: { to: string; token: string }): Promise<boolean> {
     const resetUrl = `${this.frontendUrl}/reset-password?token=${params.token}`;
     const html = this.buildResetHtml(resetUrl);
-    await this.send({
+    return this.send({
       to: params.to,
       subject: 'Reset your Vitas password',
       html,
     });
   }
 
-  private async send(params: SendEmailParams) {
+  /**
+   * @returns true if dispatched, false if email is not configured.
+   * Real provider errors still throw so callers can react.
+   */
+  private async send(params: SendEmailParams): Promise<boolean> {
     if (!this.resend) {
       this.logger.warn(
         { to: params.to, subject: params.subject },
         'RESEND_API_KEY not set — email not sent',
       );
-      return;
+      return false;
     }
 
     const { error } = await this.resend.emails.send({
@@ -70,6 +85,8 @@ export class EmailService {
       this.logger.error({ err: error.message, to: params.to }, 'Failed to send email');
       throw new Error(error.message);
     }
+
+    return true;
   }
 
   private buildInviteHtml(fullName: string, inviteUrl: string): string {

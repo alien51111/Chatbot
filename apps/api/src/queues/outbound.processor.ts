@@ -5,6 +5,7 @@ import { Job } from 'bullmq';
 import { SupabaseService } from '../config/supabase.service';
 import { QUEUE_NAMES } from '../common/constants/roles';
 import { SocketEventsService } from '../socket/socket-events.service';
+import { AlertsService } from '../common/alerts/alerts.service';
 import type { MessengerPayload, WhatsAppPayload } from '../modules/v1/automation/domain/flow.types';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -35,6 +36,7 @@ export class OutboundProcessor extends WorkerHost {
     private readonly supabase: SupabaseService,
     private readonly socketEvents: SocketEventsService,
     private readonly config: ConfigService,
+    private readonly alerts: AlertsService,
   ) {
     super();
   }
@@ -95,6 +97,12 @@ export class OutboundProcessor extends WorkerHost {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error({ messageId, err: message }, 'Outbound send failed');
+
+      await this.alerts.notifyFailure({
+        source: 'Meta outbound',
+        conversationId: job.data.conversationId,
+        detail: `channel=${channel} message=${messageId}: ${message}`,
+      });
 
       const { data: failed } = await this.supabase.client
         .from('messages')

@@ -265,6 +265,10 @@ export class AuthService {
 
     return {
       message: 'If the email exists, a password reset link has been sent.',
+      // Reflects whether email delivery is configured, not whether a specific
+      // account exists — keeps the anti-enumeration guarantee intact while
+      // still surfacing a missing RESEND_API_KEY to the admin/frontend.
+      emailSent: this.email.isConfigured(),
     };
   }
 
