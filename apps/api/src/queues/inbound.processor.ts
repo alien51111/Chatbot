@@ -20,7 +20,12 @@ import { RedisLockService } from './redis-lock.service';
 import { RedisRateLimitService } from './redis-rate-limit.service';
 import { AlertsService } from '../common/alerts/alerts.service';
 import { IntegrationsService } from '../modules/v1/integrations/integrations.service';
-import { conversationLockTtlSeconds, INBOUND_WORKER_CONCURRENCY } from './worker-config.util';
+import {
+  conversationLockTtlSeconds,
+  INBOUND_WORKER_CONCURRENCY,
+  WORKER_DRAIN_DELAY,
+  WORKER_STALLED_INTERVAL,
+} from './worker-config.util';
 
 type InboundJob = Job<{
   messageId: string;
@@ -35,7 +40,11 @@ const AI_RATE_LIMIT_REPLY =
 
 // Higher concurrency is safe here because the per-conversation Redis mutex
 // (inbound:conversation:*) still serializes jobs for the same thread.
-@Processor(QUEUE_NAMES.INBOUND, { concurrency: INBOUND_WORKER_CONCURRENCY })
+@Processor(QUEUE_NAMES.INBOUND, {
+  concurrency: INBOUND_WORKER_CONCURRENCY,
+  drainDelay: WORKER_DRAIN_DELAY,
+  stalledInterval: WORKER_STALLED_INTERVAL,
+})
 export class InboundProcessor extends WorkerHost {
   private readonly logger = new Logger(InboundProcessor.name);
 

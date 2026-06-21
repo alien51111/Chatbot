@@ -22,6 +22,8 @@ import { AlertsService } from '../common/alerts/alerts.service';
 import {
   AI_WORKER_CONCURRENCY,
   conversationLockTtlSeconds,
+  WORKER_DRAIN_DELAY,
+  WORKER_STALLED_INTERVAL,
 } from './worker-config.util';
 
 type AiJob = Job<{ conversationId: string; messageId: string }>;
@@ -71,7 +73,11 @@ function containsKeyword(text: string, keywords: string[]): boolean {
 
 // Higher concurrency is safe here because the per-conversation Redis mutex
 // (ai:conversation:*) still serializes Gemini work for the same thread.
-@Processor(QUEUE_NAMES.AI, { concurrency: AI_WORKER_CONCURRENCY })
+@Processor(QUEUE_NAMES.AI, {
+  concurrency: AI_WORKER_CONCURRENCY,
+  drainDelay: WORKER_DRAIN_DELAY,
+  stalledInterval: WORKER_STALLED_INTERVAL,
+})
 export class AiProcessor extends WorkerHost {
   private readonly logger = new Logger(AiProcessor.name);
 

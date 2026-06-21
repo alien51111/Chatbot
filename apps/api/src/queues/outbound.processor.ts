@@ -12,6 +12,8 @@ import { RedisLockService } from './redis-lock.service';
 import {
   conversationLockTtlSeconds,
   OUTBOUND_WORKER_CONCURRENCY,
+  WORKER_DRAIN_DELAY,
+  WORKER_STALLED_INTERVAL,
 } from './worker-config.util';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -38,7 +40,11 @@ const LOCK_DELAY_MS = 1500;
 
 // Different conversations send in parallel; the outbound:conversation:* mutex
 // serializes Meta API calls for the same thread so multi-step flows stay ordered.
-@Processor(QUEUE_NAMES.OUTBOUND, { concurrency: OUTBOUND_WORKER_CONCURRENCY })
+@Processor(QUEUE_NAMES.OUTBOUND, {
+  concurrency: OUTBOUND_WORKER_CONCURRENCY,
+  drainDelay: WORKER_DRAIN_DELAY,
+  stalledInterval: WORKER_STALLED_INTERVAL,
+})
 export class OutboundProcessor extends WorkerHost {
   private readonly logger = new Logger(OutboundProcessor.name);
 
