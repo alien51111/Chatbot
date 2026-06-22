@@ -16,6 +16,7 @@ import type {
   QuestionMultipleChoiceNodeData,
   QuestionYesNoNodeData,
   SendMessageNodeData,
+  TriggerNodeData,
 } from "../types/flowTypes";
 import {
   DEFAULT_GREETING_TEXT,
@@ -47,6 +48,7 @@ type ChatLine =
 type Await =
   | { kind: "none" }
   | { kind: "intro" }
+  | { kind: "keywordIntro" }
   | { kind: "yesno"; nodeId: string }
   | { kind: "text"; nodeId: string }
   | { kind: "choice"; nodeId: string; options: string[] };
@@ -62,6 +64,28 @@ function nextNode(flow: FlowDocument, fromId: string, handle: string): FlowGraph
   const edge = flow.edges.find((x) => x.source === fromId && normHandle(x.sourceHandle) === want);
   if (!edge) return null;
   return flow.nodes.find((n) => n.id === edge.target) ?? null;
+}
+
+// Yes/No synonym lists are duplicated in flow-engine.service.ts and FlowTestPanel.tsx — worth centralizing later.
+function parseYesNoText(raw: string): boolean | null {
+  const text = raw.trim().toLowerCase();
+  if (["yes", "y", "نعم", "aye", "yeah", "أيوه", "إيه", "ايه", "تمام"].includes(text)) return true;
+  if (["no", "n", "لا", "nope"].includes(text)) return false;
+  return null;
+}
+
+/** Mirrors FlowRouterService.findMatchingFlow keywordMatch rules. */
+function matchesKeywordTrigger(
+  input: string,
+  clientMessage: string,
+  keywords: string[],
+): boolean {
+  const normalized = input.trim().toLowerCase();
+  if (!normalized) return false;
+  return (
+    (Boolean(clientMessage) && normalized === clientMessage) ||
+    keywords.some((k) => normalized.includes(k))
+  );
 }
 
 export default function FlowTestPanel({
@@ -92,6 +116,19 @@ export default function FlowTestPanel({
     () => getTriggerClientMessage(flowNorm.nodes) || flowNorm.name || "Start",
     [flowNorm.nodes, flowNorm.name],
   );
+
+  const flowTriggerType = useMemo(() => {
+    const trig = flowNorm.nodes.find((n) => n.type === "trigger");
+    return (trig?.data as TriggerNodeData)?.triggerType ?? "keyword";
+  }, [flowNorm.nodes]);
+
+  const triggerKeywords = useMemo(() => {
+    const trig = flowNorm.nodes.find((n) => n.type === "trigger");
+    const keywords = (trig?.data as TriggerNodeData | undefined)?.keywords;
+    return Array.isArray(keywords)
+      ? keywords.map((k) => String(k).trim()).filter(Boolean)
+      : [];
+  }, [flowNorm.nodes]);
 
   const greetingText = (platformGreeting.text || DEFAULT_GREETING_TEXT).trim();
   const showGreeting = platformGreeting.enabled && greetingText.length > 0;
@@ -202,7 +239,11 @@ export default function FlowTestPanel({
         case "questionYesNo": {
           const d = node.data as QuestionYesNoNodeData;
           appendBot(d.questionText ?? "");
-          setAwaiting({ kind: "yesno", nodeId: node.id });
+          if (flowTriggerType === "channel_open") {
+            setAwaiting({ kind: "yesno", nodeId: node.id });
+          } else {
+            setAwaiting({ kind: "text", nodeId: node.id });
+          }
           break;
         }
 
@@ -292,7 +333,7 @@ export default function FlowTestPanel({
           setActiveNodeId(null);
       }
     },
-    [appendBot, appendSystem, flowNorm, saveProfileAnswers],
+    [appendBot, appendSystem, flowNorm, flowTriggerType, saveProfileAnswers],
   );
 
   const beginIntro = useCallback(() => {
@@ -304,32 +345,30 @@ export default function FlowTestPanel({
     }
 
     setLines([]);
-    setAwaiting({ kind: "intro" });
+    setAwaiting({ kind: flowTriggerType === "keyword" ? "keywordIntro" : "intro" });
     setActiveNodeId(null);
-  }, [flowNorm.nodes]);
+  }, [flowNorm.nodes, flowTriggerType]);
+
+  const startFlowAfterTrigger = useCallback(
+    (userMessage: string) => {
+      const trig = flowNorm.nodes.find((n) => n.type === "trigger");
+      if (!trig) return;
+
+      if (showGreeting) {
+        appendBot(greetingText);
+      }
+      appendUser(userMessage);
+      setTextDraft("");
+      setAwaiting({ kind: "none" });
+      enterNode(nextNode(flowNorm, trig.id, "out"));
+    },
+    [appendBot, appendUser, enterNode, flowNorm, greetingText, showGreeting],
+  );
 
   const onStartFlow = useCallback(() => {
     if (awaiting.kind !== "intro") return;
-    const trig = flowNorm.nodes.find((n) => n.type === "trigger");
-    if (!trig) return;
-
-    if (showGreeting) {
-      appendBot(greetingText);
-    }
-    appendUser(triggerLabel);
-    setAwaiting({ kind: "none" });
-    const first = nextNode(flowNorm, trig.id, "out");
-    enterNode(first);
-  }, [
-    appendBot,
-    appendUser,
-    awaiting.kind,
-    enterNode,
-    flowNorm,
-    greetingText,
-    showGreeting,
-    triggerLabel,
-  ]);
+    startFlowAfterTrigger(triggerLabel);
+  }, [awaiting.kind, startFlowAfterTrigger, triggerLabel]);
 
   const startFromMenuPick = useCallback(() => {
     const trig = flowNorm.nodes.find((n) => n.type === "trigger");
@@ -385,35 +424,74 @@ export default function FlowTestPanel({
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [lines, awaiting]);
 
+  const advanceYesNo = useCallback(
+    (nodeId: string, yes: boolean) => {
+      const node = flowNorm.nodes.find((n) => n.id === nodeId);
+      const d = node?.data as QuestionYesNoNodeData | undefined;
+      if (d) {
+        answersRef.current[questionYesNoAnswerKey(d)] = yes;
+      }
+      setAwaiting({ kind: "none" });
+
+      const branch = nextNode(flowNorm, nodeId, yes ? "yes" : "no");
+      const cont = nextNode(flowNorm, nodeId, "continue");
+
+      if (branch && cont) {
+        pendingContinueRef.current = cont;
+        enterNode(branch);
+      } else {
+        pendingContinueRef.current = null;
+        enterNode(branch ?? cont);
+      }
+    },
+    [enterNode, flowNorm],
+  );
+
   const onYesNo = (yes: boolean) => {
     if (awaiting.kind !== "yesno") return;
-    const nodeId = awaiting.nodeId;
-    const node = flowNorm.nodes.find((n) => n.id === nodeId);
-    const d = node?.data as QuestionYesNoNodeData | undefined;
-    if (d) {
-      answersRef.current[questionYesNoAnswerKey(d)] = yes;
-    }
     appendUser(yes ? "Yes" : "No");
-    setAwaiting({ kind: "none" });
-
-    const branch = nextNode(flowNorm, nodeId, yes ? "yes" : "no");
-    const cont = nextNode(flowNorm, nodeId, "continue");
-
-    if (branch && cont) {
-      pendingContinueRef.current = cont;
-      enterNode(branch);
-    } else {
-      pendingContinueRef.current = null;
-      enterNode(branch ?? cont);
-    }
+    advanceYesNo(awaiting.nodeId, yes);
   };
 
   const onTextSend = () => {
+    if (awaiting.kind === "keywordIntro") {
+      const text = textDraft.trim();
+      if (!text) return;
+      const trig = flowNorm.nodes.find((n) => n.type === "trigger");
+      if (!trig) return;
+      const d = trig.data as TriggerNodeData;
+      const clientMessage = String(d.clientMessage ?? "").trim().toLowerCase();
+      const keywords = Array.isArray(d.keywords)
+        ? d.keywords.map((k) => String(k).trim().toLowerCase()).filter(Boolean)
+        : [];
+      if (!matchesKeywordTrigger(text, clientMessage, keywords)) {
+        const listed =
+          triggerKeywords.length > 0 ? triggerKeywords.join(", ") : triggerLabel;
+        appendBot(`Type one of: ${listed}`);
+        return;
+      }
+      startFlowAfterTrigger(text);
+      return;
+    }
+
     if (awaiting.kind !== "text") return;
     const text = textDraft.trim();
     if (!text) return;
     const nodeId = awaiting.nodeId;
     const node = flowNorm.nodes.find((n) => n.id === nodeId);
+
+    if (node?.type === "questionYesNo") {
+      const parsed = parseYesNoText(text);
+      if (parsed === null) {
+        appendBot("Sorry, I didn't catch that — please reply Yes or No.");
+        return;
+      }
+      appendUser(text);
+      setTextDraft("");
+      advanceYesNo(nodeId, parsed);
+      return;
+    }
+
     const d = node?.data as QuestionFreeTextNodeData | undefined;
     if (d) {
       const validationType = d.validationType ?? "none";
@@ -471,6 +549,22 @@ export default function FlowTestPanel({
       );
     }
 
+    if (awaiting.kind === "keywordIntro") {
+      return (
+        <>
+          {showGreeting ? (
+            <div className={chatStyles.actionDockGreeting}>
+              <p className={chatStyles.actionDockLabel}>Greeting</p>
+              <div className={chatStyles.dockBubble} dir="auto">
+                {greetingText}
+              </div>
+            </div>
+          ) : null}
+          <p className={chatStyles.dockHint}>Type a keyword to start a flow</p>
+        </>
+      );
+    }
+
     if (awaiting.kind === "yesno") {
       return (
         <div className={chatStyles.choicesRow}>
@@ -509,7 +603,7 @@ export default function FlowTestPanel({
   };
 
   const transcript =
-    lines.length === 0 && awaiting.kind === "intro" ? (
+    lines.length === 0 && (awaiting.kind === "intro" || awaiting.kind === "keywordIntro") ? (
       <p className={chatStyles.transcriptEmpty}>Your conversation with Vitas will appear here.</p>
     ) : (
       lines.map((l, i) => (
@@ -519,7 +613,7 @@ export default function FlowTestPanel({
       ))
     );
 
-  const composerLocked = awaiting.kind !== "text";
+  const composerLocked = awaiting.kind !== "text" && awaiting.kind !== "keywordIntro";
 
   return (
     <FlowChatShell

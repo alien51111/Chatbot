@@ -622,6 +622,7 @@ export class FlowEngineService {
     }
   }
 
+  // Yes/No synonym lists are duplicated in flow-engine.service.ts and FlowTestPanel.tsx — worth centralizing later.
   private parseYesNo(input: InboundFlowInput): YesNoParseResult {
     if (input.buttonId === 'yes') return 'yes';
     if (input.buttonId === 'no') return 'no';
@@ -707,7 +708,10 @@ export class FlowEngineService {
 
   private renderNode(node: ExecutionNode, channel: string): ClientMessage {
     const fallback = String(node.data.message ?? node.data.questionText ?? '').trim();
-    return this.presenter.toClientMessage(node.platformPayload, channel, fallback);
+    return {
+      ...this.presenter.toClientMessage(node.platformPayload, channel, fallback),
+      sourceNodeType: node.type,
+    };
   }
 
   private resolveNext(graph: ExecutionGraph, nodeId: string, handle: string): string | null {

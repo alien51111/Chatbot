@@ -141,7 +141,7 @@ export class FlowRouterService {
       return { kind: 'defer' };
     }
 
-    await this.outbound.deliver(params.conversation, result.messages);
+    await this.outbound.deliver(params.conversation, result.messages, graph);
 
     if (result.handover) {
       return {
@@ -206,7 +206,7 @@ export class FlowRouterService {
       return { handled: false };
     }
 
-    await this.outbound.deliver(params.conversation, result.messages);
+    await this.outbound.deliver(params.conversation, result.messages, executionGraph);
 
     if (result.completed) {
       await this.sessions.complete(session.id, session.version);

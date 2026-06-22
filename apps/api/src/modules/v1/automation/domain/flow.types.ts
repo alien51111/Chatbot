@@ -120,6 +120,7 @@ export type FlowSessionRecord = {
 export type ClientMessage = {
   body: string;
   platformPayload: PlatformPayload;
+  sourceNodeType?: FlowNodeType;
 };
 
 export type ProfileFieldAnswer = {

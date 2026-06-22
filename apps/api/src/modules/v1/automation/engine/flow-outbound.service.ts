@@ -8,6 +8,7 @@ import { SocketEventsService } from '../../../../socket/socket-events.service';
 import { IntegrationsService } from '../../integrations/integrations.service';
 import {
   ClientMessage,
+  ExecutionGraph,
   MessengerPayload,
   PlatformPayload,
   WhatsAppPayload,
@@ -48,13 +49,17 @@ export class FlowOutboundService {
   async deliver(
     conversation: Record<string, unknown>,
     messages: ClientMessage[],
+    graph?: ExecutionGraph,
   ): Promise<void> {
     const channel = String(conversation.channel ?? 'whatsapp');
     const conversationId = String(conversation.id);
     const companyId = (conversation.company_id as string | null | undefined) ?? null;
 
+    const triggerNode = graph?.nodes[graph.triggerNodeId];
+    const triggerType = String(triggerNode?.data?.triggerType ?? 'keyword');
+
     const deliverable = messages
-      .map((message) => this.prepareMessage(message, channel))
+      .map((message) => this.prepareMessage(message, channel, triggerType))
       .filter((item): item is NonNullable<typeof item> => item !== null);
 
     if (deliverable.length === 0) return;
@@ -107,14 +112,33 @@ export class FlowOutboundService {
   private prepareMessage(
     message: ClientMessage,
     channel: string,
+    triggerType: string,
   ): {
     displayText: string;
     channelPayload: ChannelPayload | null;
   } | null {
     const displayText = message.body?.trim() ?? '';
-    const channelPayload = this.pickChannelPayload(message.platformPayload, channel);
+    let channelPayload = this.pickChannelPayload(message.platformPayload, channel);
+
+    // Yes/No synonym lists are duplicated in flow-engine.service.ts and FlowTestPanel.tsx — worth centralizing later.
+    if (
+      triggerType === 'keyword' &&
+      message.sourceNodeType === 'questionYesNo' &&
+      channelPayload &&
+      (channelPayload.type === 'interactive_buttons' || channelPayload.type === 'quick_replies')
+    ) {
+      const text = displayText || this.fallbackBodyFromPayload(channelPayload);
+      channelPayload = this.toPlainTextChannelPayload(text, channel);
+    }
+
     if (!displayText && !channelPayload) return null;
     return { displayText, channelPayload };
+  }
+
+  private toPlainTextChannelPayload(text: string, channel: string): ChannelPayload {
+    const ch = channel.toLowerCase();
+    if (ch === 'whatsapp') return { type: 'text', body: text };
+    return { type: 'text', text };
   }
 
   private pickChannelPayload(
