@@ -1,6 +1,7 @@
+import './config/env.bootstrap';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AuthGuard } from './common/guards/auth.guard';
@@ -11,6 +12,7 @@ import { AuthModule } from './auth/auth.module';
 import { SupabaseModule } from './config/supabase.module';
 import { RedisModule } from './config/redis.module';
 import { RedisThrottlerStorageService } from './config/redis-throttler-storage.service';
+import { isRedisEnabled } from './config/is-redis-enabled.util';
 import { PlatformConfigModule } from './config/platform-config.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
 import { QueuesModule } from './queues/queues.module';
@@ -22,9 +24,12 @@ import { V1Module } from './modules/v1/v1.module';
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     ThrottlerModule.forRootAsync({
-      imports: [RedisModule],
-      inject: [RedisThrottlerStorageService],
-      useFactory: (storage: RedisThrottlerStorageService) => ({
+      imports: [ConfigModule, RedisModule],
+      inject: [ConfigService, RedisThrottlerStorageService],
+      useFactory: (
+        config: ConfigService,
+        storage: RedisThrottlerStorageService,
+      ) => ({
         throttlers: [
           {
             name: 'default',
@@ -32,7 +37,7 @@ import { V1Module } from './modules/v1/v1.module';
             limit: 120,
           },
         ],
-        storage,
+        ...(isRedisEnabled(config) ? { storage } : {}),
       }),
     }),
     SupabaseModule,

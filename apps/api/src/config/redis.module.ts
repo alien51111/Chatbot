@@ -1,6 +1,8 @@
-import { Global, Inject, Module, OnModuleDestroy } from '@nestjs/common';
+import { Global, Inject, Logger, Module, OnModuleDestroy } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
+import { createFakeRedisClient } from './fake-redis.client';
+import { isRedisEnabled } from './is-redis-enabled.util';
 import { createRedisConnection } from './redis-config.util';
 import { REDIS_CLIENT } from './redis.constants';
 import { RedisThrottlerStorageService } from './redis-throttler-storage.service';
@@ -13,8 +15,13 @@ import { RedisRateLimitService } from '../queues/redis-rate-limit.service';
     {
       provide: REDIS_CLIENT,
       inject: [ConfigService],
-      useFactory: (config: ConfigService) =>
-        createRedisConnection(config, 'REDIS_CLIENT'),
+      useFactory: (config: ConfigService) => {
+        if (!isRedisEnabled(config)) {
+          new Logger('RedisModule').warn('Redis disabled — using in-memory fakes');
+          return createFakeRedisClient();
+        }
+        return createRedisConnection(config, 'REDIS_CLIENT');
+      },
     },
     RedisThrottlerStorageService,
     RedisRateLimitService,
