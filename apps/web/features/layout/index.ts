@@ -11,4 +11,4 @@ export {
 } from "./components/DashboardLayout";
 
 export { LanguageProvider, useLanguage } from "@/lib/i18n";
-export { CompanySettingsProvider, useCompanySettings, firstGraphicLetter } from "@/lib/context";
+export { CompanySettingsProvider, useCompanySettings, firstGraphicLetter, useDisplayBranding } from "@/lib/context";

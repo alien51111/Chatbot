@@ -94,6 +94,18 @@ export async function updateKnowledgeDataset(
   datasetId: string,
   payload: UpdateKnowledgeDatasetPayload,
 ): Promise<KnowledgeDatasetResponse> {
+  if (isMockDataEnabled()) {
+    const dataset = findMockKnowledgeDataset(datasetId);
+    if (!dataset) throw new Error("Dataset not found in demo data");
+    return {
+      dataset: {
+        ...dataset,
+        ...payload,
+        updatedAt: new Date().toISOString(),
+      },
+    };
+  }
+
   assertMockWritesAllowed();
 
   if (!isApiEnabled()) {

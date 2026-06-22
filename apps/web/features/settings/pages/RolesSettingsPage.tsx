@@ -14,7 +14,10 @@ import {
 } from "@/lib/permissions";
 import { clearCustomPermissions, saveCustomPermissions } from "@/lib/permissions/storage";
 import { QueryBoundary } from "@/features/layout";
+import PageToast from "@/features/layout/components/PageToast";
 import { usePageQuery } from "@/lib/hooks/usePageQuery";
+import { useTransientMessage } from "@/lib/hooks/useTransientMessage";
+import { isMockDataEnabled } from "@/lib/mockData";
 import { getApiErrorMessage } from "@/services/api/client";
 import {
   useDeactivateUserMutation,
@@ -426,6 +429,23 @@ export default function RolesPage() {
   const { t } = useLanguage();
   const titleId = useId();
   const [memberActionError, setMemberActionError] = useState<string | null>(null);
+  const {
+    message: demoModeMessage,
+    show: showDemoModeMessage,
+    clear: clearDemoModeMessage,
+  } = useTransientMessage(4000);
+  const demoModeBlockedMessage = t("mock.demoModeBlocked");
+
+  const notifyDemoModeBlocked = useCallback(() => {
+    setMemberActionError(null);
+    showDemoModeMessage(demoModeBlockedMessage);
+  }, [demoModeBlockedMessage, showDemoModeMessage]);
+
+  const blockIfMockMode = useCallback((): boolean => {
+    if (!isMockDataEnabled()) return false;
+    notifyDemoModeBlocked();
+    return true;
+  }, [notifyDemoModeBlocked]);
   const [permissionsRevision, setPermissionsRevision] = useState(0);
   const [memberSearch, setMemberSearch] = useState("");
   const [memberRoleFilter, setMemberRoleFilter] = useState<MemberRoleFilter>("all");
@@ -515,6 +535,7 @@ export default function RolesPage() {
     const name = inviteName.trim();
     const email = inviteEmail.trim();
     if (!name || !email) return;
+    if (blockIfMockMode()) return;
 
     setMemberActionError(null);
     try {
@@ -525,9 +546,9 @@ export default function RolesPage() {
       });
       setInviteOpen(false);
     } catch (error) {
-      setMemberActionError(getApiErrorMessage(error, "Failed to invite member."));
+      setMemberActionError(getApiErrorMessage(error, demoModeBlockedMessage));
     }
-  }, [inviteEmail, inviteName, inviteRoleId, inviteUserMutation]);
+  }, [blockIfMockMode, demoModeBlockedMessage, inviteEmail, inviteName, inviteRoleId, inviteUserMutation]);
 
   const openEditMember = useCallback((m: TeamMember) => {
     setEditMember(m);
@@ -542,6 +563,7 @@ export default function RolesPage() {
     const name = editName.trim();
     const email = editEmail.trim();
     if (!name || !email) return;
+    if (blockIfMockMode()) return;
 
     setMemberActionError(null);
     try {
@@ -561,9 +583,11 @@ export default function RolesPage() {
       }
       setEditMember(null);
     } catch (error) {
-      setMemberActionError(getApiErrorMessage(error, "Failed to update member."));
+      setMemberActionError(getApiErrorMessage(error, demoModeBlockedMessage));
     }
   }, [
+    blockIfMockMode,
+    demoModeBlockedMessage,
     editActive,
     editEmail,
     editMember,
@@ -575,15 +599,19 @@ export default function RolesPage() {
 
   const confirmDeleteMember = useCallback(async () => {
     if (!deleteMember) return;
+    if (blockIfMockMode()) {
+      setDeleteMember(null);
+      return;
+    }
 
     setMemberActionError(null);
     try {
       await deactivateUserMutation.mutateAsync(deleteMember.id);
       setDeleteMember(null);
     } catch (error) {
-      setMemberActionError(getApiErrorMessage(error, "Failed to deactivate member."));
+      setMemberActionError(getApiErrorMessage(error, demoModeBlockedMessage));
     }
-  }, [deactivateUserMutation, deleteMember]);
+  }, [blockIfMockMode, deactivateUserMutation, deleteMember, demoModeBlockedMessage]);
 
   const openEditRole = useCallback((r: RoleDefinition) => {
     setEditRole(r);
@@ -613,6 +641,7 @@ export default function RolesPage() {
 
   const updateMemberRole = useCallback(
     async (memberId: string, roleId: string) => {
+      if (blockIfMockMode()) return;
       setMemberActionError(null);
       try {
         await updateUserRoleMutation.mutateAsync({
@@ -620,16 +649,17 @@ export default function RolesPage() {
           payload: { role: uiRoleIdToApiRole(roleId) },
         });
       } catch (error) {
-        setMemberActionError(getApiErrorMessage(error, "Failed to update member role."));
+        setMemberActionError(getApiErrorMessage(error, demoModeBlockedMessage));
       }
     },
-    [updateUserRoleMutation],
+    [blockIfMockMode, demoModeBlockedMessage, updateUserRoleMutation],
   );
 
   const toggleMemberActive = useCallback(
     async (memberId: string) => {
       const member = members.find((m) => m.id === memberId);
       if (!member) return;
+      if (blockIfMockMode()) return;
 
       setMemberActionError(null);
       try {
@@ -642,10 +672,10 @@ export default function RolesPage() {
           });
         }
       } catch (error) {
-        setMemberActionError(getApiErrorMessage(error, "Failed to update member status."));
+        setMemberActionError(getApiErrorMessage(error, demoModeBlockedMessage));
       }
     },
-    [deactivateUserMutation, members, updateUserMutation],
+    [blockIfMockMode, deactivateUserMutation, demoModeBlockedMessage, members, updateUserMutation],
   );
 
   const togglePerm = useCallback((key: PermissionKey) => {
@@ -1190,6 +1220,15 @@ export default function RolesPage() {
             </div>
           </div>
         </div>
+      ) : null}
+
+      {demoModeMessage ? (
+        <PageToast
+          message={demoModeMessage}
+          variant="success"
+          onDismiss={clearDemoModeMessage}
+          autoHideMs={4000}
+        />
       ) : null}
     </div>
   );

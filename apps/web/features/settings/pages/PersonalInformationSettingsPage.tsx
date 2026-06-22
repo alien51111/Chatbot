@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { PasswordInput } from "@/components/PasswordInput";
 import styles from "./PersonalInformationSettingsPage.module.css";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
@@ -131,10 +132,9 @@ export default function PersonalInformationSettingsPage() {
         </h2>
         <div className={styles.field}>
           <label htmlFor="personal-current-password">{t("settings.personal.currentPassword")}</label>
-          <input
+          <PasswordInput
             id="personal-current-password"
-            type="password"
-            className={styles.input}
+            inputClassName={styles.input}
             value={currentPassword}
             onChange={(e) => setCurrentPassword(e.target.value)}
             autoComplete="current-password"
@@ -142,10 +142,9 @@ export default function PersonalInformationSettingsPage() {
         </div>
         <div className={styles.field}>
           <label htmlFor="personal-new-password">{t("settings.personal.newPassword")}</label>
-          <input
+          <PasswordInput
             id="personal-new-password"
-            type="password"
-            className={styles.input}
+            inputClassName={styles.input}
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             autoComplete="new-password"
@@ -153,10 +152,9 @@ export default function PersonalInformationSettingsPage() {
         </div>
         <div className={styles.field}>
           <label htmlFor="personal-confirm-password">{t("settings.personal.confirmPassword")}</label>
-          <input
+          <PasswordInput
             id="personal-confirm-password"
-            type="password"
-            className={styles.input}
+            inputClassName={styles.input}
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             autoComplete="new-password"

@@ -6,7 +6,7 @@ export function getMockGeneralSettings(): GeneralSettingsResponse {
   return {
     companyId: MOCK_COMPANY_ID,
     settings: {
-      companyName: "Vitas Iraq",
+      companyName: "Vitas",
       logoUrl: "",
       timezone: "Asia/Baghdad",
       language: "en",

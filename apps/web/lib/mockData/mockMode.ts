@@ -15,11 +15,12 @@ export function isMockDataEnabled(): boolean {
   return !process.env.NEXT_PUBLIC_API_BASE_URL;
 }
 
+export const MOCK_DEMO_MODE_BLOCKED_MESSAGE =
+  "Demo data mode is on - you can not edit or interact in the mode";
+
 /** Throw a friendly error for write operations while demo data is active. */
 export function assertMockWritesAllowed(): void {
   if (isMockDataEnabled()) {
-    throw new Error(
-      "Demo data mode is on - you can not edit or interact in the mode",
-    );
+    throw new Error(MOCK_DEMO_MODE_BLOCKED_MESSAGE);
   }
 }

@@ -19,7 +19,7 @@ import { usePageQuery } from "@/lib/hooks/usePageQuery";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import { REPORT_CARD_KEYS } from "@/lib/i18n/translations";
 
-const REPORT_ICONS = ["📊", "📡", "👤", "📈", "🗺️"];
+const REPORT_ICONS = ["📊", "📡", "👤", "📈"];
 
 const CHANNEL_OPTIONS: ReportChannelFilter[] = ["All", "WhatsApp", "Facebook", "Instagram"];
 
@@ -43,8 +43,6 @@ function sparklineForCard(index: number, report?: ReportsSnapshot | null): numbe
       return normalizeSparkline(report.agentRows.map((a) => a.conversations));
     case 3:
       return normalizeSparkline(report.volumeSeries.map((p) => p.conversations));
-    case 4:
-      return normalizeSparkline(report.geographic.byBranch.map((b) => b.qualified));
     default:
       return [30, 45, 60, 40, 55, 70];
   }

@@ -11,7 +11,7 @@ export const REPORT_DATA_ANCHOR = new Date("2026-05-13T12:00:00Z");
 
 export type ReportChannelFilter = "All" | PlatformChannel;
 
-export type ReportTabId = "overview" | "volume" | "channel" | "geographic" | "agent";
+export type ReportTabId = "overview" | "volume" | "channel" | "agent";
 
 export type ReportFilters = {
   startISO: string;
@@ -219,58 +219,6 @@ export function getAgentPerformanceRows(
 
   rows.sort((a, b) => b.conversations - a.conversations);
   return { rows, teamAvgResp, teamAvgResolvedPct: teamResolvedPct };
-}
-
-export type GeographicRow = {
-  label: string;
-  qualified: number;
-  assessed: number;
-  qualRatePct: number;
-};
-
-function rollupApplicantsByField(
-  applicants: Applicant[],
-  field: "branch" | "location"
-): GeographicRow[] {
-  const m = new Map<string, { assessed: number; qualified: number }>();
-  for (const a of applicants) {
-    const raw = field === "branch" ? a.branch : a.location;
-    const label = raw?.trim() || "—";
-    let o = m.get(label);
-    if (!o) {
-      o = { assessed: 0, qualified: 0 };
-      m.set(label, o);
-    }
-    o.assessed += 1;
-    if (a.status === "Qualified") o.qualified += 1;
-  }
-  const rows: GeographicRow[] = [...m.entries()].map(([label, v]) => ({
-    label,
-    qualified: v.qualified,
-    assessed: v.assessed,
-    qualRatePct: v.assessed === 0 ? 0 : Math.round((v.qualified / v.assessed) * 100),
-  }));
-  rows.sort((a, b) => b.qualified - a.qualified || b.assessed - a.assessed);
-  return rows;
-}
-
-/** Qualified vs assessed applicants grouped by Vitas branch and by region (location). */
-export function getGeographicDistribution(filters: ReportFilters): {
-  byBranch: GeographicRow[];
-  byRegion: GeographicRow[];
-  totalQualified: number;
-  totalAssessed: number;
-} {
-  const start = parseISODateUTC(filters.startISO);
-  const end = parseISODateUTC(filters.endISO);
-  const applicantsFiltered = QUALIFICATION_APPLICANTS.filter(
-    (a) => inClosedDateRange(applicantOccurredAt(a), start, end) && channelMatchesApplicant(a, filters.channel)
-  );
-  const byBranch = rollupApplicantsByField(applicantsFiltered, "branch");
-  const byRegion = rollupApplicantsByField(applicantsFiltered, "location");
-  const totalQualified = applicantsFiltered.filter((a) => a.status === "Qualified").length;
-  const totalAssessed = applicantsFiltered.length;
-  return { byBranch, byRegion, totalQualified, totalAssessed };
 }
 
 export type MonthlyReportSnapshot = {
@@ -510,8 +458,6 @@ export function reportTabForCardIndex(index: number): ReportTabId {
       return "agent";
     case 3:
       return "volume";
-    case 4:
-      return "geographic";
     default:
       return "overview";
   }

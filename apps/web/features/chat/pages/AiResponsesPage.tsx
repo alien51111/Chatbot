@@ -88,6 +88,8 @@ import type { TranslationKey } from "@/lib/i18n/translations";
 import { useIsNarrowMobile } from "@/hooks/useIsNarrowMobile";
 import { QueryBoundary } from "@/features/layout";
 import { usePageQuery } from "@/lib/hooks/usePageQuery";
+import { useTransientMessage } from "@/lib/hooks/useTransientMessage";
+import { isMockDataEnabled } from "@/lib/mockData";
 import { getApiErrorMessage } from "@/services/api/client";
 import { useUpsertQualificationFromConversationMutation, useLeadsQuery } from "@/features/qualifications/services/qualificationsApi";
 
@@ -260,6 +262,11 @@ export default function AIResponsesPage() {
   const [pendingDeleteDatasetId, setPendingDeleteDatasetId] = useState<string | null>(null);
   const datasetContextMenuRef = useRef<HTMLDivElement | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
+  const {
+    message: demoSaveMessage,
+    show: showDemoSaveMessage,
+    clear: clearDemoSaveMessage,
+  } = useTransientMessage(4000);
   const [qualFlash, setQualFlash] = useState<string | null>(null);
   const [replyEnabled, setReplyEnabled] = useState(false);
   const canViewQualifications = useHasFeature("viewQualifications");
@@ -643,6 +650,10 @@ export default function AIResponsesPage() {
         payload: datasetPayloadFromRecord(selectedKb),
       })
       .then(() => {
+        if (isMockDataEnabled()) {
+          showDemoSaveMessage(t("mock.demoModeBlocked"));
+          return;
+        }
         setDatasetDrafts((prev) => {
           const next = { ...prev };
           delete next[selectedKb.id];
@@ -653,6 +664,17 @@ export default function AIResponsesPage() {
       })
       .catch(() => {});
   };
+
+  const toggleDatasetEnabled = useCallback(
+    (datasetId: string, nextEnabled: boolean) => {
+      if (isMockDataEnabled()) {
+        showDemoSaveMessage(t("mock.demoModeBlocked"));
+        return;
+      }
+      updateDataset(datasetId, (d) => ({ ...d, enabled: nextEnabled }), true);
+    },
+    [showDemoSaveMessage, t, updateDataset],
+  );
 
   const openPreviewForDataset = (d: KnowledgeDataset, e?: React.MouseEvent) => {
     e?.preventDefault();
@@ -1172,10 +1194,14 @@ export default function AIResponsesPage() {
                       <label className={styles.toggleSwitch}>
                         <input
                           type="checkbox"
-                          checked={item.enabled}
+                          checked={
+                            isMockDataEnabled()
+                              ? (remoteDatasets.find((d) => d.id === item.id)?.enabled ?? item.enabled)
+                              : item.enabled
+                          }
                           onChange={(e) => {
                             e.stopPropagation();
-                            updateDataset(item.id, (d) => ({ ...d, enabled: e.target.checked }), true);
+                            toggleDatasetEnabled(item.id, e.target.checked);
                           }}
                           aria-label={`Active ${item.name}`}
                         />
@@ -2014,6 +2040,14 @@ export default function AIResponsesPage() {
         </div>
       ) : null}
       <PageToast message={pageError} onDismiss={() => setPageError(null)} />
+      {demoSaveMessage ? (
+        <PageToast
+          message={demoSaveMessage}
+          variant="success"
+          onDismiss={clearDemoSaveMessage}
+          autoHideMs={4000}
+        />
+      ) : null}
     </div>
   );
 }

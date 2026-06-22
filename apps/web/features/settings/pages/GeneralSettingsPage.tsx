@@ -5,6 +5,7 @@ import Image from "next/image";
 import styles from "./GeneralSettingsPage.module.css";
 import { ChevronDownIcon, UploadCloudIcon } from "@/components/icons";
 import { firstGraphicLetter, useCompanySettings } from "@/lib/context/CompanySettingsContext";
+import { useDisplayBranding } from "@/lib/branding/mockDisplayBranding";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import { useTransientMessage } from "@/lib/hooks/useTransientMessage";
 import { isMockDataEnabled } from "@/lib/mockData";
@@ -67,12 +68,12 @@ export default function GeneralSettingsPage() {
   const { message: saveMessage, show: showSaveMessage, clear: clearSaveMessage } = useTransientMessage(4000);
   const {
     companyName,
-    companyLogo,
     setCompanyName,
     setCompanyLogoFromFile,
     setCompanyLogoUrl,
     setWorkspaceTimezone,
   } = useCompanySettings();
+  const displayBranding = useDisplayBranding();
   const { locale, setLocale, t } = useLanguage();
   const { data, isLoading } = useGeneralSettingsQuery();
   const updateMutation = useUpdateGeneralSettingsMutation();
@@ -92,8 +93,11 @@ export default function GeneralSettingsPage() {
     }
   }, [data, setCompanyLogoUrl, setCompanyName, setLocale, setWorkspaceTimezone]);
 
-  const previewLetter = useMemo(() => firstGraphicLetter(companyName), [companyName]);
-  const logoPreview = companyLogo || data?.settings.logoUrl || "";
+  const previewLetter = useMemo(
+    () => firstGraphicLetter(displayBranding.companyName),
+    [displayBranding.companyName],
+  );
+  const logoPreview = displayBranding.companyLogo;
   const hasLogoGraphic = logoPreview.trim() !== "";
 
   const setDay = (index: number, patch: Partial<DayState>) => {
@@ -115,7 +119,7 @@ export default function GeneralSettingsPage() {
         language: locale,
         businessHours: hoursToApi(hours),
       });
-      showSaveMessage(isMockDataEnabled() ? t("general.savedDemo") : t("general.saved"));
+      showSaveMessage(isMockDataEnabled() ? t("mock.demoModeBlocked") : t("general.saved"));
     } catch {
       setSaveError(t("general.saveError"));
     }

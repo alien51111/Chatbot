@@ -3,6 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { InputHTMLAttributes, ReactNode } from "react";
+import { PasswordInput } from "@/components/PasswordInput";
+import {
+  MOCK_BRAND_COMPANY_NAME,
+  MOCK_BRAND_LOGO_PATH,
+} from "@/lib/branding/mockDisplayBranding";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import styles from "./AuthExperienceLayout.module.css";
 
@@ -28,7 +33,7 @@ function AuthBrandPanel() {
         <div className="flex items-center gap-3">
           <div className={styles.logoMark}>
             <Image
-              src="/Vitas.png"
+              src={MOCK_BRAND_LOGO_PATH}
               alt=""
               width={28}
               height={28}
@@ -37,7 +42,7 @@ function AuthBrandPanel() {
             />
           </div>
           <div>
-            <p className="text-sm font-semibold text-white">Vitas Iraq</p>
+            <p className="text-sm font-semibold text-white">{MOCK_BRAND_COMPANY_NAME}</p>
             <p className="text-xs text-zinc-500">{t("auth.brand.tagline")}</p>
           </div>
         </div>
@@ -65,7 +70,7 @@ function MobileLogo() {
     <div className={styles.mobileLogo}>
       <div className={styles.logoMark}>
         <Image
-          src="/Vitas.png"
+          src={MOCK_BRAND_LOGO_PATH}
           alt=""
           width={28}
           height={28}
@@ -74,7 +79,7 @@ function MobileLogo() {
         />
       </div>
       <div>
-        <p className="text-sm font-semibold text-zinc-900">Vitas Iraq</p>
+        <p className="text-sm font-semibold text-zinc-900">{MOCK_BRAND_COMPANY_NAME}</p>
         <p className="text-xs text-zinc-500">{t("auth.brand.tagline")}</p>
       </div>
     </div>
@@ -119,7 +124,7 @@ interface AuthFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   labelExtra?: ReactNode;
 }
 
-export function AuthField({ label, labelExtra, id, ...props }: AuthFieldProps) {
+export function AuthField({ label, labelExtra, id, type, ...props }: AuthFieldProps) {
   const fieldId = id ?? label.toLowerCase().replace(/\s+/g, "-");
 
   return (
@@ -130,7 +135,11 @@ export function AuthField({ label, labelExtra, id, ...props }: AuthFieldProps) {
         </label>
         {labelExtra}
       </div>
-      <input id={fieldId} className={styles.fieldInput} {...props} />
+      {type === "password" ? (
+        <PasswordInput id={fieldId} inputClassName={styles.fieldInput} {...props} />
+      ) : (
+        <input id={fieldId} type={type} className={styles.fieldInput} {...props} />
+      )}
     </div>
   );
 }

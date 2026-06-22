@@ -6,7 +6,7 @@ import Link from "next/link";
 import Image from "next/image";
 import styles from "./Sidebar.module.css";
 import { useSidebarLayout } from "./DashboardLayout";
-import { firstGraphicLetter, useCompanySettings } from "@/lib/context/CompanySettingsContext";
+import { firstGraphicLetter, useDisplayBranding } from "@/lib/context";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import type { TranslationKey } from "@/lib/i18n/translations";
 import { useLogout } from "@/features/auth";
@@ -64,7 +64,7 @@ export default function Sidebar() {
   const pathname = usePathname();
   const { sidebarCollapsed, toggleSidebar, mobileNavOpen, closeMobileNav, isMobile, isTablet } =
     useSidebarLayout();
-  const { companyName, companyLogo } = useCompanySettings();
+  const { companyName, companyLogo } = useDisplayBranding();
   const { t, isRtl } = useLanguage();
   const logout = useLogout();
   const access = useFeatureAccess();

@@ -145,7 +145,7 @@ export const en = {
   "general.saveChanges": "Save Changes",
   "general.saving": "Saving...",
   "general.saved": "Changes saved",
-  "general.savedDemo": "Saved in demo mode — changes are not stored on the server.",
+  "mock.demoModeBlocked": "Demo data mode is on - you can not edit or interact in the mode",
   "general.saveError": "Could not save changes. Please try again.",
 
   "day.sunday": "Sunday",
@@ -783,7 +783,7 @@ export const ar: Record<keyof typeof en, string> = {
   "general.saveChanges": "حفظ التغييرات",
   "general.saving": "جاري الحفظ...",
   "general.saved": "تم حفظ التغييرات",
-  "general.savedDemo": "تم الحفظ في الوضع التجريبي — لن يتم تخزين التغييرات على الخادم.",
+  "mock.demoModeBlocked": "وضع البيانات التجريبية مفعّل — لا يمكنك التعديل أو التفاعل في هذا الوضع",
   "general.saveError": "تعذر حفظ التغييرات. حاول مرة أخرى.",
 
   "day.sunday": "الأحد",
@@ -1297,7 +1297,6 @@ export const REPORT_TAB_KEYS = {
   overview: "reports.tab.overview",
   volume: "reports.tab.volume",
   channel: "reports.tab.channel",
-  geographic: "reports.tab.geographic",
   agent: "reports.tab.agent",
 } as const satisfies Record<string, TranslationKey>;
 
@@ -1331,5 +1330,4 @@ export const REPORT_CARD_KEYS = [
   { title: "reports.card.channel.title", desc: "reports.card.channel.desc" },
   { title: "reports.card.agent.title", desc: "reports.card.agent.desc" },
   { title: "reports.card.volume.title", desc: "reports.card.volume.desc" },
-  { title: "reports.card.geo.title", desc: "reports.card.geo.desc" },
 ] as const satisfies ReadonlyArray<{ title: TranslationKey; desc: TranslationKey }>;

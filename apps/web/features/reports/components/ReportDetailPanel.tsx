@@ -96,7 +96,7 @@ type Props = {
   isRefreshing?: boolean;
 };
 
-const TAB_IDS: ReportTabId[] = ["overview", "volume", "channel", "geographic", "agent"];
+const TAB_IDS: ReportTabId[] = ["overview", "volume", "channel", "agent"];
 
 function agentStatusLabel(row: ReportAgentRow, t: (key: TranslationKey) => string) {
   const map = {
@@ -143,12 +143,6 @@ export function ReportDetailPanel({
   const { t, formatNumber, locale } = useLanguage();
   const formatInt = formatNumber;
   const agentRows = report?.agentRows ?? [];
-  const geographic = report?.geographic ?? {
-    byBranch: [],
-    byRegion: [],
-    totalQualified: 0,
-    totalAssessed: 0,
-  };
 
   const [barTip, setBarTip] = useState<{ left: number; top: number; lines: string[] } | null>(null);
   const [lineTipOv, setLineTipOv] = useState<{ left: number; top: number; lines: string[] } | null>(null);
@@ -669,149 +663,6 @@ export function ReportDetailPanel({
                     ))}
                   </tbody>
                 </table>
-              </div>
-            </div>
-          )}
-
-          {activeTab === "geographic" && (
-            <div className={styles.altPane}>
-              <SectionTitleWithHint title={t(REPORT_TAB_KEYS.geographic)} hintKey="reports.hint.geographic" />
-              <div className={styles.geoSummary}>
-                <span className={styles.geoSummaryStat}>
-                  {t("reports.geo.qualified", { count: formatInt(geographic.totalQualified) })}
-                </span>
-                <span className={styles.geoSummarySep} aria-hidden>
-                  ·
-                </span>
-                <span className={styles.geoSummaryStat}>
-                  {t("reports.geo.assessed", { count: formatInt(geographic.totalAssessed) })}
-                </span>
-              </div>
-
-              <div className={styles.geoBlock}>
-                <h3 className={styles.subSectionTitle}>{t("reports.geo.byBranch")}</h3>
-                <div className={styles.tableToolbar}>
-                  <button
-                    type="button"
-                    className={styles.tableExportBtn}
-                    onClick={() =>
-                      downloadExcelCompatibleCsv(
-                        `vitas_geographic_by_branch_${exportFileSuffix(filters)}`,
-                        ["Branch", "Assessed", "Qualified", "Qual. rate (%)", "Share of qualified (%)"],
-                        geographic.byBranch.map((r) => {
-                          const share =
-                            geographic.totalQualified > 0
-                              ? Math.round((r.qualified / geographic.totalQualified) * 100)
-                              : "";
-                          return [r.label, r.assessed, r.qualified, r.qualRatePct, share === "" ? "" : share];
-                        })
-                      )
-                    }
-                  >
-                    <DownloadIcon size={14} /> {t("reports.exportExcel")}
-                  </button>
-                </div>
-                <div className={styles.tableInPanel}>
-                  <table className={styles.table}>
-                    <thead>
-                      <tr>
-                        <th>{t("reports.table.branch")}</th>
-                        <th>{t("reports.table.assessed")}</th>
-                        <th>{t("reports.table.qualLeads")}</th>
-                        <th>{t("reports.table.qualRateShort")}</th>
-                        <th>{t("reports.table.shareQualified")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {geographic.byBranch.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className={styles.tableEmpty}>
-                            {t("reports.empty.geo")}
-                          </td>
-                        </tr>
-                      ) : (
-                        geographic.byBranch.map((r) => {
-                          const share =
-                            geographic.totalQualified > 0
-                              ? Math.round((r.qualified / geographic.totalQualified) * 100)
-                              : 0;
-                          return (
-                            <tr key={r.label}>
-                              <td>{r.label}</td>
-                              <td>{formatInt(r.assessed)}</td>
-                              <td>{formatInt(r.qualified)}</td>
-                              <td>{r.qualRatePct}%</td>
-                              <td>{geographic.totalQualified > 0 ? `${share}%` : "—"}</td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div className={styles.geoBlock}>
-                <h3 className={styles.subSectionTitle}>{t("reports.geo.byRegion")}</h3>
-                <div className={styles.tableToolbar}>
-                  <button
-                    type="button"
-                    className={styles.tableExportBtn}
-                    onClick={() =>
-                      downloadExcelCompatibleCsv(
-                        `vitas_geographic_by_region_${exportFileSuffix(filters)}`,
-                        ["Region", "Assessed", "Qualified", "Qual. rate (%)", "Share of qualified (%)"],
-                        geographic.byRegion.map((r) => {
-                          const share =
-                            geographic.totalQualified > 0
-                              ? Math.round((r.qualified / geographic.totalQualified) * 100)
-                              : "";
-                          return [r.label, r.assessed, r.qualified, r.qualRatePct, share === "" ? "" : share];
-                        })
-                      )
-                    }
-                  >
-                    <DownloadIcon size={14} /> {t("reports.exportExcel")}
-                  </button>
-                </div>
-                <div className={styles.tableInPanel}>
-                  <table className={styles.table}>
-                    <thead>
-                      <tr>
-                        <th>{t("reports.table.region")}</th>
-                        <th>{t("reports.table.assessed")}</th>
-                        <th>{t("reports.table.qualLeads")}</th>
-                        <th>{t("reports.table.qualRateShort")}</th>
-                        <th>{t("reports.table.shareQualified")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {geographic.byRegion.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className={styles.tableEmpty}>
-                            {t("reports.empty.geo")}
-                          </td>
-                        </tr>
-                      ) : (
-                        geographic.byRegion.map((r) => {
-                          const share =
-                            geographic.totalQualified > 0
-                              ? Math.round((r.qualified / geographic.totalQualified) * 100)
-                              : 0;
-                          return (
-                            <tr key={r.label}>
-                              <td>{r.label}</td>
-                              <td>{formatInt(r.assessed)}</td>
-                              <td>{formatInt(r.qualified)}</td>
-                              <td>{r.qualRatePct}%</td>
-                              <td>{geographic.totalQualified > 0 ? `${share}%` : "—"}</td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
               </div>
             </div>
           )}
