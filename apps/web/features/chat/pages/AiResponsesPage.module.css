@@ -134,22 +134,111 @@
   }
 
   .reviewCardsScroll {
-    padding: var(--space-md);
-    padding-bottom: calc(var(--space-lg) + env(safe-area-inset-bottom, 0px));
-    gap: var(--space-md);
+    padding: 12px;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    gap: 10px;
+    -webkit-overflow-scrolling: touch;
   }
 
   .reviewCard {
-    padding: var(--space-md);
+    padding: 12px;
+    margin-bottom: 10px;
+    border-radius: 10px;
+    box-shadow: none;
   }
 
   .reviewCardHeader {
-    font-size: var(--font-size-sm);
-    margin-bottom: var(--space-sm);
+    font-size: 13px;
+    font-weight: 500;
+    margin-bottom: 8px;
+    gap: 6px;
+  }
+
+  .reviewCardHeader svg {
+    width: 16px;
+    height: 16px;
   }
 
   .reviewCardBody p {
-    font-size: var(--font-size-sm);
+    font-size: 12px;
+    line-height: 1.6;
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .transcriptDesc {
+    -webkit-line-clamp: unset;
+    display: block;
+  }
+
+  .escalateActionsRow {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .escalateActionsRow .primaryBtn,
+  .escalateActionsRow .secondaryBtn,
+  .escalateActionsRow .actionBtnConfirm,
+  .escalateActionsRow .actionBtnDanger,
+  .escalateActionsRow .actionBtnSecondary,
+  .escalateActionsRow .qualToolbarBtn {
+    width: 100%;
+    height: 40px;
+    font-size: 13px;
+    text-align: center;
+    white-space: nowrap;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .escalateActionWrap {
+    width: 100%;
+  }
+
+  .escalateActionsRow .qualToolbarWrapper {
+    width: 100%;
+  }
+
+  .escalateAgentItem {
+    padding: 8px 12px;
+    gap: 8px;
+    font-size: 13px;
+  }
+
+  .escalateAgentAvatar {
+    width: 28px;
+    height: 28px;
+    font-size: 11px;
+  }
+
+  .escalateMenuTitle {
+    padding: 8px 12px 4px;
+    font-size: 11px;
+  }
+
+  .reviewActionsFooter {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+
+  .messageThread {
+    padding: 10px 12px;
+    gap: 6px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .convListHeader {
+    padding: 8px 12px;
+  }
+
+  .convListTitle {
+    font-size: 16px;
   }
 }
 
@@ -926,9 +1015,9 @@
   .kbTableRow {
     flex-direction: column;
     align-items: stretch;
-    gap: var(--space-sm);
-    padding: var(--space-md);
-    border-radius: var(--radius-md);
+    gap: 8px;
+    padding: 12px;
+    border-radius: 10px;
     border: 1px solid var(--content-border);
     border-bottom: 1px solid var(--content-border);
     border-inline-start: 3px solid transparent;
@@ -943,7 +1032,7 @@
     flex: none;
     min-width: 0;
     width: 100%;
-    font-size: var(--font-size-md);
+    font-size: 14px;
     font-weight: 600;
     display: flex;
     align-items: flex-start;
@@ -951,13 +1040,20 @@
     gap: var(--space-sm);
   }
 
-  .kbColType,
+  .kbColType {
+    font-size: 11px;
+    flex: none;
+    min-width: 0;
+    width: 100%;
+  }
+
   .kbColSync,
   .kbColFiles {
     flex: none;
     min-width: 0;
     width: 100%;
-    font-size: var(--font-size-xs);
+    font-size: 11px;
+    color: var(--text-tertiary);
   }
 
   .kbColPreview,
@@ -968,6 +1064,58 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+  }
+
+  .previewRowBtn {
+    height: 30px;
+    font-size: 12px;
+    padding: 0 10px;
+  }
+
+  .addDatasetBtn {
+    height: 36px;
+    font-size: 13px;
+    width: auto;
+    padding: 0 12px;
+  }
+
+  .kbToolbarRow {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .kbEditorContainer {
+    position: fixed;
+    inset: auto 0 0 0;
+    max-height: 75vh;
+    border-radius: 16px 16px 0 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    z-index: var(--z-modal);
+    box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.15);
+  }
+
+  .kbEditorHeader {
+    padding: 12px;
+  }
+
+  .editorTitle {
+    font-size: 16px;
+  }
+
+  .terminalLabel {
+    font-size: 12px;
+    color: var(--text-tertiary);
+  }
+
+  .terminalInput,
+  .terminalInput textarea {
+    font-size: 13px;
+  }
+
+  .terminalField textarea.terminalInput {
+    height: 140px;
+    min-height: 140px;
   }
 
   .kbRowOverflowBtn {
@@ -1578,6 +1726,248 @@
 
 .kbEditorWithPreview .kbPreview {
   flex: 1 1 320px;
+}
+
+.previewTitle {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: var(--space-md) var(--space-lg);
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--content-border);
+  background: var(--content-bg-card);
+}
+
+.previewDescription {
+  margin: 0;
+  padding: var(--space-sm) var(--space-lg);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  line-height: 1.5;
+  border-bottom: 1px solid var(--content-border);
+  background: rgba(194, 205, 35, 0.06);
+}
+
+.previewContent {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.previewCloseBtn {
+  display: none;
+}
+
+.mobilePreviewPage {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .editorLayout {
+    flex-direction: column;
+    gap: 0;
+    height: auto;
+    overflow: visible;
+  }
+
+  .kbEditorWithPreview {
+    overflow: visible;
+    height: auto;
+  }
+
+  .kbEditorWithPreview .editorPanel,
+  .kbEditorWithPreview .previewPanel {
+    flex: none;
+    width: 100%;
+  }
+
+  .editorPanel {
+    width: 100%;
+    border-right: none;
+    border-bottom: 0.5px solid var(--content-border);
+    padding-bottom: 16px;
+    max-height: none;
+  }
+
+  .previewPanel {
+    width: 100%;
+    margin-top: 16px;
+    border: 0.5px solid var(--content-border);
+    border-radius: 8px;
+    padding: 12px;
+    background: var(--content-bg);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    max-height: none;
+    height: auto;
+    min-height: auto;
+  }
+
+  .previewPanelHeader {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .previewCloseBtn {
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    padding: 0 12px;
+    font-size: 12px;
+    border: 0.5px solid var(--content-border);
+    border-radius: 6px;
+    background: none;
+    cursor: pointer;
+    color: var(--text-primary);
+    align-self: flex-start;
+    font-family: inherit;
+  }
+
+  .previewTitle {
+    padding: 0;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--brand-primary);
+    margin-bottom: 0;
+    border-bottom: none;
+    background: transparent;
+    display: block;
+  }
+
+  .previewDescription {
+    padding: 0;
+    font-size: 11px;
+    color: var(--accent-muted);
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+    border-bottom: 0.5px solid var(--content-border);
+    background: transparent;
+  }
+
+  .previewContent {
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--text-primary);
+    overflow: visible;
+    flex: none;
+    min-height: 0;
+  }
+
+  .previewPanel .previewChatArea {
+    padding: 0;
+    min-height: 140px;
+    background: transparent;
+    overflow: visible;
+    flex: none;
+  }
+
+  .previewPanel .previewInputBox {
+    margin-top: 12px;
+    padding: 8px 0 0;
+    border-top: 0.5px solid var(--content-border);
+    background: transparent;
+  }
+
+  .previewPanel .previewError {
+    padding: 8px 0;
+    margin-bottom: 8px;
+  }
+
+  .mobilePreviewPage {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+    background: var(--content-bg);
+    overflow: hidden;
+  }
+
+  .mobilePreviewHeader {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border-bottom: 0.5px solid var(--content-border);
+    flex-shrink: 0;
+  }
+
+  .mobilePreviewBack {
+    font-size: 13px;
+    color: var(--brand-primary);
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+    flex-shrink: 0;
+    font-family: inherit;
+  }
+
+  .mobilePreviewTitle {
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mobilePreviewBody {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 120px);
+    overflow: hidden;
+    padding: 0;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .mobilePreviewMeta {
+    font-size: 11px;
+    color: var(--accent-muted);
+    margin-bottom: 0;
+    padding: 12px 12px 8px;
+    flex-shrink: 0;
+  }
+
+  .mobilePreviewBody .previewContent {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .mobilePreviewBody .previewChatArea {
+    flex: 1;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 12px;
+    min-height: 0;
+  }
+
+  .mobilePreviewBody .previewInputBox {
+    flex-shrink: 0;
+    padding: 10px 12px;
+    border-top: 0.5px solid var(--content-border);
+    background: var(--content-bg);
+  }
+
+  .kbManagement,
+  .kbEditorSplit,
+  .editorLayout,
+  .terminalContent,
+  .editorPanel {
+    flex: 1;
+    min-height: 0;
+    height: 100%;
+  }
 }
 
 .previewInputBox {

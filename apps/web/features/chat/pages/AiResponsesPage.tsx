@@ -1538,6 +1538,57 @@ export default function AIResponsesPage() {
     el.scrollTop = el.scrollHeight;
   }, [previewMessages]);
 
+  const kbPreviewChatContent = (
+    <>
+      {previewError ? <p className={styles.previewError}>{previewError}</p> : null}
+      <div className={styles.previewContent}>
+        <div className={styles.previewChatArea} ref={previewScrollRef}>
+          {previewMessages.map((msg) =>
+            msg.role === "assistant" ? (
+              <div key={msg.id} className={styles.previewMsgBot}>
+                {msg.text.split("\n").map((line, i) => (
+                  <React.Fragment key={i}>
+                    {i > 0 ? <br /> : null}
+                    {line}
+                  </React.Fragment>
+                ))}
+              </div>
+            ) : (
+              <div key={msg.id} className={styles.previewMsgUser}>
+                {msg.text}
+              </div>
+            ),
+          )}
+        </div>
+        <div className={styles.previewInputBox}>
+          <input
+            type="text"
+            value={previewDraft}
+            placeholder="Ask a question your customers might send…"
+            disabled={previewLoading}
+            onChange={(e) => setPreviewDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                sendPreview();
+              }
+            }}
+            aria-label="Preview question"
+          />
+          <button
+            type="button"
+            className={styles.previewSendBtn}
+            onClick={sendPreview}
+            disabled={previewLoading || !previewDraft.trim()}
+            aria-label="Send preview question"
+          >
+            <SparklesIcon size={14} />
+          </button>
+        </div>
+      </div>
+    </>
+  );
+
   const activeChat =
     mode === "chat" ? (
       thread && activeRow ? (
@@ -1595,6 +1646,28 @@ export default function AIResponsesPage() {
         <div style={{ padding: "var(--space-2xl)", color: "var(--text-tertiary)", textAlign: "center" }}>{t("ai.selectConversation")}</div>
       )
     ) : selectedKb ? (
+      isMobile && isPreviewOpen ? (
+        <div className={styles.mobilePreviewPage}>
+          <div className={styles.mobilePreviewHeader}>
+            <button
+              type="button"
+              className={styles.mobilePreviewBack}
+              onClick={() => setIsPreviewOpen(false)}
+            >
+              ← Back to Editor
+            </button>
+            <span className={styles.mobilePreviewTitle}>
+              {selectedKb.name} — Live Preview
+            </span>
+          </div>
+          <div className={styles.mobilePreviewBody}>
+            <p className={styles.mobilePreviewMeta}>
+              {selectedKb.contentType} · {selectedKb.dataFormat} — Uses the same AI engine as WhatsApp, Facebook, and Instagram.
+            </p>
+            {kbPreviewChatContent}
+          </div>
+        </div>
+      ) : (
       <div className={`${styles.kbEditorContainer} ${isPreviewOpen ? styles.kbEditorWithPreview : ""}`}>
         <div className={styles.kbEditorHeader}>
           <div>
@@ -1609,8 +1682,8 @@ export default function AIResponsesPage() {
             </div>
           ) : null}
         </div>
-        <div className={styles.kbEditorSplit}>
-          <div className={styles.kbTerminal}>
+        <div className={`${styles.kbEditorSplit} ${styles.editorLayout}`}>
+          <div className={`${styles.kbTerminal} ${styles.editorPanel}`}>
             <div className={styles.terminalContent}>
               <div className={styles.terminalForm}>
                 <div className={styles.terminalField}>
@@ -1831,66 +1904,29 @@ export default function AIResponsesPage() {
             </div>
           </div>
 
-          {isPreviewOpen ? (
-            <div className={styles.kbPreview}>
-              <div className={styles.previewHeader}>
-                <span className={styles.previewHeaderTitle}>{selectedKb.name}</span>
-                <span className={styles.previewHeaderMeta}>live AI preview</span>
-              </div>
-              <div className={styles.previewIntro}>
-                <strong>{selectedKb.contentType}</strong>
-                <span> · {selectedKb.dataFormat}</span>
-                {" — "}
-                Uses the same AI engine and knowledge base as WhatsApp, Facebook, and Instagram replies.
-              </div>
-              {previewError ? <p className={styles.previewError}>{previewError}</p> : null}
-              <div className={styles.previewChatArea} ref={previewScrollRef}>
-                {previewMessages.map((msg) =>
-                  msg.role === "assistant" ? (
-                    <div key={msg.id} className={styles.previewMsgBot}>
-                      {msg.text.split("\n").map((line, i) => (
-                        <React.Fragment key={i}>
-                          {i > 0 ? <br /> : null}
-                          {line}
-                        </React.Fragment>
-                      ))}
-                    </div>
-                  ) : (
-                    <div key={msg.id} className={styles.previewMsgUser}>
-                      {msg.text}
-                    </div>
-                  ),
-                )}
-              </div>
-              <div className={styles.previewInputBox}>
-                <input
-                  type="text"
-                  value={previewDraft}
-                  placeholder="Ask a question your customers might send…"
-                  disabled={previewLoading}
-                  onChange={(e) => setPreviewDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      sendPreview();
-                    }
-                  }}
-                  aria-label="Preview question"
-                />
+          {isPreviewOpen && (
+            <div className={`${styles.kbPreview} ${styles.previewPanel}`}>
+              <div className={styles.previewPanelHeader}>
+                <span className={styles.previewTitle}>
+                  {selectedKb.name} — LIVE AI PREVIEW
+                </span>
                 <button
                   type="button"
-                  className={styles.previewSendBtn}
-                  onClick={sendPreview}
-                  disabled={previewLoading || !previewDraft.trim()}
-                  aria-label="Send preview question"
+                  className={styles.previewCloseBtn}
+                  onClick={() => setIsPreviewOpen(false)}
                 >
-                  <SparklesIcon size={14} />
+                  ← Back to Editor
                 </button>
               </div>
+              <p className={styles.previewDescription}>
+                {selectedKb.contentType} · {selectedKb.dataFormat} — Uses the same AI engine and knowledge base as WhatsApp, Facebook, and Instagram replies.
+              </p>
+              {kbPreviewChatContent}
             </div>
-          ) : null}
+          )}
         </div>
       </div>
+      )
     ) : (
       <div className={styles.kbEditorEmpty}>Select a dataset from the Library, or tap Add Dataset.</div>
     );

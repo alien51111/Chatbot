@@ -112,6 +112,45 @@
     width: 28px;
     height: 28px;
   }
+
+  .convListHeader {
+    padding: 8px 12px;
+  }
+
+  .convListTitle {
+    font-size: 16px;
+  }
+
+  .convListInlineSearch {
+    height: 36px;
+    font-size: 13px;
+    padding: 6px 10px;
+  }
+
+  .ticketHeader {
+    flex-shrink: 0;
+  }
+
+  .messageThread {
+    padding: 10px 12px;
+    gap: 6px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .iconBtn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .threadSearchRow {
+    padding: 6px 12px;
+  }
+
+  .threadSearchInput {
+    height: 36px;
+    font-size: 13px;
+    padding: 8px 10px;
+  }
 }
 
 /* ── Empty trash confirmation (matches platform modals e.g. Roles settings) ── */

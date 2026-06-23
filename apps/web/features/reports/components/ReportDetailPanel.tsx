@@ -9,7 +9,7 @@ import type { ReportAgentRow, ReportsSnapshot } from "@/features/reports/service
 import { downloadExcelCompatibleCsv } from "@/features/reports/services/exportTableExcel";
 import { ReportPeakHeatmap } from "@/features/reports/components/ReportPeakHeatmap";
 import { ReportVolumeChart } from "@/features/reports/components/ReportVolumeChart";
-import { DownloadIcon } from "@/components/icons";
+import { CloseIcon, DownloadIcon } from "@/components/icons";
 import { InfoHint } from "@/components/InfoHint";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import { REPORT_TAB_KEYS, type TranslationKey } from "@/lib/i18n/translations";
@@ -251,6 +251,9 @@ export function ReportDetailPanel({
       <div className={styles.layer} role="dialog" aria-modal="true" aria-labelledby="report-panel-title">
         <button type="button" className={styles.backdrop} onClick={onClose} aria-label={t("reports.panel.close")} />
         <div className={styles.shell}>
+          <button type="button" className={styles.shellCloseBtn} onClick={onClose} aria-label={t("reports.panel.close")}>
+            <CloseIcon size={18} />
+          </button>
           <QueryBoundary
             isLoading={isReportLoading}
             isError={isReportError}
@@ -269,6 +272,9 @@ export function ReportDetailPanel({
     <div className={styles.layer} role="dialog" aria-modal="true" aria-labelledby="report-panel-title">
       <button type="button" className={styles.backdrop} onClick={onClose} aria-label={t("reports.panel.close")} />
       <div className={styles.shell}>
+        <button type="button" className={styles.shellCloseBtn} onClick={onClose} aria-label={t("reports.panel.close")}>
+          <CloseIcon size={18} />
+        </button>
         <header className={styles.hero}>
           <div className={styles.heroMain}>
             <h2 id="report-panel-title" className={styles.heroTitle}>

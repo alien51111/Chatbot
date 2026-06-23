@@ -313,7 +313,8 @@
   }
 
   .header {
-    padding: var(--space-md) var(--space-md);
+    min-height: 48px;
+    padding: var(--space-sm) var(--space-md);
   }
 
   .body {
@@ -321,7 +322,18 @@
   }
 
   .closeBtn {
-    width: 44px;
-    height: 44px;
+    width: 24px;
+    height: 24px;
+  }
+
+  .fieldLabel {
+    font-size: 11px;
+    color: var(--text-tertiary);
+  }
+
+  .fieldValue,
+  .input,
+  .select {
+    font-size: 13px;
   }
 }

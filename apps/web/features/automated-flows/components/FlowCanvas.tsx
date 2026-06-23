@@ -515,6 +515,7 @@ type HudProps = {
     screenToFlowPosition: (p: { x: number; y: number }) => { x: number; y: number },
   ) => void;
   readOnly?: boolean;
+  isMobile?: boolean;
 };
 
 function FlowOverlays(props: HudProps) {
@@ -601,6 +602,7 @@ function FlowCanvasRf(props: HudProps) {
     onConnectionMade,
     setAddMenuOpen,
     readOnly,
+    isMobile = false,
   } = props;
 
   const decoratedEdges: Edge[] = useMemo(() => {
@@ -797,8 +799,12 @@ function FlowCanvasRf(props: HudProps) {
         edgesReconnectable={!readOnly}
         reconnectRadius={readOnly ? 0 : 24}
         deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
-        minZoom={0.2}
-        maxZoom={2.5}
+        minZoom={isMobile ? 0.3 : 0.2}
+        maxZoom={isMobile ? 1.5 : 2.5}
+        panOnDrag
+        panOnScroll
+        zoomOnPinch
+        zoomOnScroll
         proOptions={{ hideAttribution: true }}
         elevateEdgesOnSelect
         onlyRenderVisibleElements
@@ -815,9 +821,22 @@ function FlowCanvasInner(props: FlowCanvasProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [connectBump, setConnectBump] = useState(0);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+  const [canvasReady, setCanvasReady] = useState(false);
   const readOnly = Boolean(props.readOnly);
 
   const nodesNorm = props.nodes;
+
+  useEffect(() => {
+    const mobile = window.innerWidth <= 768;
+    setIsMobile(mobile);
+    if (!mobile) {
+      setCanvasReady(true);
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => setCanvasReady(true));
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
 
   useEffect(() => {
     if (readOnly) setSelectedId(null);
@@ -875,20 +894,23 @@ function FlowCanvasInner(props: FlowCanvasProps) {
       <div className={styles.rfHost} data-flow-rf-host>
         <ReactFlowProvider>
           <div style={{ width: "100%", height: "100%", position: "relative" }}>
-            <FlowCanvasRf
-              nodesNorm={nodesNorm}
-              edges={props.edges}
-              onNodesOuter={props.onNodesChange}
-              onEdgesOuter={props.onEdgesChange}
-              onConnectRejected={props.onConnectRejected}
-              selectedId={selectedId}
-              onSelectNode={setSelectedId}
-              onConnectionMade={() => setConnectBump((b) => b + 1)}
-              addMenuOpen={addMenuOpen}
-              setAddMenuOpen={setAddMenuOpen}
-              onFabAddKind={onFabAddKind}
-              readOnly={readOnly}
-            />
+            {canvasReady ? (
+              <FlowCanvasRf
+                nodesNorm={nodesNorm}
+                edges={props.edges}
+                onNodesOuter={props.onNodesChange}
+                onEdgesOuter={props.onEdgesChange}
+                onConnectRejected={props.onConnectRejected}
+                selectedId={selectedId}
+                onSelectNode={setSelectedId}
+                onConnectionMade={() => setConnectBump((b) => b + 1)}
+                addMenuOpen={addMenuOpen}
+                setAddMenuOpen={setAddMenuOpen}
+                onFabAddKind={onFabAddKind}
+                readOnly={readOnly}
+                isMobile={isMobile}
+              />
+            ) : null}
           </div>
         </ReactFlowProvider>
       </div>

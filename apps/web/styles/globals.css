@@ -117,3 +117,25 @@ img {
 [data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.2);
 }
+
+/* ── Mobile density (≤768px) ── */
+@media (max-width: 768px) {
+  :root {
+    --space-md: 8px;
+    --space-lg: 10px;
+    --space-xl: 13px;
+    --space-2xl: 16px;
+    --space-3xl: 21px;
+    --space-4xl: 26px;
+  }
+
+  html {
+    font-size: 13px;
+  }
+
+  .panelContent,
+  [class*="List"],
+  [class*="list"] {
+    -webkit-overflow-scrolling: touch;
+  }
+}

@@ -615,6 +615,13 @@
   color: var(--text-tertiary);
 }
 
+.chatHeaderAssigneeText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
 .chatHeaderActions {
   display: flex;
   align-items: center;
@@ -641,7 +648,7 @@
 
 @media (max-width: 768px) {
   .msgOuter {
-    max-width: 92%;
+    max-width: 80%;
   }
 }
 
@@ -1729,4 +1736,428 @@
 .ctxSubMenuItem:hover {
   background: rgba(194, 205, 35, 0.1);
   color: var(--brand-primary);
+}
+
+/* ── Mobile density (≤768px) ── */
+@media (max-width: 768px) {
+  .mobileTabBar {
+    height: 40px;
+    padding: 0;
+    margin-bottom: var(--space-xs);
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .mobileTab {
+    flex: 1;
+    height: 40px;
+    padding: 0 8px;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .panelContent {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: var(--space-xs);
+  }
+
+  .panelHeader {
+    padding: var(--space-md);
+  }
+
+  .panelTitle {
+    font-size: 16px;
+  }
+
+  /* ── Conversation inbox rows ── */
+  .convCard {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 8px;
+    row-gap: 2px;
+    padding: 10px 12px;
+    position: relative;
+    height: auto;
+  }
+
+  .convCardAvatarWrapper {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    flex-shrink: 0;
+    margin-top: 2px;
+    position: relative;
+  }
+
+  .convCardAvatar {
+    width: 32px;
+    height: 32px;
+    font-size: 11px;
+  }
+
+  .channelDot {
+    display: none;
+  }
+
+  .convCardBody {
+    display: contents;
+  }
+
+  .convCardTop {
+    grid-column: 2 / 4;
+    grid-row: 1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .convName {
+    min-width: 0;
+    font-size: 13px;
+    font-weight: 500;
+    padding-right: 0;
+    flex: 1;
+  }
+
+  .convTime {
+    flex-shrink: 0;
+    font-size: 11px;
+    margin-left: 8px;
+    color: var(--text-tertiary);
+    white-space: nowrap;
+  }
+
+  .convSnippet {
+    grid-column: 2;
+    grid-row: 2;
+    font-size: 12px;
+    margin-top: 0;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+
+  .convBottomWrap {
+    grid-column: 2;
+    grid-row: 3;
+    margin-top: 0;
+    gap: 6px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .convAssignRow {
+    grid-column: 2;
+    grid-row: 4;
+    margin-top: 0;
+    min-height: 0;
+    gap: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    min-width: 0;
+  }
+
+  .assignBtn,
+  .unassignedLabel {
+    display: none !important;
+  }
+
+  .assigneeChip {
+    font-size: 11px;
+  }
+
+  .assigneeAvatar {
+    width: 18px;
+    height: 18px;
+    font-size: 9px;
+  }
+
+  .convIssueTag,
+  .convMeta > * {
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+
+  .convTicket {
+    font-size: 10px;
+  }
+
+  .convCardRight {
+    grid-column: 3;
+    grid-row: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    flex-shrink: 0;
+    min-height: 0;
+    min-width: 0;
+    margin-top: 0;
+    align-self: start;
+  }
+
+  .convOverflowBtn {
+    display: none;
+  }
+
+  .channelBadge {
+    font-size: 10px;
+    padding: 2px 5px;
+    border-radius: 3px;
+    margin-top: 0;
+    line-height: 1.2;
+  }
+
+  .unreadBadge {
+    min-width: 18px;
+    height: 18px;
+    font-size: 10px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+    box-sizing: border-box;
+  }
+
+  .unreadBadge:has(svg) {
+    background: transparent;
+    min-width: 0;
+    width: auto;
+    height: auto;
+    padding: 0;
+    border-radius: 0;
+  }
+
+  .unreadBadge svg {
+    display: block;
+    flex-shrink: 0;
+  }
+
+  /* ── Thread header ── */
+  .chatHeader {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    min-height: 56px;
+    height: auto;
+    max-height: none;
+  }
+
+  .chatHeaderBack {
+    flex-shrink: 0;
+    width: 20px;
+    height: 32px;
+    padding: 0;
+  }
+
+  .chatHeaderBack svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .chatHeaderLeft {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 0;
+    min-width: 0;
+    order: 1;
+  }
+
+  .chatHeaderAvatar {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    font-size: 12px;
+    border-radius: 50%;
+  }
+
+  .chatHeaderInfo {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    gap: 1px;
+  }
+
+  .chatHeaderName {
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .chatHeaderPhone,
+  .chatHeaderChannel,
+  .chatHeaderAssignee {
+    font-size: 11px;
+    color: var(--text-tertiary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .chatHeaderAssigneeBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-tertiary);
+    cursor: pointer;
+    max-width: 100%;
+    min-width: 0;
+    text-align: start;
+  }
+
+  .chatHeaderAssigneeBtn:hover,
+  .chatHeaderAssigneeBtnOpen {
+    color: var(--brand-primary);
+  }
+
+  .chatHeaderAssigneeBtn svg {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+  }
+
+  .assignTrigger {
+    position: relative;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .chatHeaderAssigneeText {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .chatHeaderActions {
+    display: contents;
+  }
+
+  .chatHeaderActions > :not(.chatHeaderTicketId) {
+    order: 2;
+    flex-shrink: 0;
+  }
+
+  .chatHeaderTicketId {
+    order: 3;
+    flex: 0 0 100%;
+    width: 100%;
+    font-size: 11px;
+    font-weight: 700;
+    color: #c2cd23;
+    margin-right: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ── Message bubbles ── */
+  .msgOuter {
+    margin-bottom: 8px;
+  }
+
+  .msgSender {
+    font-size: 10px;
+  }
+
+  .msgInternalTag {
+    font-size: 11px;
+  }
+
+  .msgBubble {
+    padding: 8px 12px;
+    border-radius: 12px;
+  }
+
+  .msgCustomer {
+    border-radius: 12px;
+    border-top-left-radius: 0;
+  }
+
+  .msgAgent,
+  .msgAgentInternal {
+    border-radius: 12px;
+    border-top-right-radius: 0;
+  }
+
+  .msgText {
+    font-size: 13px;
+  }
+
+  .msgTime {
+    font-size: 10px;
+  }
+
+  .msgAvatar {
+    width: 20px;
+    height: 20px;
+    font-size: 9px;
+  }
+
+  /* ── Reply box ── */
+  .replyBoxOuter {
+    margin: 8px 10px;
+    margin-top: auto;
+  }
+
+  .replyBoxContainer {
+    padding: 6px 10px;
+    gap: 6px;
+    border-radius: 10px;
+    min-height: 48px;
+  }
+
+  .replyInputLine {
+    align-items: center;
+    min-height: 36px;
+  }
+
+  .replyTextarea {
+    min-height: 36px;
+    max-height: 80px;
+    font-size: 13px;
+    padding: 6px 8px;
+  }
+
+  .replySendBtn svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .replyIconBtn {
+    width: 28px;
+    height: 28px;
+  }
+
+  .replyNoteBtn {
+    font-size: 11px;
+    top: -22px;
+  }
+
+  .replySavedPopover,
+  .replyEmojiPopover {
+    max-width: calc(100vw - 32px);
+  }
 }

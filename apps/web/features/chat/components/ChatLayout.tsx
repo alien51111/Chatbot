@@ -11,6 +11,7 @@ import {
   QualificationsIcon,
   PlusIcon,
   MoreIcon,
+  PencilIcon,
 } from "@/components/icons";
 import EmojiPickerPanel from "./EmojiPickerPanel";
 import type { SupportIssueType } from "@/features/chat/services/platformConversations";
@@ -562,6 +563,9 @@ export function ChatHeader({
   avatarUrl,
   ticketId,
   onBack,
+  onAssigneeClick,
+  assigneeButtonRef,
+  assignMenuOpen = false,
 }: {
   name: string;
   phone?: string;
@@ -574,6 +578,10 @@ export function ChatHeader({
   avatarUrl?: string;
   ticketId?: string;
   onBack?: () => void;
+  /** When set, assignee line is tappable (e.g. mobile thread reassign). */
+  onAssigneeClick?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  assigneeButtonRef?: React.RefObject<HTMLButtonElement | null>;
+  assignMenuOpen?: boolean;
 }) {
   const { t } = useLanguage();
   const displayPhone = phone?.trim();
@@ -598,7 +606,25 @@ export function ChatHeader({
               {displayPhone}
             </span>
           ) : null}
-          {assigneeLine ? <span className={styles.chatHeaderAssignee}>{assigneeLine}</span> : null}
+          {assigneeLine ? (
+            onAssigneeClick ? (
+              <div className={styles.assignTrigger} data-assign-popover-anchor>
+                <button
+                  ref={assigneeButtonRef}
+                  type="button"
+                  className={`${styles.chatHeaderAssignee} ${styles.chatHeaderAssigneeBtn} ${assignMenuOpen ? styles.chatHeaderAssigneeBtnOpen : ""}`}
+                  onClick={onAssigneeClick}
+                  aria-expanded={assignMenuOpen}
+                  aria-haspopup="listbox"
+                >
+                  <span className={styles.chatHeaderAssigneeText}>{assigneeLine}</span>
+                  <PencilIcon size={16} aria-hidden />
+                </button>
+              </div>
+            ) : (
+              <span className={styles.chatHeaderAssignee}>{assigneeLine}</span>
+            )
+          ) : null}
         </div>
       </div>
       <div className={styles.chatHeaderActions}>

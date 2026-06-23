@@ -154,3 +154,18 @@
   background: rgba(224, 82, 82, 0.06);
   color: #c0392b;
 }
+
+@media (max-width: 768px) {
+  .popover {
+    max-height: 220px;
+    overflow: hidden;
+    width: 260px;
+  }
+
+  .memberList {
+    max-height: 180px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overflow-x: hidden;
+  }
+}

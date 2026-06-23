@@ -1247,3 +1247,37 @@
     width: 100%;
   }
 }
+
+@media (max-width: 768px) {
+  .inviteBtn {
+    height: 40px;
+    font-size: 13px;
+    width: auto;
+    align-self: flex-start;
+  }
+
+  .avatar {
+    width: 30px;
+    height: 30px;
+    font-size: 11px;
+  }
+
+  .memberName {
+    font-size: 13px;
+  }
+
+  .emailCell {
+    font-size: 11px;
+    color: var(--text-tertiary);
+  }
+
+  .kebabBtn {
+    width: 28px;
+    height: 28px;
+    font-size: 11px;
+  }
+
+  .table tr {
+    padding: 10px 12px;
+  }
+}

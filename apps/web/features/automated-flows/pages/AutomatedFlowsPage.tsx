@@ -12,8 +12,9 @@ import FlowCanvas from "@/features/automated-flows/components/FlowCanvas";
 import FlowsClientPreview from "@/features/automated-flows/components/FlowsClientPreview";
 import FlowTestPanel from "@/features/automated-flows/components/FlowTestPanel";
 import styles from "./AutomatedFlowsPage.module.css";
-import { PencilIcon, PlusIcon, SearchIcon, MoreIcon } from "@/components/icons";
+import { PencilIcon, PlusIcon, SearchIcon, MoreIcon, MenuIcon } from "@/components/icons";
 import { InfoHint } from "@/components/InfoHint";
+import { useIsNarrowMobile } from "@/hooks/useIsNarrowMobile";
 import type { FlowDocument, GreetingMessage } from "@/features/automated-flows/types/flowTypes";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import {
@@ -91,6 +92,7 @@ export default function AutomatedFlowsPage() {
   const { t } = useLanguage();
   const canEdit = useCanEditAutomatedFlows();
   const apiEnabled = isFlowsApiEnabled();
+  const isMobile = useIsNarrowMobile();
 
   const flowsQuery = useFlowsQuery();
   const pageQuery = usePageQuery(flowsQuery, {
@@ -121,6 +123,7 @@ export default function AutomatedFlowsPage() {
   const [contextMenu, setContextMenu] = useState<FlowContextMenuState | null>(null);
   const [pendingDelete, setPendingDelete] = useState<PendingFlowDelete | null>(null);
   const [activatingFlowId, setActivatingFlowId] = useState<string | null>(null);
+  const [flowsDrawerOpen, setFlowsDrawerOpen] = useState(false);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
   const selectedIdRef = useRef<string | null>(null);
   const platformGreetingRef = useRef(platformGreeting);
@@ -286,6 +289,7 @@ export default function AutomatedFlowsPage() {
     setHeaderEditing(false);
     setTestPanelOpen(false);
     setSelectedId(id);
+    setFlowsDrawerOpen(false);
   }, []);
 
   const isCanvasSwitching = selectedId !== deferredSelectedId;
@@ -591,7 +595,18 @@ export default function AutomatedFlowsPage() {
         skeletonShowHeader
       >
       <div className={styles.workspace}>
-        <aside className={styles.flowsPane} aria-label={t("flows.listAria")}>
+        {isMobile && flowsDrawerOpen ? (
+          <button
+            type="button"
+            className={styles.flowsDrawerBackdrop}
+            aria-label="Close flows menu"
+            onClick={() => setFlowsDrawerOpen(false)}
+          />
+        ) : null}
+        <aside
+          className={`${styles.flowsPane} ${isMobile && flowsDrawerOpen ? styles.flowsPaneOpen : ""}`}
+          aria-label={t("flows.listAria")}
+        >
           <div className={styles.flowsPaneHead}>
             <h1 className={styles.flowsTitle}>{t("flows.title")}</h1>
             <div className={styles.flowsPaneActions}>
@@ -911,6 +926,17 @@ export default function AutomatedFlowsPage() {
               ) : null}
 
               <div className={styles.canvasStage}>
+                {isMobile ? (
+                  <button
+                    type="button"
+                    className={styles.flowsDrawerFab}
+                    aria-label={t("flows.title")}
+                    aria-expanded={flowsDrawerOpen}
+                    onClick={() => setFlowsDrawerOpen((open) => !open)}
+                  >
+                    <MenuIcon size={20} color="#1a1a1a" />
+                  </button>
+                ) : null}
                 <div className={styles.canvasViewport}>
                   {testPanelOpen && flowForTest ? (
                     <FlowTestPanel

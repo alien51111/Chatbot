@@ -1029,21 +1029,23 @@ function CustomerSupportPageContent() {
           );
         })
       )}
-      {canAssignConversations && assignOpenId ? (
-        <AssignConversationPopover
-          open={Boolean(assignOpenId)}
-          anchorRef={assignAnchorRef}
-          members={teamMembers}
-          assignedMemberId={conversations.find((c) => c.id === assignOpenId)?.assignedAgentId}
-          searchPlaceholder={t("support.searchTeamMembers")}
-          unassignLabel={t("support.unassign")}
-          onClose={() => setAssignOpenId(null)}
-          onSelect={(member) => void handleAssignMember(assignOpenId, member)}
-          onUnassign={() => void handleUnassign(assignOpenId)}
-        />
-      ) : null}
     </>
   );
+
+  const assignPopover =
+    canAssignConversations && assignOpenId ? (
+      <AssignConversationPopover
+        open={Boolean(assignOpenId)}
+        anchorRef={assignAnchorRef}
+        members={teamMembers}
+        assignedMemberId={conversations.find((c) => c.id === assignOpenId)?.assignedAgentId}
+        searchPlaceholder={t("support.searchTeamMembers")}
+        unassignLabel={t("support.unassign")}
+        onClose={() => setAssignOpenId(null)}
+        onSelect={(member) => void handleAssignMember(assignOpenId, member)}
+        onUnassign={() => void handleUnassign(assignOpenId)}
+      />
+    ) : null;
 
   const activeChat =
     thread && activeRow ? (
@@ -1057,6 +1059,18 @@ function CustomerSupportPageContent() {
             avatarUrl={thread.avatarUrl}
             ticketId={thread.ticketId}
             onBack={isMobile ? () => setMobilePanel("list") : undefined}
+            onAssigneeClick={
+              isMobile && canAssignConversations && selectedId
+                ? (event) => {
+                    assignAnchorRef.current = event.currentTarget;
+                    setAssignOpenId((prev) => (prev === selectedId ? null : selectedId));
+                  }
+                : undefined
+            }
+            assigneeButtonRef={
+              isMobile && canAssignConversations && assignOpenId === selectedId ? assignAnchorRef : undefined
+            }
+            assignMenuOpen={assignOpenId === selectedId}
           >
             <button
               type="button"
@@ -1240,6 +1254,7 @@ function CustomerSupportPageContent() {
         </div>
       ) : null}
       <PageToast message={pageError} onDismiss={() => setPageError(null)} />
+      {assignPopover}
     </div>
   );
 }

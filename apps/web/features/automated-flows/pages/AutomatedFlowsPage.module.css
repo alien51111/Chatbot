@@ -972,10 +972,65 @@
   transition: width 1s linear;
 }
 
-/* ── Phone layout (≤768px): stack header rows, give list + canvas usable heights ── */
+/* ── Phone layout (≤768px): drawer sidebar + full-height canvas ── */
 @media (max-width: 768px) {
+  .workspace {
+    grid-template-columns: 1fr;
+    position: relative;
+    min-height: calc(100vh - var(--header-height) - 2 * var(--space-lg));
+  }
+
   .flowsPane {
-    max-height: min(46vh, 320px);
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(300px, 88vw);
+    max-height: none;
+    height: 100%;
+    z-index: var(--z-modal);
+    transform: translateX(-100%);
+    transition: transform 200ms ease;
+    border-right: 1px solid var(--flows-divider);
+    border-bottom: none;
+    box-shadow: 8px 0 32px rgba(0, 0, 0, 0.12);
+  }
+
+  .flowsPaneOpen {
+    transform: translateX(0);
+  }
+
+  .flowsDrawerBackdrop {
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--z-modal) - 1);
+    border: none;
+    background: rgba(0, 0, 0, 0.4);
+    cursor: pointer;
+  }
+
+  .flowsDrawerFab {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    z-index: 12;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-full);
+    border: none;
+    background: var(--brand-primary);
+    color: #1a1a1a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+    cursor: pointer;
+  }
+
+  .builderPane {
+    min-height: calc(100vh - var(--header-height) - 2 * var(--space-lg));
+    display: flex;
+    flex-direction: column;
   }
 
   .flowsPaneHead {
@@ -1000,6 +1055,8 @@
   }
 
   .canvasStage {
-    min-height: min(56vh, 440px);
+    flex: 1;
+    min-height: 0;
+    position: relative;
   }
 }
